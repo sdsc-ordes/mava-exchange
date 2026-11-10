@@ -799,8 +799,8 @@ tool adds an entry under its own name describing the internal data model the
 series came from; on import, it reads its own entry to restore the original
 mapping.
 
-The content of each entry is defined by the tool. Tools should ignore other
-tools’ entries and keep them unchanged when rewriting a package.
+The content of each entry is defined by the tool. Tools must ignore other tools’
+entries and keep them unchanged when rewriting a package.
 
 ---
 

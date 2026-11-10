@@ -207,7 +207,6 @@ mava:SeriesToolDataModelShape a sh:NodeShape ;
         [ sh:class mava:AnnotationListSeries ]
         [ sh:class mava:RegionSeries ]
     ) ;
-    sh:message "Only series may have tool data models." ;
     sh:property [
         sh:path    mava:hasToolDataModel ;
         sh:class   mava:ToolDataModel ;
@@ -216,6 +215,7 @@ mava:SeriesToolDataModelShape a sh:NodeShape ;
     ] ;
     sh:sparql [
         a sh:SPARQLConstraint ;
+        sh:message "Tool name {?name} appears more than once on this series." ;
         sh:prefixes mava:ShapesPrefixes ;
         sh:select """
             SELECT $this ?name WHERE {
