@@ -31,6 +31,8 @@ Quick example::
         df = r.read_track("v001", "emotions")
         print(df.head())
 """
+from importlib.metadata import version as _dist_version
+
 from .rdf import export_manifest_as_rdf
 from .reader import MediaPackageReader, file_stats
 from .tracks import (
@@ -43,7 +45,8 @@ from .tracks import (
 )
 from .writer import MediaPackageWriter
 
-__version__ = "0.1.0"
+# Single source of truth is `version` in pyproject.toml.
+__version__ = _dist_version("mava-exchange")
 
 __all__ = [
     "AnnotationListSeries",
