@@ -8,6 +8,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Security
+
+- Update 12 locked dev and docs dependencies to resolve all `uv audit` findings.
+  Runtime dependencies are unchanged.
+
 ## [0.2.0] - 2026-07-05
 
 Format version `0.1` → `0.2`. **Additive** — all `0.1` packages remain valid
