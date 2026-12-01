@@ -22,10 +22,15 @@ be uploaded twice, so check the steps before publishing.
    - `version` in `pyproject.toml` (the package version; `__version__` is read
      from it),
    - `version` and `date-released` in `CITATION.cff`,
+   - `uv.lock`: run `uv lock`, which records the new project version,
    - a new `## [x.y.z] - YYYY-MM-DD` section in `CHANGELOG.md`, moving the
-     entries from `[Unreleased]` into it.
+     entries from `[Unreleased]` into it, plus the compare links at the bottom
+     (`[Unreleased]` now starts at `vx.y.z`, and a new `[x.y.z]` link).
 
    `tests/test_version.py` fails if `pyproject.toml` and `CITATION.cff` differ.
+
+   Do **not** bump `owl:versionInfo` in `spec/mava.ttl` with the package. It is
+   the ontology's own version and changes only when the ontology changes.
 
 2. Merge the pull request into `main`.
 3. On GitHub, create a release from `main` with the tag `vx.y.z`. The workflow

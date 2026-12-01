@@ -8,6 +8,22 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-01
+
+Format version stays `0.2`; no changes to the format, the ontology or the public
+API.
+
+### Added
+
+- Releases are published to PyPI automatically when a GitHub release is created,
+  and the release steps are documented in `development-guide.md`.
+
+### Fixed
+
+- `mava_exchange.__version__` reported `0.1.0`; it is now read from the
+  installed package version.
+- `CITATION.cff` named version `0.0.1`; it now follows the package version.
+
 ### Security
 
 - Update 12 locked dev and docs dependencies to resolve all `uv audit` findings.
@@ -68,6 +84,7 @@ unaffected.
 - PyLODE-generated ontology documentation
 - GitHub Actions workflow for automatic documentation deployment
 
-[Unreleased]: https://github.com/sdsc-ordes/mava-exchange/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/sdsc-ordes/mava-exchange/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/sdsc-ordes/mava-exchange/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/sdsc-ordes/mava-exchange/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/sdsc-ordes/mava-exchange/releases/tag/v0.1.0
