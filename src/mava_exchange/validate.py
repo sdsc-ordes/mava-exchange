@@ -564,7 +564,13 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
             return result
         result.ok()
 
-        manifest = json.loads(zf.read("manifest.json"))
+       try:
+            manifest = json.loads(zf.read("manifest.json"),
+                                  parse_constant=_reject_non_json_constant)
+        except ValueError as err:
+            result.error(f"manifest.json is not valid JSON: {err}")
+            return result
+        result.ok()
 
         print("\nManifest:")
         _validate_manifest(manifest, zip_names, result, strict)
