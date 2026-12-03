@@ -290,6 +290,17 @@ class TestArchiveErrors:
 
 class TestManifestErrors:
 
+    @pytest.mark.parametrize("manifest_text", [
+        '{"version": NaN}',     # json.loads accepts this; valid JSON does not
+        '{"version": "0.2",',   # malformed
+    ])
+    def test_manifest_not_valid_json(self, tmp_path, manifest_text):
+        pkg = tmp_path / "bad_json.mediapkg"
+        with zipfile.ZipFile(pkg, "w") as zf:
+            zf.writestr("manifest.json", manifest_text)
+        result = validate_mediapkg(pkg)
+        assert not result.valid
+        assert any("not valid JSON" in e for e in result.errors)
     def test_missing_version(self, tmp_path):
         manifest = _make_minimal_manifest()
         del manifest["version"]
