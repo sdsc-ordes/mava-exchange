@@ -102,7 +102,15 @@ class TestObservationSeries:
 
     def test_tool_data_model_only_empty_names_is_omitted(self):
         assert "tool_data_model" not in _obs_tdm({"": {"model": "x"}}).to_dict()
-
+    @pytest.mark.parametrize("empty_name", ["", "    "])
+    def test_tool_data_model_rejects_empty_name(self, empty_name):
+        with pytest.raises(ValueError, match="non-empty"):
+            _obs_tdm({empty_name: {"model": "x"}, "tibava": {"model": "emotions"}})
+            
+    @pytest.mark.parametrize("bad_content", [float("nan"), object()])
+    def test_tool_data_model_rejects_non_json_content(self, bad_content):
+        with pytest.raises(ValueError, match="JSON"):
+            _obs_tdm({"tibava": {"value": bad_content}})
     @pytest.mark.parametrize("bad_value", [
         ["tibava"],                 # not a mapping
         {"tibava": {"emotions"}},   # value is a set
