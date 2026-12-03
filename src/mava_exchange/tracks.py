@@ -63,7 +63,7 @@ def _check_tool_data_model(value: Any) -> dict[str, dict[str, Any]] | None:
         if not isinstance(name, str):
             raise TypeError(f"tool_data_model keys must be strings, got {type(name).__name__}")
         if not name.strip():
-            continue
+            raise ValueError(f"tool_data_model names must be non-empty strings, got {name!r}")
         if not isinstance(entry, Mapping):
             raise TypeError(f"tool_data_model[{name!r}] must be an object, got {type(entry).__name__}")
         try:
