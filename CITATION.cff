@@ -19,8 +19,8 @@ authors:
     given-names: Oksana
     orcid: "https://orcid.org/0000-0002-2961-2655"
     affiliation: "SDSC - Swiss Data Science Center"
-date-released: 2026-02-12
-version: "0.0.1"
+date-released: 2026-12-01
+version: "0.3.0"
 doi: ""
 url: https://github.com/sdsc-ordes/mava-exchange
 repository-code: https://github.com/sdsc-ordes/mava-exchange

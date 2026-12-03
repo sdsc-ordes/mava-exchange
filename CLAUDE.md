@@ -85,5 +85,10 @@ contract was broken.
 
 ## Format version
 
-The current format version is `0.1`. Bumping it requires a change to `SPEC.md`,
-`mava.ttl`, and a migration note in `CHANGELOG.md`.
+The current format version is `0.2` (`FORMAT_VERSION` in `writer.py`). Bumping
+it requires a change to `SPEC.md`, `mava.ttl`, `KNOWN_VERSIONS` in
+`validate.py`, and a migration note in `CHANGELOG.md`.
+
+The package version (`version` in `pyproject.toml`) is separate. When releasing,
+bump it together with `version` and `date-released` in `CITATION.cff`;
+`tests/test_version.py` fails if they drift.
