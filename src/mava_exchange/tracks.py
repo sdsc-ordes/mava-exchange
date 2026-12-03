@@ -27,12 +27,10 @@ Example::
 from __future__ import annotations
 
 import copy
-import logging
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
-
-logger = logging.getLogger(__name__)
 
 
 # The relationship fields (parent/derived_from/method) are repeated per type
@@ -65,11 +63,17 @@ def _check_tool_data_model(value: Any) -> dict[str, dict[str, Any]] | None:
         if not isinstance(name, str):
             raise TypeError(f"tool_data_model keys must be strings, got {type(name).__name__}")
         if not name.strip():
-            logger.warning("Dropping tool_data_model entry with an empty tool name.")
             continue
         if not isinstance(entry, Mapping):
             raise TypeError(f"tool_data_model[{name!r}] must be an object, got {type(entry).__name__}")
-        result[name] = copy.deepcopy(dict(entry))
+        try:
+            encoded = json.dumps(dict(entry), allow_nan=False)
+        except (TypeError, ValueError) as err:
+            raise ValueError(
+                f"tool_data_model[{name!r}] must contain only JSON values "
+                f"(no NaN or infinity): {err}"
+            ) from err
+        result[name] = json.loads(encoded)
     return result or None
 
 def _tool_data_model(track: Any, d: dict[str, Any]) -> dict[str, Any]:

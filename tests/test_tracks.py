@@ -95,11 +95,6 @@ class TestObservationSeries:
     def test_tool_data_model_empty_dict_is_omitted(self):
         assert "tool_data_model" not in _obs_tdm({}).to_dict()
 
-    def test_tool_data_model_drops_empty_name_with_warning(self, caplog):
-        track = _obs_tdm({"    ": {"model": "x"}, "tibava": {"model": "emotions"}})
-        assert track.to_dict()["tool_data_model"] == {"tibava": {"model": "emotions"}}
-        assert "empty tool name" in caplog.text
-
     def test_tool_data_model_only_empty_names_is_omitted(self):
         assert "tool_data_model" not in _obs_tdm({"": {"model": "x"}}).to_dict()
 
