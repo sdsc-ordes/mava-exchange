@@ -11,10 +11,9 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 import pyarrow.parquet as pq
-
 
 KNOWN_VERSIONS = {"0.1", "0.2"}
 KNOWN_TRACK_TYPES = {
@@ -181,11 +180,52 @@ def _check_track(track_name: str, track: dict, result: ValidationResult, strict:
     else:
         result.ok()
 
+    _check_tool_data_model(track_name, track, result)
+
     if track.get("type") == "mava:ObservationSeries":
         _check_observation_series_track(track_name, track, result, strict)
 
     if track.get("type") == "mava:RegionSeries":
         _check_region_series_track(track_name, track, result, strict)
+
+def _check_tool_data_model(
+    track_name: str, track: dict, result: ValidationResult
+) -> None:
+    """Check the optional tool_data_model is well formed.
+
+    An object keyed by tool name: names must be non-empty, and each value
+    must be an object. Value contents are defined by each tool and are not
+    checked here.
+    """
+    if "tool_data_model" not in track:
+        return
+
+    tdm = track["tool_data_model"]
+    if not isinstance(tdm, dict):
+        result.error(
+            f"Track '{track_name}': 'tool_data_model' must be an object "
+            f"keyed by tool name, got {type(tdm).__name__}"
+        )
+        return
+    if not tdm:
+        result.warning(
+            f"Track '{track_name}': 'tool_data_model' is empty; omit it instead"
+        )
+        return
+    result.ok()
+
+    for tool, entry in tdm.items():
+        if not isinstance(tool, str) or not tool.strip():
+            result.error(
+                f"Track '{track_name}': 'tool_data_model' has an empty tool name"
+            )
+        elif not isinstance(entry, dict):
+            result.error(
+                f"Track '{track_name}': 'tool_data_model[{tool!r}]' must be "
+                f"an object, got {type(entry).__name__}"
+            )
+        else:
+            result.ok()
 
 
 def _check_tracks(manifest: dict, result: ValidationResult, strict: bool) -> None:
@@ -463,6 +503,13 @@ def _validate_parquet(zf: zipfile.ZipFile, path: str, track_def: dict, result: V
         _check_region_series(path, df, track_def, result)
 
 
+def _reject_non_json_constant(token: str) -> None:
+    """
+    Reject non-standard JSON constants (NaN, Infinity, -Infinity) with a ValueError.
+    """
+    raise ValueError(f"non-standard JSON constant {token!r} is not allowed")
+
+
 # ─────────────────────────────────────────────
 # Public API
 # ─────────────────────────────────────────────
@@ -524,7 +571,13 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
             return result
         result.ok()
 
-        manifest = json.loads(zf.read("manifest.json"))
+        try:
+            manifest = json.loads(zf.read("manifest.json"),
+                                  parse_constant=_reject_non_json_constant)
+        except ValueError as err:
+            result.error(f"manifest.json is not valid JSON: {err}")
+            return result
+        result.ok()
 
         print("\nManifest:")
         _validate_manifest(manifest, zip_names, result, strict)
