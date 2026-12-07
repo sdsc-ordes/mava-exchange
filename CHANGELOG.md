@@ -10,8 +10,10 @@ and this project adheres to
 
 ## [0.3.0] - 2026-11-18
 
-Format version stays `0.2`. **Additive** — all existing packages remain valid,
-and readers that ignore unknown manifest fields are unaffected.
+Format version stays `0.2`. **Additive** — readers that ignore unknown manifest
+fields are unaffected. Existing packages remain valid unless their manifest
+contains `NaN` or `Infinity`, which were never valid JSON and are now rejected
+(see _Changed_).
 
 ### Added
 
@@ -29,6 +31,19 @@ and readers that ignore unknown manifest fields are unaffected.
   points to a `ToolDataModel`, and that tool names are unique within a series.
 - `validate_mediapkg` now checks the field's shape, so it is enforced rather
   than assumed.
+
+### Changed
+
+- `validate_mediapkg` rejects a `manifest.json` containing `NaN`, `Infinity` or
+  `-Infinity`. Python's `json` module accepts these, but they are not valid
+  JSON.
+
+### Fixed
+
+- `MediaPackageWriter.write` refuses to write a manifest containing `NaN` or
+  infinity (for example in `fps` or `duration_seconds`) and raises `ValueError`
+  instead, so it can no longer produce a package the validator rejects. No file
+  is written in that case.
 
 ## [0.2.1] - 2026-12-01
 

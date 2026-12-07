@@ -125,6 +125,21 @@ class TestWriterValidation:
         with pytest.raises(ValueError, match="No videos added"):
             writer.write()
 
+    @pytest.mark.parametrize("field", ["fps", "duration_seconds"])
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_raises_on_non_finite_manifest_value(
+        self, tmp_path, emotions_track, emotions_df, field, value
+    ):
+        # NaN and Infinity are not valid JSON and the validator rejects them,
+        # so the writer must refuse them instead of writing an invalid package.
+        pkg_path = tmp_path / "x.mediapkg"
+        writer = MediaPackageWriter(pkg_path)
+        writer.add_video("v001", "https://example.org/v.mp4", **{field: value})
+        writer.add_track("v001", emotions_track, emotions_df)
+        with pytest.raises(ValueError, match="non-finite number"):
+            writer.write()
+        assert not pkg_path.exists()
+
     def test_raises_on_duplicate_video(self, tmp_path):
         writer = MediaPackageWriter(tmp_path / "x.mediapkg")
         writer.add_video("v001", "https://example.org/v.mp4")
