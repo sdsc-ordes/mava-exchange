@@ -188,7 +188,8 @@ mava:RegionSeriesShape a sh:NodeShape ;
 # Optional on every series type. When present, a series has one
 # ToolDataModel per contributing tool, and no tool name may appear twice
 # on the same series. A toolName must not be empty or whitespace-only.
-# The content must be valid JSON.
+# The metadata must be a literal typed rdf:JSON; these shapes do not
+# check that its content parses as JSON.
 # ───────────────────────────────────────────────────────────────────────
 
 mava:ShapesPrefixes a owl:Ontology ;
