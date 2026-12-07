@@ -8,7 +8,7 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-11-18
+## [0.3.0] - 2026-12-07
 
 Format version stays `0.2`. **Additive** — readers that ignore unknown manifest
 fields are unaffected. Existing packages remain valid unless their manifest
@@ -44,6 +44,11 @@ contains `NaN` or `Infinity`, which were never valid JSON and are now rejected
   infinity (for example in `fps` or `duration_seconds`) and raises `ValueError`
   instead, so it can no longer produce a package the validator rejects. No file
   is written in that case.
+
+### Security
+
+- Update the locked `filelock` dev dependency to resolve `uv audit` findings.
+  Runtime dependencies are unchanged.
 
 ## [0.2.1] - 2026-12-01
 
