@@ -251,7 +251,8 @@ class MediaPackageWriter:
         Raises
         ------
         ValueError
-            If no videos have been added
+            If no videos have been added, or if the manifest would contain
+            a non-finite number (NaN or infinity)
 
         Examples
         ________
@@ -274,21 +275,38 @@ class MediaPackageWriter:
             info.external_attr = 0o600 << 16
             zf.writestr(info, data)
 
-        files_map: dict[str, dict[str, str]] = {}
+        files_map: dict[str, dict[str, str]] = {
+            video_id: {
+                track_name: f"{video_id}/{track_name}.parquet"
+                for track_name in tracks
+            }
+            for video_id, tracks in self._data.items()
+        }
+
+        # Encode the manifest before opening the archive, so a manifest
+        # that cannot be written leaves no partial file behind.
+        manifest = self._build_manifest(files_map, created)
+        try:
+            # The validator rejects NaN and Infinity, which are not valid
+            # JSON; refuse to write them rather than produce an invalid package.
+            manifest_json = json.dumps(manifest, indent=2, allow_nan=False)
+        except ValueError as err:
+            raise ValueError(
+                "Manifest contains a non-finite number (NaN or infinity), "
+                "which JSON cannot represent. Check numeric video metadata "
+                "such as fps and duration_seconds."
+            ) from err
 
         with zipfile.ZipFile(
             self.path, "w", compression=zipfile.ZIP_DEFLATED
         ) as zf:
 
             for video_id, tracks in self._data.items():
-                files_map[video_id] = {}
                 for track_name, df in tracks.items():
-                    entry = f"{video_id}/{track_name}.parquet"
-                    _writestr(zf, entry, _df_to_parquet_bytes(df))
-                    files_map[video_id][track_name] = entry
+                    _writestr(zf, files_map[video_id][track_name],
+                              _df_to_parquet_bytes(df))
 
-            manifest = self._build_manifest(files_map, created)
-            _writestr(zf, "manifest.json", json.dumps(manifest, indent=2))
+            _writestr(zf, "manifest.json", manifest_json)
 
     # Context manager support
     def __enter__(self) -> Self:

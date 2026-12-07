@@ -2,6 +2,8 @@
 Tests for rdf.py — standalone export_manifest_as_rdf function.
 """
 
+import json
+
 import pandas as pd
 import pytest
 import rdflib
@@ -126,3 +128,113 @@ class TestRDFExport:
         g = rdflib.Graph()
         g.parse(data=ttl, format="turtle")
         assert len(g) > 10
+
+
+# ─────────────────────────────────────────────
+# tool_data_model
+# ─────────────────────────────────────────────
+
+MAVA = rdflib.Namespace("http://example.org/mava/ontology#")
+
+TOOL_DATA_MODEL = {
+    "tibava": {"model": "EmotionDataModel", "labels": ["angry", "happy"]},
+    "my tool/v2": {"z": 1, "a": {"nested": True}},
+}
+
+
+def _tool_data_model_pkg(pkg_path):
+    """A package whose single track declares a tool_data_model."""
+    emotions = ObservationSeries(
+        name="emotions", description="Emotion scores", sampling_interval=0.5,
+        dimensions=[DimensionSpec("angry", "Anger", "[0,1]")],
+        tool_data_model=TOOL_DATA_MODEL,
+    )
+    df = pd.DataFrame({"start_seconds": [0.0, 0.5], "angry": [0.1, 0.2]})
+    with MediaPackageWriter(pkg_path, description="Tool data model") as w:
+        w.add_video("v1", "https://example.org/v1.mp4")
+        w.add_track("v1", emotions, df)
+    return pkg_path
+
+
+def _tool_data_model_graph(tmp_path):
+    pkg = _tool_data_model_pkg(tmp_path / "tdm.mediapkg")
+    ttl = export_manifest_as_rdf(_manifest(pkg), format="turtle")
+    return rdflib.Graph().parse(data=ttl, format="turtle")
+
+
+def _shacl_conforms(graph):
+    pyshacl = pytest.importorskip("pyshacl")
+    shapes = rdflib.Graph().parse("spec/mava.shacl.ttl", format="turtle")
+    conforms, _, text = pyshacl.validate(graph, shacl_graph=shapes, inference="none")
+    return conforms, text
+
+
+class TestRDFToolDataModel:
+
+    def test_one_tool_data_model_per_tool(self, tmp_path):
+        g = _tool_data_model_graph(tmp_path)
+        series = list(g.subjects(rdflib.RDF.type, MAVA.ObservationSeries))
+        assert len(series) == 1
+        nodes = list(g.objects(series[0], MAVA.hasToolDataModel))
+        assert len(nodes) == len(TOOL_DATA_MODEL)
+        for node in nodes:
+            assert (node, rdflib.RDF.type, MAVA.ToolDataModel) in g
+        names = {str(g.value(node, MAVA.toolName)) for node in nodes}
+        assert names == set(TOOL_DATA_MODEL)
+
+    def test_metadata_is_rdf_json_literal_with_same_content(self, tmp_path):
+        g = _tool_data_model_graph(tmp_path)
+        for node in g.subjects(rdflib.RDF.type, MAVA.ToolDataModel):
+            name = str(g.value(node, MAVA.toolName))
+            literal = g.value(node, MAVA.toolDataModelMetadata)
+            assert literal.datatype == rdflib.RDF.JSON
+            assert json.loads(str(literal)) == TOOL_DATA_MODEL[name]
+
+    def test_metadata_literal_is_canonical(self, tmp_path):
+        # sort_keys and compact separators keep the literal byte-stable.
+        g = _tool_data_model_graph(tmp_path)
+        node = next(n for n in g.subjects(MAVA.toolName, rdflib.Literal("my tool/v2")))
+        literal = str(g.value(node, MAVA.toolDataModelMetadata))
+        assert literal == '{"a":{"nested":true},"z":1}'
+
+    def test_tool_name_is_percent_encoded_in_uri(self, tmp_path):
+        g = _tool_data_model_graph(tmp_path)
+        node = next(n for n in g.subjects(MAVA.toolName, rdflib.Literal("my tool/v2")))
+        assert str(node).endswith("/tool-data-model/my%20tool%2Fv2")
+
+    def test_no_tool_data_model_when_unset(self, single_video_pkg):
+        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
+        g = rdflib.Graph().parse(data=ttl, format="turtle")
+        assert not list(g.triples((None, MAVA.hasToolDataModel, None)))
+
+    def test_export_conforms_to_shacl(self, tmp_path):
+        conforms, text = _shacl_conforms(_tool_data_model_graph(tmp_path))
+        assert conforms, text
+
+    def test_shacl_rejects_duplicate_tool_name(self, tmp_path):
+        g = _tool_data_model_graph(tmp_path)
+        series = next(g.subjects(rdflib.RDF.type, MAVA.ObservationSeries))
+        dup = rdflib.URIRef(f"{series}/tool-data-model/duplicate")
+        g.add((series, MAVA.hasToolDataModel, dup))
+        g.add((dup, rdflib.RDF.type, MAVA.ToolDataModel))
+        g.add((dup, MAVA.toolName, rdflib.Literal("tibava")))
+        conforms, text = _shacl_conforms(g)
+        assert not conforms
+        assert "appears more than once" in text
+
+    @pytest.mark.parametrize("name", ["", "   "])
+    def test_shacl_rejects_blank_tool_name(self, tmp_path, name):
+        g = _tool_data_model_graph(tmp_path)
+        node = next(g.subjects(MAVA.toolName, rdflib.Literal("tibava")))
+        g.set((node, MAVA.toolName, rdflib.Literal(name)))
+        conforms, text = _shacl_conforms(g)
+        assert not conforms
+        assert "non-empty toolName" in text
+
+    def test_shacl_rejects_metadata_not_typed_rdf_json(self, tmp_path):
+        g = _tool_data_model_graph(tmp_path)
+        node = next(g.subjects(MAVA.toolName, rdflib.Literal("tibava")))
+        g.set((node, MAVA.toolDataModelMetadata, rdflib.Literal('{"model":"X"}')))
+        conforms, text = _shacl_conforms(g)
+        assert not conforms
+        assert "rdf:JSON literal" in text
