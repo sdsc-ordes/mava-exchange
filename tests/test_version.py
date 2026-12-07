@@ -27,5 +27,14 @@ def test_citation_version_matches_pyproject():
     assert match.group(1) == _pyproject_version()
 
 
+def test_changelog_has_section_for_pyproject_version():
+    text = (ROOT / "CHANGELOG.md").read_text()
+    version = _pyproject_version()
+    heading = rf"^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}$"
+    assert re.search(heading, text, re.MULTILINE), (
+        f"CHANGELOG.md has no `## [{version}] - YYYY-MM-DD` section"
+    )
+
+
 def test_written_format_version_is_accepted_by_validator():
     assert FORMAT_VERSION in KNOWN_VERSIONS

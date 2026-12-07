@@ -27,7 +27,8 @@ be uploaded twice, so check the steps before publishing.
      entries from `[Unreleased]` into it, plus the compare links at the bottom
      (`[Unreleased]` now starts at `vx.y.z`, and a new `[x.y.z]` link).
 
-   `tests/test_version.py` fails if `pyproject.toml` and `CITATION.cff` differ.
+   `tests/test_version.py` fails if `pyproject.toml` and `CITATION.cff` differ,
+   or if `CHANGELOG.md` has no section for the new version.
 
    Do **not** bump `owl:versionInfo` in `spec/mava.ttl` with the package. It is
    the ontology's own version and changes only when the ontology changes.
