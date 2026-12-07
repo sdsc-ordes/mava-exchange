@@ -51,8 +51,10 @@ def _relations(track: Any) -> dict[str, Any]:
 def _check_tool_data_model(value: Any) -> dict[str, dict[str, Any]] | None:
     """Validate a tool_data_model and return an independent copy.
 
-    Names must be non-empty strings (empty ones are dropped with a warning);
-    each value must be an object. Serialisation concerns live in the writer.
+    Names must be strings that are not empty or whitespace-only, and each
+    value must be an object holding only JSON values (no NaN or infinity).
+    Anything else raises TypeError or ValueError. An empty mapping is
+    returned as None.
     """
     if value is None:
         return None
