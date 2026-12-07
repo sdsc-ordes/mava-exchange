@@ -513,3 +513,65 @@ class TestStrictMode:
                          {"v001/emotions.parquet": _make_emotions_df()})
         result = validate_mediapkg(pkg, strict=False)
         assert not any("sampling_interval" in w for w in result.warnings)
+
+
+# ─────────────────────────────────────────────
+# tool_data_model
+# ─────────────────────────────────────────────
+
+
+class TestToolDataModel:
+
+    def _validate(self, tmp_path, tool_data_model):
+        manifest = _make_minimal_manifest()
+        manifest["tracks"]["emotions"]["tool_data_model"] = tool_data_model
+        pkg = _write_pkg(tmp_path, manifest,
+                         {"v001/emotions.parquet": _make_emotions_df()})
+        return validate_mediapkg(pkg)
+
+    def test_valid_tool_data_model(self, tmp_path):
+        result = self._validate(tmp_path, {
+            "tibava": {"model": "EmotionDataModel"},
+            "other-tool": {},
+        })
+        assert result.valid, result.errors
+        assert not any("tool_data_model" in w for w in result.warnings)
+
+    @pytest.mark.parametrize("value", [
+        ["tibava"],
+        "tibava",
+        42,
+        None,
+    ])
+    def test_error_when_not_an_object(self, tmp_path, value):
+        result = self._validate(tmp_path, value)
+        assert not result.valid
+        assert any("must be an object keyed by tool name" in e
+                   for e in result.errors)
+
+    def test_warning_when_empty(self, tmp_path):
+        result = self._validate(tmp_path, {})
+        assert result.valid
+        assert any("'tool_data_model' is empty" in w for w in result.warnings)
+
+    @pytest.mark.parametrize("name", ["", " ", "\t\n"])
+    def test_error_on_blank_tool_name(self, tmp_path, name):
+        result = self._validate(tmp_path, {name: {"model": "X"}})
+        assert not result.valid
+        assert any("empty tool name" in e for e in result.errors)
+
+    @pytest.mark.parametrize("entry", ["EmotionDataModel", ["a"], 1, None])
+    def test_error_when_entry_not_an_object(self, tmp_path, entry):
+        result = self._validate(tmp_path, {"tibava": entry})
+        assert not result.valid
+        assert any("'tool_data_model['tibava']' must be an object" in e
+                   for e in result.errors)
+
+    def test_reports_each_bad_entry(self, tmp_path):
+        result = self._validate(tmp_path, {
+            "tibava": {"model": "ok"},
+            " ": {},
+            "other": "not an object",
+        })
+        tdm_errors = [e for e in result.errors if "tool_data_model" in e]
+        assert len(tdm_errors) == 2
