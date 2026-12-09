@@ -37,6 +37,7 @@ The validator checks:
 - Columns match track definitions
 - `start_seconds` is non-negative and sorted
 - For annotations: `end_seconds > start_seconds`
+- No track runs past the video's `duration_seconds` (warning only)
 - For observations: numeric dimensions with no nulls
 - For list annotations: values are actually lists of strings
 

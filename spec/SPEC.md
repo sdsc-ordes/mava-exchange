@@ -697,6 +697,10 @@ Implementations SHOULD verify that:
   the manifest
 - `end_seconds > start_seconds` for all rows in `AnnotationSeries` files
 - `start_seconds >= 0` for all rows
+- When a video declares `duration_seconds`, no track runs past it: the largest
+  `end_seconds` (or `start_seconds` for tracks without `end_seconds`) does not
+  exceed `duration_seconds`. Implementations SHOULD report this as a warning,
+  not an error.
 - For `RegionSeries`: `cluster_id` and `label` columns are declared; geometry
   and `det_score` columns are numeric; `det_score` is in `[0,1]`; and the
   normalized geometry `x` / `y` / `w` / `h` are in `[0,1]`

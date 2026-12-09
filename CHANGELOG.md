@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- The validator warns when a track's times run past the video's
+  `duration_seconds`: the largest `end_seconds`, or the largest `start_seconds`
+  for tracks without `end_seconds`. A warning, not an error: existing packages
+  stay valid.
+
 ## [0.3.0] - 2026-12-07
 
 Format version stays `0.2`. **Additive** — readers that ignore unknown manifest
