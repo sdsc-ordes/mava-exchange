@@ -516,6 +516,90 @@ class TestStrictMode:
 
 
 # ─────────────────────────────────────────────
+# Track times vs. video duration_seconds
+# ─────────────────────────────────────────────
+
+
+class TestWithinDuration:
+    """Warn when a track's times run past the video's duration_seconds."""
+
+    PAST_DURATION = "past the video's duration_seconds"
+
+    def _validate(self, tmp_path, *, video_fields, shots_end=None, strict=False):
+        """Package with an emotions track sampled at 0.0 … 2.0 s.
+
+        If ``shots_end`` is given, an AnnotationSeries 'shots' track is added
+        whose single interval ends there.
+        """
+        manifest = _make_minimal_manifest()
+        manifest["videos"][0].update(video_fields)
+        files = {"v001/emotions.parquet": _make_emotions_df(n=5)}
+        if shots_end is not None:
+            manifest["tracks"]["shots"] = {
+                "type": "mava:AnnotationSeries",
+                "description": "Shots",
+                "columns": ["start_seconds", "end_seconds", "annotations"],
+            }
+            manifest["videos"][0]["files"]["shots"] = "v001/shots.parquet"
+            files["v001/shots.parquet"] = pd.DataFrame({
+                "start_seconds": [0.0],
+                "end_seconds": [shots_end],
+                "annotations": ["shot"],
+            })
+        pkg = _write_pkg(tmp_path, manifest, files)
+        return validate_mediapkg(pkg, strict=strict)
+
+    def _duration_warnings(self, result):
+        return [w for w in result.warnings if self.PAST_DURATION in w]
+
+    def test_no_warning_within_duration(self, tmp_path):
+        result = self._validate(tmp_path, video_fields={"duration_seconds": 2.0},
+                                shots_end=2.0)
+        assert result.valid
+        assert not self._duration_warnings(result)
+
+    def test_warns_when_end_seconds_past_duration(self, tmp_path):
+        result = self._validate(tmp_path, video_fields={"duration_seconds": 2.0},
+                                shots_end=2.5)
+        assert result.valid
+        warnings = self._duration_warnings(result)
+        assert len(warnings) == 1
+        assert "v001/shots.parquet" in warnings[0]
+        assert "'end_seconds' runs to 2.5 s" in warnings[0]
+
+    def test_warns_when_start_seconds_past_duration(self, tmp_path):
+        # Emotions track has no end_seconds; its last sample is at 2.0 s.
+        result = self._validate(tmp_path, video_fields={"duration_seconds": 1.5})
+        assert result.valid
+        warnings = self._duration_warnings(result)
+        assert len(warnings) == 1
+        assert "v001/emotions.parquet" in warnings[0]
+        assert "'start_seconds' runs to 2 s" in warnings[0]
+
+    def test_also_warns_in_strict_mode(self, tmp_path):
+        result = self._validate(tmp_path, video_fields={"duration_seconds": 1.5},
+                                strict=True)
+        assert len(self._duration_warnings(result)) == 1
+
+    def test_skipped_without_duration(self, tmp_path):
+        result = self._validate(tmp_path, video_fields={}, shots_end=1000.0)
+        assert not self._duration_warnings(result)
+
+    @pytest.mark.parametrize("duration", ["2.0", True, None])
+    def test_skipped_when_duration_not_a_number(self, tmp_path, duration):
+        result = self._validate(tmp_path, video_fields={"duration_seconds": duration},
+                                shots_end=1000.0)
+        assert not self._duration_warnings(result)
+
+    def test_no_tolerance(self, tmp_path):
+        # Even when fps is declared, anything past duration_seconds warns.
+        result = self._validate(tmp_path,
+                                video_fields={"duration_seconds": 2.0, "fps": 25},
+                                shots_end=2.01)
+        assert len(self._duration_warnings(result)) == 1
+
+
+# ─────────────────────────────────────────────
 # tool_data_model
 # ─────────────────────────────────────────────
 

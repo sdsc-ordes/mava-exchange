@@ -10,6 +10,7 @@ import json
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeGuard
 
 import numpy as np
 import pandas as pd
@@ -471,7 +472,43 @@ def _check_region_series(path: str, df: pd.DataFrame, track_def: dict, result: V
             _check_unit_range(path, dim_name, col, result)
 
 
-def _validate_parquet(zf: zipfile.ZipFile, path: str, track_def: dict, result: ValidationResult) -> None:
+def _is_number(value: object) -> TypeGuard[int | float]:
+    """True for int/float JSON values, excluding booleans."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _check_within_duration(path: str, df: pd.DataFrame, video: dict, result: ValidationResult) -> None:
+    """Warn when a track's times run past the video's declared duration.
+
+    Compares the latest moment the track describes — the largest
+    ``end_seconds``, or the largest ``start_seconds`` for tracks without
+    ``end_seconds`` — with ``duration_seconds``, without tolerance. Skipped
+    when the video declares no ``duration_seconds``.
+    """
+    duration = video.get("duration_seconds")
+    if not _is_number(duration):
+        return
+
+    time_col = "end_seconds" if "end_seconds" in df.columns else "start_seconds"
+    if time_col not in df.columns:
+        return
+    times = pd.to_numeric(df[time_col], errors="coerce")
+    if times.isna().all():
+        return
+    latest = float(times.max())
+
+    if latest > duration:
+        result.warning(
+            f"{path}: '{time_col}' runs to {latest:g} s, past the video's "
+            f"duration_seconds ({duration:g} s)"
+        )
+    else:
+        result.ok()
+
+
+def _validate_parquet(
+    zf: zipfile.ZipFile, path: str, track_def: dict, video: dict, result: ValidationResult
+) -> None:
     """Validate a Parquet file against its track definition."""
     print(f"  {path}...")
 
@@ -489,6 +526,7 @@ def _validate_parquet(zf: zipfile.ZipFile, path: str, track_def: dict, result: V
         return
 
     _check_start_seconds(path, df, result)
+    _check_within_duration(path, df, video, result)
 
     if track_type == "mava:AnnotationSeries":
         _check_annotation_series(path, df, result)
@@ -590,6 +628,6 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
                     continue
                 seen.add(path)
                 track_def = manifest.get("tracks", {}).get(track_name, {})
-                _validate_parquet(zf, path, track_def, result)
+                _validate_parquet(zf, path, track_def, video, result)
 
     return result

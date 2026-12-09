@@ -411,6 +411,7 @@ The validator checks:
 - every referenced track is defined
 - `start_seconds` is non-null, non-negative, and ordered
 - `end_seconds > start_seconds` for all `AnnotationSeries` rows
+- no track runs past the video's `duration_seconds` (a warning, not an error)
 - dimension columns are numeric and non-null for `ObservationSeries`
 
 Pass `strict=True` to also warn about recommended but optional fields:
