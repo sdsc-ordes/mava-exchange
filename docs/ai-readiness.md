@@ -3,7 +3,7 @@
 This document records the state of the repo before and after a deliberate effort
 to make it safe for AI-assisted contribution. It is a snapshot in time, not
 living documentation — the ongoing rules of engagement for AI contributors live
-in [CLAUDE.md](CLAUDE.md).
+in [CLAUDE.md](../CLAUDE.md).
 
 ---
 
