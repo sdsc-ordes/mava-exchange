@@ -3,26 +3,32 @@ set shell := ["bash", "-cue"]
 
 root_dir := `git rev-parse --show-toplevel`
 
+# Checkout of the private media repository (raw TIBAVA exports and clips).
+media := env("MAVA_MEDIA", root_dir / "examples" / "media")
+media_repo := "https://github.com/sdsc-ordes/mava-exchange-media.git"
+
 default:
     just --list --unsorted -f "{{source_file()}}"
 
-# (maintainers) Regenerate examples/input/ from the raw exports in examples/raw (gitignored).
+# (maintainers) Clone or update the private media repository (needs access).
+fetch:
+    if [ -d "{{media}}/.git" ]; then git -C "{{media}}" pull --ff-only; \
+    else git clone "{{media_repo}}" "{{media}}"; fi
+    git -C "{{media}}" lfs pull
+
+# (maintainers) Rebuild examples/input/ from the raw exports, as decided in examples/sources.yml.
 extract:
-    cd "{{root_dir}}" && uv run data/scripts/extract_segment.py
+    cd "{{root_dir}}" && MAVA_MEDIA="{{media}}" uv run examples/scripts/extract_segment.py
     cd "{{root_dir}}" && just format examples/input
 
-# (maintainers) Cut the short demo clips (examples/videos/) from raw sources in examples/raw.
+# (maintainers) Re-cut the clips in the media repository (needs ffmpeg; changes their checksums).
 cut-clips:
-    cd "{{root_dir}}" && uv run data/scripts/cut_clips.py
+    cd "{{root_dir}}" && MAVA_MEDIA="{{media}}" uv run examples/scripts/cut_clips.py
 
-# Safe only when data/ holds the raw sources to rebuild them (it does).
-# (maintainers) Remove generated example OUTPUTS (corpus, clips).
-clean:
-    cd "{{root_dir}}" && rm -f examples/output/corpus.mediapkg examples/videos/*.mp4 examples/raw/*.mp4
-
-# Idempotent: each step overwrites in place, so re-running is the safe "retry".
-# (maintainers) Full rebuild: input -> clips -> corpus.
-regenerate:
-    cd "{{root_dir}}" && just examples::extract
-    cd "{{root_dir}}" && just examples::cut-clips
+# (maintainers) Rebuild input and corpus, and fail if they differ from what is committed.
+check: extract
     cd "{{root_dir}}" && just example
+    cd "{{root_dir}}" && uv run mediapkg-validate examples/output/corpus.mediapkg
+    cd "{{root_dir}}" && git diff --exit-code --stat -- examples/input examples/output \
+        && test -z "$(git status --porcelain -- examples/input)" \
+        && echo "✓ examples reproduce exactly"

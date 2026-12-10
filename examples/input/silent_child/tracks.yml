@@ -20,6 +20,9 @@ joanne:
     score:
       description: Joanne
       range: "[0,1]"
+  tool_data_model:
+    tibava:
+      model: SCALAR
   derived_from:
     - face_regions
   method: cluster_to_scalar
@@ -32,6 +35,9 @@ paul:
     score:
       description: Paul
       range: "[0,1]"
+  tool_data_model:
+    tibava:
+      model: SCALAR
   derived_from:
     - face_regions
   method: cluster_to_scalar

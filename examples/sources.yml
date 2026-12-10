@@ -1,0 +1,71 @@
+# Which parts of which TIBAVA projects make up the example corpus.
+#
+# This file holds every curation decision behind the examples; the scripts in
+# examples/scripts/ only carry them out. Read by extract_segment.py, which turns
+# the raw TIBAVA exports (private, see README.md) into examples/input/.
+#
+# Per source (the key is the video id and the folder name in examples/input/):
+#   title        human-readable title written to the manifest
+#   window       the excerpt of the source video, in seconds; the clip is cut
+#                from it and all times are shifted so the clip starts at 0
+#   include      TIBAVA timeline names to keep (all timelines with a TSV if absent)
+#   derivations  track -> {derived_from, method}: how a track was computed from
+#                others; the raw export doesn't record this explicitly
+#   regions      optional: build a RegionSeries with this track name from the
+#                export's face bounding boxes and face clusters
+
+tagesschau:
+  title: Tagesschau (segment)
+  window: { start: 0.0, end: 90.0 }
+  # A curated subset that still shows every hierarchy pattern. Left out to keep
+  # the example small: Video Brightness, Extreme Close-Up, Full Shot, and the
+  # Angry / Disgust / Fear / Surprise emotion scores.
+  include:
+    - Shots
+    - Shot Density
+    - Dominant Color(s)
+    - Shot Sizes
+    - Close-Up
+    - Medium Shot
+    - Long Shot
+    - Whisper Transcript
+    - RMS Volume
+    - Face Emotions
+    - Happy
+    - Sad
+    - Neutral
+    - "Anchor: Daubner"
+    - Shots-modified
+  derivations:
+    shot_sizes:
+      derived_from: [close_up, medium_shot, long_shot]
+      method: argmax
+    face_emotions:
+      derived_from: [happy, sad, neutral]
+      method: argmax
+    shots_modified:
+      derived_from: [shots]
+      method: manual
+
+silent_child:
+  title: The Silent Child (segment)
+  window: { start: 85.0, end: 105.2 }
+  # Only Joanne and Paul appear in this window; the other named people (Libby,
+  # Susanne, Paul's mother) stay near zero, so they are left out.
+  include:
+    - Shots
+    - Person Identification
+    - Joanne
+    - Paul
+  # Each named person is a cluster_to_scalar presence series. The source
+  # cluster isn't recorded in the export, so derived_from points at the
+  # face_regions track (the spatial layer the identities come from).
+  derivations:
+    joanne:
+      derived_from: [face_regions]
+      method: cluster_to_scalar
+    paul:
+      derived_from: [face_regions]
+      method: cluster_to_scalar
+  regions:
+    track: face_regions

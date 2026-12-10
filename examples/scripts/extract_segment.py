@@ -1,9 +1,15 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pyyaml"]
+# ///
 """
 Build example INPUT from short segments of real platform exports.
 
-This is a one-off data-preparation script, NOT part of the library. It reads the
-raw platform data (gitignored, under `examples/raw/<source>/`) and emits small, committed
-example inputs under `examples/input/<source>/`.
+This is a data-preparation script, NOT part of the library. It reads the raw
+TIBAVA exports from the private media repository (`$MAVA_MEDIA/raw/<source>/`,
+default `examples/media/`) and writes small, committed example inputs to
+`examples/input/<source>/`. What to extract — excerpts, tracks, derivations —
+is decided in `examples/sources.yml`, not here.
 
 Two complementary real examples are produced:
 
@@ -16,16 +22,16 @@ Two complementary real examples are produced:
     hierarchy context (person presence derived from the regions).
 
 The track tree is built faithfully from each export's `timelines.yml`
-(`parent` ← `parent_id`, type ← node type). A small per-source overlay adds the
-`derived_from` / `method` edges that the raw dumps don't record explicitly.
+(`parent` ← `parent_id`, type ← node type). The `derivations` in sources.yml add
+the `derived_from` / `method` edges that the raw dumps don't record explicitly.
 
 Each track's row data is written to `<track-slug>.tsv`, so the downstream
 transform can wire track → file 1:1 by name.
 
-It does NOT produce a `.mediapkg` — that transform is the next step.
+It does NOT produce a `.mediapkg` — that is `just example`.
 
 Run:
-    just examples::extract         # or: uv run data/scripts/extract_segment.py
+    just examples::extract     # or: uv run examples/scripts/extract_segment.py
 """
 
 from __future__ import annotations
@@ -38,10 +44,7 @@ import zipfile
 from pathlib import Path
 
 import yaml
-
-REPO = Path(__file__).resolve().parents[2]
-DATA = REPO / "examples" / "raw"
-OUT_ROOT = REPO / "examples" / "input"
+from cut_clips import INPUT_ROOT, RAW, REPO, clip_size
 
 # Dense single-value tracks: a nicer dimension/column name than the default.
 DIM_NAME = {
@@ -58,52 +61,22 @@ VECTOR_MIN = 2
 RGB_COMPONENTS = 3
 
 # ─────────────────────────────────────────────
-# Per-source configuration
+# Per-source configuration (examples/sources.yml)
 # ─────────────────────────────────────────────
 
-SOURCES = {
-    "tagesschau": {
-        "window": (0.0, 90.0),
-        "title": "Tagesschau (segment)",
-        "include": None,  # all timeline nodes that have a TSV
-        # slug -> (sources, method)
-        "derivations": {
-            "shot_sizes": (
-                [
-                    "close_up",
-                    "medium_shot",
-                    "long_shot",
-                ],
-                "argmax",
-            ),
-            "face_emotions": (
-                ["happy", "sad", "neutral"],
-                "argmax",
-            ),
-            "shots_modified": (["shots"], "manual"),
-        },
-        "regions": None,
-    },
-    "silent_child": {
-        "window": (85.0, 105.2),
-        "title": "The Silent Child (segment)",
-        # Only Joanne and Paul actually appear in this window; the other named
-        # people (Libby, Susanne, Paul's mother) stay near zero, so they're left out.
-        "include": ["Shots", "Person Identification", "Joanne", "Paul"],
-        # Each named person is a cluster_to_scalar presence series. The source
-        # cluster isn't recorded in the export, so derived_from points at the
-        # face_regions track (the spatial layer the identities come from).
-        "derivations": {
-            person: (["face_regions"], "cluster_to_scalar")
-            for person in ("joanne", "paul")
-        },
-        "regions": {
-            "bboxes_yml": "data/1afa5e418af4474485b7ae9b1d6b19bc/bboxes_data.yml",
-            "cluster_zip": "data/1434b446fc1e4bffb938dc61d6be8507.zip",
-            "track": "face_regions",
-        },
-    },
-}
+SOURCES_YML = REPO / "examples" / "sources.yml"
+
+
+def load_sources() -> dict[str, dict]:
+    """Read examples/sources.yml; windows become (start, end) tuples."""
+    sources = yaml.safe_load(SOURCES_YML.read_text())
+    for cfg in sources.values():
+        win = cfg["window"]
+        cfg["window"] = (float(win["start"]), float(win["end"]))
+        cfg.setdefault("include", None)
+        cfg.setdefault("derivations", {})
+        cfg.setdefault("regions", None)
+    return sources
 
 
 # ─────────────────────────────────────────────
@@ -172,25 +145,56 @@ def detect_interval(rows: list[dict]) -> float | None:
 def slice_rows(
     rows: list[dict], window: tuple[float, float], *, interval: bool
 ) -> list[dict]:
+    """Keep the rows that fall inside the window.
+
+    Samples are kept when their time is inside [w0, w1]. Intervals are kept
+    when they overlap the window, and trimmed at its edges, so that no interval
+    runs past the end (or starts before the beginning) of the cut clip.
+    Untrimmed rows keep their original values.
+    """
     w0, w1 = window
     out = []
     for r in rows:
         start = float(r["start in seconds"])
-        if interval:
-            if w0 <= start < w1:
+        if not interval:
+            if w0 <= start <= w1:
                 out.append(r)
-        elif w0 <= start <= w1:
+            continue
+        end = start + float(r["duration in seconds"])
+        if end <= w0 or start >= w1:
+            continue
+        if start >= w0 and end <= w1:
             out.append(r)
+            continue
+        new_start, new_end = max(start, w0), min(end, w1)
+        out.append({
+            **r,
+            "start in seconds": f"{new_start:g}",
+            "duration in seconds": f"{new_end - new_start:g}",
+        })
     return out
 
 
+def load_list(path: Path, key: str) -> list[dict]:
+    """Load a TIBAVA export list, which may be wrapped as ``{key: [...]}``."""
+    data = yaml.safe_load(path.read_text())
+    return data if isinstance(data, list) else data.get(key, data)
+
+
+def tool_data_model(node: dict, result_types: dict[str, str]) -> dict | None:
+    """TIBAVA's own data model for a plugin-result node, e.g. SCALAR or RGB_HIST.
+
+    Read from the result the node points to in plugin_run_results.yml, so a
+    TIBAVA import can restore it. Hand-made annotation nodes have none.
+    """
+    result_type = result_types.get(node.get("plugin_run_result_id") or "")
+    return {"tibava": {"model": result_type}} if result_type else None
+
+
 def build_from_timelines(cfg: dict, raw: Path, tsv: Path, out: Path) -> dict[str, dict]:
-    timelines = yaml.safe_load((raw / "timelines.yml").read_text())
-    timelines = (
-        timelines
-        if isinstance(timelines, list)
-        else timelines.get("timelines", timelines)
-    )
+    timelines = load_list(raw / "timelines.yml", "timelines")
+    results = load_list(raw / "plugin_run_results.yml", "plugin_run_results")
+    result_types = {r["id"]: r["type"] for r in results}
     by_id = {t["id"]: t for t in timelines}
     include = cfg["include"]
     window = cfg["window"]
@@ -253,6 +257,9 @@ def build_from_timelines(cfg: dict, raw: Path, tsv: Path, out: Path) -> dict[str
                 "sampling_interval_seconds": detect_interval(kept),
                 "dimensions": dims,
             }
+        model = tool_data_model(node, result_types)
+        if model:
+            entry["tool_data_model"] = model
         # put type first for readability
         tracks[node_slug] = {"type": entry.pop("type"), **entry}
         print(
@@ -263,12 +270,27 @@ def build_from_timelines(cfg: dict, raw: Path, tsv: Path, out: Path) -> dict[str
     return tracks
 
 
+def result_blob(raw: Path, result_type: str) -> Path:
+    """The blob zip of the single plugin result of ``result_type`` in an export.
+
+    Blobs are named by IDs that change with every export, so they are found
+    through their result type in plugin_run_results.yml instead.
+    """
+    results = load_list(raw / "plugin_run_results.yml", "plugin_run_results")
+    matches = [r for r in results if r["type"] == result_type]
+    if len(matches) != 1:
+        raise ValueError(
+            f"{raw}: expected exactly one {result_type} result, found {len(matches)}"
+        )
+    return raw / "data" / f"{matches[0]['data_id']}.zip"
+
+
 def build_regions(cfg: dict, raw: Path, out: Path) -> dict:
-    """silent_child only: real bboxes with cluster_id resolved via the cluster blob."""
+    """Real face bboxes with cluster_id resolved via the face cluster blob."""
     rc = cfg["regions"]
     window = cfg["window"]
-    bboxes = yaml.safe_load((raw / rc["bboxes_yml"]).read_text())["bboxes"]
-    clusters = unzip_yaml(raw / rc["cluster_zip"], "cluster_data.yml")["cluster"]
+    bboxes = unzip_yaml(result_blob(raw, "TYPE_BBOXES"), "bboxes_data.yml")["bboxes"]
+    clusters = unzip_yaml(result_blob(raw, "CLUSTER"), "cluster_data.yml")["cluster"]
     face_to_cluster: dict[str, int] = {}
     for idx, cl in enumerate(clusters):
         for fid in cl.get("embedding_ref_ids", []):
@@ -324,23 +346,25 @@ def build_regions(cfg: dict, raw: Path, out: Path) -> dict:
 
 
 def apply_derivations(tracks: dict, derivations: dict) -> None:
-    for node_slug, (sources, method) in derivations.items():
+    for node_slug, d in derivations.items():
         if node_slug not in tracks:
-            print(f"  WARN derivation target {node_slug!r} not in tracks")
-            continue
-        tracks[node_slug]["derived_from"] = list(sources)
-        tracks[node_slug]["method"] = method
+            raise ValueError(f"sources.yml: derivation target {node_slug!r} is not a track")
+        tracks[node_slug]["derived_from"] = list(d["derived_from"])
+        tracks[node_slug]["method"] = d["method"]
 
 
 def write_video_yml(cfg: dict, name: str, raw: Path, out: Path) -> None:
     v = yaml.safe_load((raw / "video.yml").read_text())
     start, end = cfg["window"]
+    # The annotations refer to the cut clip (src), so record the clip's frame
+    # size, not the raw source's: cut_clips.py scales large sources down.
+    width, height = clip_size(int(v["width"]), int(v["height"]))
     meta = {
         "id": name,
         "src": f"{name}.mp4",
         "title": cfg["title"],
-        "width": int(v["width"]),
-        "height": int(v["height"]),
+        "width": width,
+        "height": height,
         "fps": float(v["fps"]),
         # Times are rebased to 0, so this clip is `end - start` long. The source
         # window records where it was cut from (for the ffmpeg command).
@@ -367,18 +391,18 @@ def write_tracks_yml(name: str, cfg: dict, tracks: dict, out: Path) -> None:
 
 
 def validate_source_layout(name: str, cfg: dict) -> bool:
-    """Check the expected ``data/<name>/`` layout before extracting.
+    """Check the expected ``raw/<name>/`` layout before extracting.
 
     Returns True if the source is present and well-formed (proceed) and False if
     the source is simply absent (skip — not every source is exported locally).
     Raises ``ValueError`` when the source directory exists but its layout is
     malformed (a misplaced or incomplete export), rather than letting a cryptic
-    FileNotFoundError surface deep in extraction. See data/README.md for the
-    expected layout.
+    FileNotFoundError surface deep in extraction. See examples/README.md for
+    the expected layout.
     """
-    src_dir = DATA / name
+    src_dir = RAW / name
     if not src_dir.exists():
-        print(f"  skip {name}: no data/{name}/ (source not exported locally)")
+        print(f"  skip {name}: no {src_dir} (source not unpacked locally)")
         return False
 
     problems: list[str] = []
@@ -388,17 +412,19 @@ def validate_source_layout(name: str, cfg: dict) -> bool:
     if not raw.is_dir():
         problems.append("missing raw_data/ directory")
     else:
-        for req in ("video.yml", "timelines.yml"):
+        for req in ("video.yml", "timelines.yml", "plugin_run_results.yml"):
             if not (raw / req).is_file():
                 problems.append(f"missing raw_data/{req}")
-        # A source that declares a regions capability must ship its blobs.
-        rc = cfg.get("regions")
-        if rc:
-            for key in ("bboxes_yml", "cluster_zip"):
-                if not (raw / rc[key]).exists():
-                    problems.append(
-                        f"regions: missing raw_data/{rc[key]} (for track {rc['track']!r})"
-                    )
+        # A source that declares regions must ship its box and cluster blobs.
+        if cfg.get("regions") and (raw / "plugin_run_results.yml").is_file():
+            for result_type in ("TYPE_BBOXES", "CLUSTER"):
+                try:
+                    blob = result_blob(raw, result_type)
+                except ValueError as err:
+                    problems.append(f"regions: {err}")
+                    continue
+                if not blob.is_file():
+                    problems.append(f"regions: missing raw_data/data/{blob.name}")
 
     if not tsv.is_dir():
         problems.append("missing tsv/ directory")
@@ -406,16 +432,16 @@ def validate_source_layout(name: str, cfg: dict) -> bool:
     if problems:
         detail = "\n".join(f"  - {p}" for p in problems)
         raise ValueError(
-            f"data/{name}/ is present but its layout is malformed:\n{detail}\n"
-            "See data/README.md for the expected data/<src>/ layout."
+            f"{src_dir} is present but its layout is malformed:\n{detail}\n"
+            "See examples/README.md for the expected raw/<src>/ layout."
         )
     return True
 
 
 def extract(name: str, cfg: dict) -> None:
-    raw = DATA / name / "raw_data"
-    tsv = DATA / name / "tsv"
-    out = OUT_ROOT / name
+    raw = RAW / name / "raw_data"
+    tsv = RAW / name / "tsv"
+    out = INPUT_ROOT / name
     out.mkdir(parents=True, exist_ok=True)
     # Clean previously-generated files so dropped tracks don't linger.
     for stale in [*out.glob("*.tsv"), *out.glob("*.yml")]:
@@ -431,7 +457,7 @@ def extract(name: str, cfg: dict) -> None:
 
 
 def main() -> None:
-    for name, cfg in SOURCES.items():
+    for name, cfg in load_sources().items():
         if validate_source_layout(name, cfg):
             extract(name, cfg)
     print("\nDone.")

@@ -15,6 +15,24 @@ and this project adheres to
   for tracks without `end_seconds`. A warning, not an error: existing packages
   stay valid.
 
+### Fixed
+
+- Example corpus: intervals are trimmed to the excerpt, so no Tagesschau track
+  runs past the 90 s clip any more (shots, shot sizes, face emotions and the
+  transcript ended up to 5.5 s after it). The Silent Child entry now declares
+  the clip's frame size (1280 × 720) instead of the source film's.
+
+### Changed
+
+- Example pipeline: every curation decision (excerpts, included tracks, titles,
+  derivations) moved into `examples/sources.yml`, and the extraction scripts
+  moved to `examples/scripts/`. The raw TIBAVA exports and video clips live in
+  the private `sdsc-ordes/mava-exchange-media` repository, checked out into the
+  gitignored `examples/media/` with `just examples::fetch`.
+  `just examples::check` rebuilds input and corpus and fails if they differ from
+  what is committed. The extractor now also generates `tool_data_model` and
+  finds result blobs by type, so it works on fresh TIBAVA exports.
+
 ## [0.3.0] - 2026-12-07
 
 Format version stays `0.2`. **Additive** — readers that ignore unknown manifest
