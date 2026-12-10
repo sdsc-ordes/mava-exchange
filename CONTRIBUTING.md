@@ -17,4 +17,4 @@ carefully.
 
 ### Maintainers Guide
 
-See the [maintenance guide here](docs/development-guide.md).
+See the [maintenance guide here](development-guide.md).

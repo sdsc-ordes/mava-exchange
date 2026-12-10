@@ -44,8 +44,7 @@ autodoc_default_options = {
 myst_enable_extensions = ["colon_fence", "html_image", "attrs_inline"]
 
 templates_path = ['_templates']
-# Read on GitHub (it uses mermaid diagrams), not part of the published docs.
-exclude_patterns = ["ai-readiness.md"]
+exclude_patterns = []
 
 # Tell Sphinx to look for .md files
 source_suffix = {

@@ -4,6 +4,67 @@ This guide documents our procedures and policies for project maintenance tasks,
 including managing our conventions, pull/merge-requests, continuous integration,
 releasing.
 
+## Architecture
+
+### Modules
+
+Each module exposes a small public interface and hides how it works. The public
+API is what `src/mava_exchange/__init__.py` exports.
+
+```mermaid
+graph TD
+    subgraph CORE["Human core: changes are format or API decisions"]
+        tracks["tracks.py<br/>ObservationSeries · AnnotationSeries ·<br/>AnnotationListSeries · RegionSeries · DimensionSpec"]
+        spec["spec/<br/>SPEC.md · mava.ttl · mava.shacl.ttl"]
+    end
+
+    writer["writer.py<br/>MediaPackageWriter: add_video · add_track<br/>hides ZIP, Parquet, manifest JSON, row order"]
+    reader["reader.py<br/>MediaPackageReader: read_track · read_video · manifest …<br/>hides ZIP parsing, pyarrow, track reconstruction"]
+    rdf["rdf.py<br/>export_manifest_as_rdf<br/>hides rdflib graph, URI scheme"]
+    validate["validate.py<br/>validate_mediapkg<br/>the correctness oracle"]
+    cli["cli.py<br/>mediapkg-inspect · mediapkg-validate"]
+
+    writer --> tracks
+    reader --> tracks
+    cli --> reader
+    cli --> rdf
+    cli --> validate
+    validate -. "implements" .-> spec
+```
+
+The human core (plus `__init__.py`, whose exports are never removed without a
+deprecation cycle) is listed with reasons in [CLAUDE.md](CLAUDE.md). The example
+corpus and how it is built are described in
+[examples/README.md](examples/README.md).
+
+### Guard layers
+
+Changes to the delegatable surface (writer, reader, rdf, cli, tests) are guarded
+by contracts rather than by review alone:
+
+```mermaid
+flowchart TD
+    change([Pull request])
+
+    subgraph CI["CI: each a separate job, all must pass"]
+        lint["Ruff, incl. Bandit security rules<br/>just lint"]
+        mypy["mypy strict<br/>just typecheck"]
+        test["pytest + hypothesis, 85% coverage<br/>just test"]
+        audit["pip-audit<br/>just audit"]
+        build["package build<br/>just build"]
+    end
+
+    oracle[("validate_mediapkg()<br/>spec oracle")]
+
+    change --> lint & mypy & test & audit & build
+    test <-->|"generated packages must pass"| oracle
+```
+
+The roundtrip property tests in `tests/test_roundtrip.py` generate random
+packages and check them with `validate_mediapkg`: if a change to the writer
+breaks the format, they fail. Weakening the validator would weaken every test
+that relies on it, so its checks are only ever tightened.
+
 ## Commit Convention
 
 We use the
