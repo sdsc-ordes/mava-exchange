@@ -18,7 +18,7 @@ shot_density:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "SCALAR"
+      model: SCALAR
 dominant_colors:
   type: mava:ObservationSeries
   description: Dominant Color(s)
@@ -36,7 +36,7 @@ dominant_colors:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "RGB_HIST"
+      model: RGB_HIST
 shot_sizes:
   type: mava:AnnotationSeries
   description: Shot Sizes
@@ -57,7 +57,7 @@ close_up:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "SCALAR"
+      model: SCALAR
 medium_shot:
   type: mava:ObservationSeries
   description: Medium Shot
@@ -69,7 +69,7 @@ medium_shot:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "SCALAR"
+      model: SCALAR
 long_shot:
   type: mava:ObservationSeries
   description: Long Shot
@@ -81,7 +81,7 @@ long_shot:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "SCALAR"
+      model: SCALAR
 whisper_transcript:
   type: mava:AnnotationSeries
   description: Whisper Transcript
@@ -95,6 +95,9 @@ rms_volume:
     rms:
       description: RMS Volume
       range: ">=0"
+  tool_data_model:
+    tibava:
+      model: SCALAR
 face_emotions:
   type: mava:AnnotationSeries
   description: Face Emotions
@@ -115,7 +118,7 @@ happy:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "SCALAR"
+      model: SCALAR
 sad:
   type: mava:ObservationSeries
   description: Sad
@@ -127,7 +130,7 @@ sad:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "SCALAR"
+      model: SCALAR
 neutral:
   type: mava:ObservationSeries
   description: Neutral
@@ -139,7 +142,7 @@ neutral:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "SCALAR"
+      model: SCALAR
 anchor_daubner:
   type: mava:ObservationSeries
   description: "Anchor: Daubner"
@@ -151,7 +154,7 @@ anchor_daubner:
       range: "[0,1]"
   tool_data_model:
     tibava:
-      model: "SCALAR"
+      model: SCALAR
 shots_modified:
   type: mava:AnnotationSeries
   description: Shots-modified
