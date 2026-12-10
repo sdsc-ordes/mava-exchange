@@ -66,7 +66,13 @@ html_theme_options = {
     "navigation_with_keys": True,
     "sidebar_hide_name": False,
 }
-html_extra_path = ['.nojekyll']
+# Copied to the site root as they are. The ontology files are published so
+# that the ontology namespace can redirect RDF tools to them.
+html_extra_path = [
+    '.nojekyll',
+    '../spec/mava.ttl',
+    '../spec/mava.shacl.ttl',
+]
 
 html_css_files = [
     'styles.css',
@@ -76,4 +82,3 @@ html_additional_pages = {
     "viewer-app": "viewer.html"
 }
 html_favicon = '_static/assets/favicon.ico'
-html_extra_path = ['.nojekyll']
