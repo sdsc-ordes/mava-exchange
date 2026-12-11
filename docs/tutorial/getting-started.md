@@ -491,12 +491,12 @@ Videos:
 Files:
   Path                                            Rows         Raw  Compressed   Saved
   --------------------------------------------- ------  ----------  ----------  ------
-  silent_child/shots.parquet                         6       2.4KB       1.2KB     51%
-  silent_child/person_identification.parquet         6       2.4KB       1.2KB     51%
+  silent_child/shots.parquet                         7       2.4KB       1.2KB     51%
+  silent_child/person_identification.parquet         7       2.4KB       1.2KB     51%
   silent_child/joanne.parquet                       41       2.3KB       1.4KB     40%
   silent_child/paul.parquet                         41       2.3KB       1.4KB     40%
   silent_child/face_regions.parquet                 46       6.8KB       3.4KB     50%
-  tagesschau/shots.parquet                          11       2.4KB       1.2KB     49%
+  tagesschau/shots.parquet                          11       2.4KB       1.2KB     50%
   tagesschau/shot_density.parquet                  901      15.6KB      11.6KB     25%
   tagesschau/dominant_colors.parquet               181       8.2KB       5.6KB     32%
   tagesschau/shot_sizes.parquet                     10       2.6KB       1.3KB     50%
@@ -510,15 +510,15 @@ Files:
   tagesschau/sad.parquet                           155       3.8KB       2.5KB     36%
   tagesschau/neutral.parquet                       155       3.8KB       2.5KB     36%
   tagesschau/anchor_daubner.parquet                155       3.9KB       2.5KB     36%
-  tagesschau/shots_modified.parquet                 11       2.4KB       1.2KB     49%
+  tagesschau/shots_modified.parquet                 11       2.4KB       1.2KB     50%
 
-  TOTAL                                                    114.0KB      72.8KB     36%
+  TOTAL                                                    114.0KB      72.7KB     36%
 ```
 
 **Drill into a specific track:**
 
 ```bash
-mediapkg-inspect corpus.mediapkg --track face_emotions --video tagesschau --head 3
+mediapkg-inspect corpus.mediapkg --track dominant_colors --video tagesschau --head 3
 ```
 
 ```
@@ -578,4 +578,5 @@ context mapping column names to the MAVA ontology, and the file inventory. See
 - See `examples/README.md` for the real-data example corpus and the pipeline
   that builds it (`examples/scripts/build_mediapkg.py`).
 - See `spec/SPEC.md` for the full format specification.
-- See `spec/mava.ttl` for the MAVA ontology and SHACL validation shapes.
+- See `spec/mava.ttl` for the MAVA ontology and `spec/mava.shacl.ttl` for the
+  SHACL validation shapes.
