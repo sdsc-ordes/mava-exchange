@@ -29,6 +29,13 @@ your code._
 - [ ] I have read the
       [CONTRIBUTING](https://github.com/sdsc-ordes/mava-exchange/tree/main/CONTRIBUTING.md)
       guidelines.
+- [ ] This is Human Code: I edited and fully understand this change and can
+      explain it without AI tools, as required by the
+      [AI policy](https://github.com/sdsc-ordes/mava-exchange/tree/main/AI_POLICY.md).
+
+## AI Usage
+
+<!-- Did you use AI tools for this change? If so, for what (code, tests, docs, review)? -->
 
 ## Further Comments
 

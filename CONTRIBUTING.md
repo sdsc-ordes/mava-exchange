@@ -15,6 +15,11 @@ The goal is to maintain a diverse community that's pleasant for everyone.
 [Code of Conduct][docs/code-of-conduct.md] and we encourage all to read it
 carefully.
 
+### AI Usage
+
+AI tools are welcome, but every contribution must be owned by its author. Read
+the [AI usage policy](AI_POLICY.md) before contributing.
+
 ### Maintainers Guide
 
 See the [maintenance guide here](development-guide.md).

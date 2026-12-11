@@ -194,6 +194,7 @@ just unpack examples/output/corpus.mediapkg tmp/pkg            # unzip to inspec
 For development:
 
 - [Contribution Guidelines](CONTRIBUTING.md)
+- [AI Usage Policy](AI_POLICY.md)
 - [Changelog](CHANGELOG.md)
 
 ## License

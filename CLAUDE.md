@@ -4,6 +4,23 @@
 ZIP-based containers for structured video annotations. It is part of the MAVA
 project (SDSC national infrastructure).
 
+## AI usage policy
+
+This repo follows the standard AI usage policy in [AI_POLICY.md](AI_POLICY.md):
+every contribution must be Human Code, edited and fully understood by its
+author.
+
+Rules for agents:
+
+- Do not write commit messages, PR descriptions, issues or review comments. Give
+  the author facts as short bullets: what changed, what was left out, what was
+  verified.
+- Do not commit. The author commits.
+- Do not add `Co-Authored-By` lines or "Generated with" footers. AI use is
+  disclosed by the author in the PR template's AI usage section.
+- Before a PR is opened, offer a file-by-file walkthrough of the change, ending
+  each step with a check question.
+
 ## Human core — do not modify without explicit instruction
 
 These files encode deliberate design decisions. Changing them has downstream
@@ -20,8 +37,9 @@ flag before touching.
 
 ## AI-delegatable surface
 
-These files are safe to regenerate, refactor, or extend — the test suite and
-guard layers will catch regressions.
+Agents may draft changes to these files. Tests and guard layers catch
+regressions, but the author must still review and own every line (see
+`AI_POLICY.md`).
 
 - `src/mava_exchange/writer.py` — MediaPackageWriter implementation
 - `src/mava_exchange/reader.py` — MediaPackageReader implementation
