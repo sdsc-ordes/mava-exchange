@@ -1,8 +1,7 @@
 """Roundtrip tests for the v0.2 additions.
 
-Covers the new read paths directly (write -> read), without depending on
-validate_mediapkg — the validator gains RegionSeries support in the formal v0.2
-spec step. These guard:
+Covers the read paths directly (write -> read), independent of
+validate_mediapkg. These guard:
 
   - RegionSeries (long-format spatial detections, nullable label, int cluster_id)
   - hierarchy / provenance edges (parent, derived_from, method) on any track

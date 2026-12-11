@@ -1,8 +1,8 @@
 """
 Tests for track definitions (tracks.py).
 
-Checks that ObservationSeries and AnnotationSeries produce the correct
-manifest dicts and column lists.
+Checks that each track type produces the correct manifest dict and column
+list.
 """
 
 import pytest
