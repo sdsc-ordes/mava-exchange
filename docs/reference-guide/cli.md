@@ -93,12 +93,6 @@ mediapkg-inspect corpus.mediapkg --format turtle > manifest.ttl
 mediapkg-inspect corpus.mediapkg --format json-ld > manifest.jsonld
 ```
 
-Requires the `rdf` extra:
-
-```bash
-pip install mava-exchange[rdf]
-```
-
 ### Options
 
 | Option         | Description                             | Default                |
