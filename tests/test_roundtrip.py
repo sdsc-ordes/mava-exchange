@@ -7,7 +7,7 @@ and verify that:
 
 The oracle is validate_mediapkg() — the Python implementation of the MAVA format
 spec. Any regression in writer.py or reader.py that violates the spec is caught
-here without a human reading the diff.
+here.
 """
 from __future__ import annotations
 
