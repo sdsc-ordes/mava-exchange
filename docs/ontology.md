@@ -1,10 +1,20 @@
 # MAVA Ontology
 
-:::{note} The MAVA ontology has been generated from its source via
-[pylode](https://github.com/RDFLib/pyLODE). You can open the ontology in full
-page view <a href="mava-ontology.html" target="_blank">here</a>. :::
+The MAVA ontology defines the terms behind a `.mediapkg`: videos, the
+annotation, observation and region series that describe them, and the dimensions
+those series measure. The reference page lists every class and property with its
+definition.
 
-Or download the source files:
+<p>
+  <a class="ontology-button" href="mava-ontology.html" target="_blank" rel="noopener">
+    Open the ontology reference →
+  </a>
+</p>
+
+The reference page is generated from the ontology source with
+[pyLODE](https://github.com/RDFLib/pyLODE).
+
+## Source files
 
 - [mava.ttl](https://sdsc-ordes.github.io/mava-exchange/mava.ttl) - Ontology in
   Turtle format
@@ -13,5 +23,3 @@ Or download the source files:
 
 Their sources are in
 [`spec/`](https://github.com/sdsc-ordes/mava-exchange/tree/main/spec).
-
-<iframe src="mava-ontology.html" style="width: 100%; height: 80vh; border: none;"></iframe>
