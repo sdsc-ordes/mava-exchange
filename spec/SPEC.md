@@ -669,13 +669,12 @@ full URIs before serialising.
 
 ### Manifest validation
 
-A `manifest.json` MUST be valid JSON. Implementations SHOULD validate it against
-the JSON Schema provided at `spec/manifest.schema.json` in this repository.
+A `manifest.json` MUST be valid JSON.
 
 ### Ontology validation (SHACL)
 
 SHACL shapes for validating RDF data exported from a `.mediapkg` are included in
-`spec/mava.ttl`. The shapes enforce:
+`spec/mava.shacl.ttl`. The shapes enforce:
 
 - Every `ObservationPoint` has exactly one `mava:atTime` value (non-negative)
   and belongs to an `ObservationSeries`
