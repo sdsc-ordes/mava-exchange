@@ -29,7 +29,7 @@ A `.mediapkg` file is a ZIP archive containing:
   the actual annotation data
 
 The format is backed by the MAVA ontology, which provides a shared vocabulary
-for annotation tools in linguistics and multimodal analysis.
+for video annotation and multimodal analysis tools.
 
 ---
 

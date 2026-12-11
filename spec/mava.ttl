@@ -5,6 +5,7 @@
 @prefix owl:     <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
 
 
@@ -15,13 +16,13 @@
 mava: a owl:Ontology ;
     dcterms:title        "MAVA Ontology" ;
     dcterms:abstract     "An ontology for multimodal audio-visual corpora to allow interoperability and data exchange" ;
-    dcterms:description  "This ontology provides classes and properties for representing corpora, documents, media resources, time and/or text annotations. It is designed to be a reference point for data exchange across annotation tools in linguistics." ;
+    dcterms:description  "This ontology provides classes and properties for describing time-based annotations of videos: video corpora, media packages, annotation, observation and region series, and the dimensions they measure. It is designed as a shared reference for data exchange between video annotation and analysis tools." ;
     dcterms:creator      "Swiss Data Science Center" ;
     dcterms:publisher    "ETH Zurich" ;
     dcterms:rightsHolder "ETH Zurich" ;
     dcterms:license      <https://www.apache.org/licenses/LICENSE-2.0> ;
     dcterms:created      "2025-08-12"^^xsd:date ;
-    dcterms:modified     "2026-06-22"^^xsd:date ;
+    dcterms:modified     "2026-12-11"^^xsd:date ;
     owl:versionInfo      "0.2.0" ;
     adms:versionNotes    "0.2 (additive): adds RegionSeries / RegionDetection for spatial detections, per-row identity (clusterId, identityLabel), and track hierarchy / provenance (hasParent, derivedFrom, derivationMethod)." ;
     doap:repository      <https://github.com/sdsc-ordes/mava-exchange> ;
@@ -39,12 +40,23 @@ mava: a owl:Ontology ;
 mava:VideoCorpus a owl:Class ;
     rdfs:label      "Video Corpus" ;
     rdfs:comment    "A collection of videos that share a common context or purpose." ;
-    rdfs:subClassOf dcterms:Collection .
+    rdfs:subClassOf dcterms:Collection ;
+    skos:example """
+ex:corpus a mava:VideoCorpus ;
+    mava:hasMember ex:video_tagesschau, ex:video_silent_child ;
+    mava:hasPackage ex:package .
+""" .
 
 mava:Video a owl:Class ;
     rdfs:label      "Video" ;
     rdfs:comment    "A media resource consisting of a sequence of images creating the illusion of movement." ;
-    rdfs:subClassOf dcterms:MovingImage .
+    rdfs:subClassOf dcterms:MovingImage ;
+    skos:example """
+# manifest.json, videos[]: "id": "tagesschau", "src": "tagesschau.mp4"
+ex:video_tagesschau a mava:Video ;
+    dcterms:source ex:tagesschau.mp4 ;
+    mava:hasAnalysis ex:series_shots, ex:series_happy .
+""" .
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -55,13 +67,22 @@ mava:Video a owl:Class ;
 
 mava:MediaPackage a owl:Class ;
     rdfs:label   "Media Package" ;
-    rdfs:comment "A .mediapkg archive: a ZIP containing a manifest.json and Parquet annotation files for one or more videos. The unit of interchange between tools." .
+    rdfs:comment "A .mediapkg archive: a ZIP containing a manifest.json and Parquet annotation files for one or more videos. The unit of interchange between tools." ;
+    skos:example """
+# manifest.json: "created": "2025-01-01T00:00:00+00:00", two entries in "videos"
+ex:package a mava:MediaPackage ;
+    dcterms:created "2025-01-01T00:00:00+00:00"^^xsd:dateTime ;
+    mava:hasVideo ex:video_tagesschau, ex:video_silent_child .
+""" .
 
 mava:hasPackage a owl:ObjectProperty ;
     rdfs:label   "has package" ;
     rdfs:comment "Relates a VideoCorpus or Video to the MediaPackage containing its annotations." ;
     rdfs:domain  [ owl:unionOf (mava:VideoCorpus mava:Video) ] ;
-    rdfs:range   mava:MediaPackage .
+    rdfs:range   mava:MediaPackage ;
+    skos:example """
+ex:video_tagesschau mava:hasPackage ex:package .
+""" .
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -91,34 +112,83 @@ mava:hasPackage a owl:ObjectProperty ;
 
 mava:AnnotationSeries a owl:Class ;
     rdfs:label   "Annotation Series" ;
-    rdfs:comment "A series of interval-based annotations for a video. Each row covers a time span with a start and end time. Maps to an interval Parquet file in .mediapkg." .
+    rdfs:comment "A series of interval-based annotations for a video. Each row covers a time span with a start and end time. Maps to an interval Parquet file in .mediapkg." ;
+    skos:example """
+# manifest.json, track "whisper_transcript": "type": "mava:AnnotationSeries"
+ex:series_whisper_transcript a mava:AnnotationSeries ;
+    mava:seriesDescription "Whisper Transcript" .
+""" .
 
 mava:AnnotationListSeries a owl:Class ;
     rdfs:label   "Annotation List Series" ;
     rdfs:comment "A series of interval-based annotations with multiple labels per interval for a video. Each row covers a time span with a start and end time. Maps to an Parquet file in .mediapkg with a list column." ;
-    rdfs:subClassOf mava:AnnotationSeries .
+    rdfs:subClassOf mava:AnnotationSeries ;
+    skos:example """
+# manifest.json, track "scene_tags": "type": "mava:AnnotationListSeries"
+ex:series_scene_tags a mava:AnnotationListSeries ;
+    mava:seriesDescription "Scene classification tags from Places3 model (indoor/outdoor + natural/man-made)" .
+""" .
 
 mava:Annotation a owl:Class ;
     rdfs:label   "Annotation" ;
-    rdfs:comment "A single annotation: a time interval with associated value(s). Maps to one row in an annotation Parquet file." .
+    rdfs:comment "A single annotation: a time interval with associated value(s). Maps to one row in an annotation Parquet file." ;
+    skos:example """
+# Every AnnotationSegment and AnnotationListSegment is an Annotation:
+# a time interval with a start and an end time.
+ex:face_emotions_row_3 a mava:AnnotationSegment ;
+    mava:startTime 40.2 ;
+    mava:endTime 43.96 .
+""" .
 
 mava:AnnotationSegment a owl:Class ;
     rdfs:label      "Annotation Segment" ;
     rdfs:comment    "A single-valued annotation: one time interval with one string value." ;
-    rdfs:subClassOf mava:Annotation .
+    rdfs:subClassOf mava:Annotation ;
+    skos:example """
+# tagesschau/face_emotions.parquet, one row:
+# start_seconds = 40.2, end_seconds = 43.96, annotations = "Emotion::Sad"
+ex:face_emotions_row_3 a mava:AnnotationSegment ;
+    mava:belongsToAnnotationSeries ex:series_face_emotions ;
+    mava:startTime 40.2 ;
+    mava:endTime 43.96 ;
+    mava:stringValue "Emotion::Sad" .
+""" .
 
 mava:AnnotationListSegment a owl:Class ;
     rdfs:label      "Annotation List Segment" ;
     rdfs:comment    "A multi-valued annotation: one time interval with multiple string values." ;
-    rdfs:subClassOf mava:Annotation .
+    rdfs:subClassOf mava:Annotation ;
+    skos:example """
+# scene_tags.parquet, one row:
+# start_seconds = 12.0, end_seconds = 18.5, annotations = ["outdoor", "man-made"]
+ex:scene_tags_row_0 a mava:AnnotationListSegment ;
+    mava:belongsToAnnotationSeries ex:series_scene_tags ;
+    mava:startTime 12.0 ;
+    mava:endTime 18.5 ;
+    mava:listValue "outdoor", "man-made" .
+""" .
 
 mava:ObservationSeries a owl:Class ;
     rdfs:label   "Observation Series" ;
-    rdfs:comment "A dense time-series of numeric observations sampled at regular intervals. The dimensions (what is measured) are declared via mava:hasDimension. Maps to a time-series Parquet file in .mediapkg." .
+    rdfs:comment "A dense time-series of numeric observations sampled at regular intervals. The dimensions (what is measured) are declared via mava:hasDimension. Maps to a time-series Parquet file in .mediapkg." ;
+    skos:example """
+# manifest.json, track "happy": "type": "mava:ObservationSeries"
+ex:series_happy a mava:ObservationSeries ;
+    mava:seriesDescription "Happy" ;
+    mava:samplingInterval 0.5 ;
+    mava:hasDimension ex:dim_happy_score .
+""" .
 
 mava:ObservationPoint a owl:Class ;
     rdfs:label   "Observation Point" ;
-    rdfs:comment "A set of numeric values recorded at a single point in time. One row in a time-series Parquet file, with one value per dimension." .
+    rdfs:comment "A set of numeric values recorded at a single point in time. One row in a time-series Parquet file, with one value per dimension." ;
+    skos:example """
+# tagesschau/happy.parquet, one row: start_seconds = 8.5, score = 0.99962
+ex:happy_row_11 a mava:ObservationPoint ;
+    mava:belongsToObservationSeries ex:series_happy ;
+    mava:atTime 8.5 ;
+    mava:numericValue 0.99962 .
+""" .
 
 # ═══════════════════════════════════════════════════════════════════════
 # SECTION 4 — Dimension description
@@ -130,31 +200,55 @@ mava:ObservationPoint a owl:Class ;
 
 mava:Dimension a owl:Class ;
     rdfs:label   "Dimension" ;
-    rdfs:comment "A single measured quantity within an ObservationSeries, corresponding to one column in the Parquet file. Examples: 'angry', 'explosion_score', 'interior_exterior'." .
+    rdfs:comment "A single measured quantity within an ObservationSeries, corresponding to one column in the Parquet file. Examples: 'angry', 'explosion_score', 'interior_exterior'." ;
+    skos:example """
+# manifest.json, track "happy":
+# "dimensions": {"score": {"description": "Happy", "range": "[0,1]"}}
+ex:dim_happy_score a mava:Dimension ;
+    mava:dimensionName "score" ;
+    mava:dimensionDescription "Happy" ;
+    mava:valueRange "[0,1]" .
+""" .
 
 mava:hasDimension a owl:ObjectProperty ;
     rdfs:label   "has dimension" ;
     rdfs:comment "Relates an ObservationSeries to the dimensions it measures." ;
     rdfs:domain  mava:ObservationSeries ;
-    rdfs:range   mava:Dimension .
+    rdfs:range   mava:Dimension ;
+    skos:example """
+# manifest.json, track "happy": "dimensions": {"score": {…}}
+ex:series_happy mava:hasDimension ex:dim_happy_score .
+""" .
 
 mava:dimensionName a owl:DatatypeProperty ;
     rdfs:label   "dimension name" ;
     rdfs:comment "The name of a dimension, matching the column name in the Parquet file." ;
     rdfs:domain  mava:Dimension ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# manifest.json, track "dominant_colors": dimension "r", also the Parquet column name
+ex:dim_dominant_colors_r mava:dimensionName "r" .
+""" .
 
 mava:dimensionDescription a owl:DatatypeProperty ;
     rdfs:label   "dimension description" ;
     rdfs:comment "Human-readable description of what this dimension measures." ;
     rdfs:domain  mava:Dimension ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# manifest.json, track "dominant_colors": "r": {"description": "Component r"}
+ex:dim_dominant_colors_r mava:dimensionDescription "Component r" .
+""" .
 
 mava:valueRange a owl:DatatypeProperty ;
     rdfs:label   "value range" ;
     rdfs:comment "Description of the value range, e.g. '[0,1]', 'boolean', 'categorical'." ;
     rdfs:domain  mava:Dimension ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# manifest.json, track "rms_volume": "rms": {"range": ">=0"}
+ex:dim_rms_volume_rms mava:valueRange ">=0" .
+""" .
 
 # ═══════════════════════════════════════════════════════════════════════
 # SECTION 5 — Linking properties and tool specific metadata
@@ -164,43 +258,70 @@ mava:hasMember a owl:ObjectProperty ;
     rdfs:label   "has member" ;
     rdfs:comment "Relates a VideoCorpus to the videos it contains." ;
     rdfs:domain  mava:VideoCorpus ;
-    rdfs:range   mava:Video .
+    rdfs:range   mava:Video ;
+    skos:example """
+ex:corpus mava:hasMember ex:video_tagesschau .
+""" .
 
 mava:hasVideo a owl:ObjectProperty ;
     rdfs:label   "has video" ;
     rdfs:comment "Relates a MediaPackage to the videos it contains annotations for." ;
     rdfs:domain  mava:MediaPackage ;
-    rdfs:range   mava:Video .
+    rdfs:range   mava:Video ;
+    skos:example """
+# manifest.json: one entry in "videos"
+ex:package mava:hasVideo ex:video_tagesschau .
+""" .
 
 mava:hasAnalysis a owl:ObjectProperty ;
     rdfs:label   "has analysis" ;
     rdfs:comment "Relates a Video to one of its annotation, observation, or region series." ;
     rdfs:domain  mava:Video ;
-    rdfs:range   [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] .
+    rdfs:range   [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] ;
+    skos:example """
+# manifest.json, video "tagesschau": "files": {"shots": "tagesschau/shots.parquet", …}
+ex:video_tagesschau mava:hasAnalysis ex:series_shots .
+""" .
 
 mava:belongsToAnnotationSeries a owl:ObjectProperty ;
     rdfs:label   "belongs to annotation series" ;
     rdfs:comment "Relates an Annotation back to its parent AnnotationSeries." ;
     rdfs:domain  mava:Annotation ;
-    rdfs:range   mava:AnnotationSeries .
+    rdfs:range   mava:AnnotationSeries ;
+    skos:example """
+# a row of tagesschau/face_emotions.parquet
+ex:face_emotions_row_3 mava:belongsToAnnotationSeries ex:series_face_emotions .
+""" .
 
 mava:belongsToObservationSeries a owl:ObjectProperty ;
     rdfs:label   "belongs to observation series" ;
     rdfs:comment "Relates an ObservationPoint back to its parent ObservationSeries." ;
     rdfs:domain  mava:ObservationPoint ;
-    rdfs:range   mava:ObservationSeries .
+    rdfs:range   mava:ObservationSeries ;
+    skos:example """
+# a row of tagesschau/happy.parquet
+ex:happy_row_11 mava:belongsToObservationSeries ex:series_happy .
+""" .
 
 mava:seriesDescription a owl:DatatypeProperty ;
     rdfs:label   "series description" ;
     rdfs:comment "Human-readable description of what a series contains." ;
     rdfs:domain  [ owl:unionOf (mava:AnnotationSeries mava:ObservationSeries mava:AnnotationListSeries mava:RegionSeries) ] ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# manifest.json, track "shot_density": "description": "Shot Density"
+ex:series_shot_density mava:seriesDescription "Shot Density" .
+""" .
 
 mava:samplingInterval a owl:DatatypeProperty ;
     rdfs:label   "sampling interval" ;
     rdfs:comment "For ObservationSeries: the interval between samples in seconds, e.g. 0.5." ;
     rdfs:domain  mava:ObservationSeries ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# manifest.json, track "happy": "sampling_interval_seconds": 0.5
+ex:series_happy mava:samplingInterval 0.5 .
+""" .
 
 # ───────────────────────────────────────────────────────────────────────
 # ToolDataModel
@@ -215,7 +336,13 @@ rdf:JSON a rdfs:Datatype .
 
 mava:ToolDataModel a owl:Class ;
     rdfs:label   "tool data model" ;
-    rdfs:comment "One tool's record of which of its internal data models a series came from. Scoped to a single series: the same tool gets one ToolDataModel per series it contributed to." .
+    rdfs:comment "One tool's record of which of its internal data models a series came from. Scoped to a single series: the same tool gets one ToolDataModel per series it contributed to." ;
+    skos:example """
+# manifest.json, track "happy": "tool_data_model": {"tibava": {"model": "SCALAR"}}
+<http://example.org/data/series_happy/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolName "tibava" ;
+    mava:toolDataModelMetadata '{"model":"SCALAR"}'^^rdf:JSON .
+""" .
 
 mava:hasToolDataModel a owl:ObjectProperty ;
     rdfs:label   "has tool data model" ;
@@ -223,19 +350,31 @@ mava:hasToolDataModel a owl:ObjectProperty ;
     rdfs:domain [ a owl:Class ;
               owl:unionOf ( mava:AnnotationSeries mava:ObservationSeries
                             mava:AnnotationListSeries mava:RegionSeries ) ] ;
-    rdfs:range   mava:ToolDataModel .
+    rdfs:range   mava:ToolDataModel ;
+    skos:example """
+# manifest.json, track "happy": "tool_data_model": {"tibava": {…}}
+ex:series_happy mava:hasToolDataModel <http://example.org/data/series_happy/tool-data-model/tibava> .
+""" .
 
 mava:toolName a owl:DatatypeProperty ;
     rdfs:label   "tool name" ;
     rdfs:comment "Name of the tool, as used for the key in the manifest's tool_data_model object." ;
     rdfs:domain  mava:ToolDataModel ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# manifest.json, track "happy": the key "tibava" in "tool_data_model"
+<http://example.org/data/series_happy/tool-data-model/tibava> mava:toolName "tibava" .
+""" .
 
 mava:toolDataModelMetadata a owl:DatatypeProperty ;
     rdfs:label "tool-specific metadata related to its data model" ;
     rdfs:comment "A nested set of information to specify the source data model of a given tool." ;
     rdfs:domain mava:ToolDataModel ;
-    rdfs:range rdf:JSON .
+    rdfs:range rdf:JSON ;
+    skos:example """
+# manifest.json, track "happy": the value {"model": "SCALAR"} under "tibava"
+<http://example.org/data/series_happy/tool-data-model/tibava> mava:toolDataModelMetadata '{"model":"SCALAR"}'^^rdf:JSON .
+""" .
 
 # ═══════════════════════════════════════════════════════════════════════
 # SECTION 6 — Time properties
@@ -250,19 +389,31 @@ mava:atTime a owl:DatatypeProperty ;
     rdfs:label   "at time" ;
     rdfs:comment "Time of an ObservationPoint or RegionDetection in seconds from the start of the video. Maps to the 'start_seconds' column in time-series and region Parquet files." ;
     rdfs:domain  [ owl:unionOf (mava:ObservationPoint mava:RegionDetection) ] ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# tagesschau/happy.parquet, one row: start_seconds = 8.5
+ex:happy_row_11 mava:atTime 8.5 .
+""" .
 
 mava:startTime a owl:DatatypeProperty ;
     rdfs:label   "start time" ;
     rdfs:comment "Start time of an AnnotationSegment in seconds from the start of the video." ;
     rdfs:domain  mava:Annotation ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# tagesschau/whisper_transcript.parquet, one row: start_seconds = 25.0
+ex:whisper_transcript_row_4 mava:startTime 25.0 .
+""" .
 
 mava:endTime a owl:DatatypeProperty ;
     rdfs:label   "end time" ;
     rdfs:comment "End time of an AnnotationSegment in seconds from the start of the video. Primary field — duration is derivable as (endTime - startTime)." ;
     rdfs:domain  mava:Annotation ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# tagesschau/whisper_transcript.parquet, one row: end_seconds = 29.0
+ex:whisper_transcript_row_4 mava:endTime 29.0 .
+""" .
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -276,19 +427,31 @@ mava:numericValue a owl:DatatypeProperty ;
     rdfs:label   "numeric value" ;
     rdfs:comment "A numeric value at an ObservationPoint. In Parquet, each dimension has its own column — the column name identifies the dimension." ;
     rdfs:domain  mava:ObservationPoint ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# tagesschau/happy.parquet, one row: score = 0.99962
+ex:happy_row_11 mava:numericValue 0.99962 .
+""" .
 
 mava:stringValue a owl:DatatypeProperty ;
     rdfs:label   "string value" ;
     rdfs:comment "A string annotation value. Used for transcript text, shot labels, face emotion labels. Maps to 'annotations' column in interval Parquet files." ;
     rdfs:domain  mava:AnnotationSegment ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# tagesschau/whisper_transcript.parquet, one row: annotations = "Transcript:: Die …"
+ex:whisper_transcript_row_4 mava:stringValue "Transcript:: Die Nationalmannschaft ist zurück und brachte heute den 4. Stern nach Hause." .
+""" .
 
 mava:listValue a owl:DatatypeProperty ;
     rdfs:label   "list value" ;
     rdfs:comment "A list of string values for an AnnotationListSegment. Maps to the 'annotations' column (Parquet LIST type) in list annotation files." ;
     rdfs:domain  mava:AnnotationListSegment ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# scene_tags.parquet, one row: annotations = ["outdoor", "man-made"]
+ex:scene_tags_row_0 mava:listValue "outdoor", "man-made" .
+""" .
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -305,59 +468,112 @@ mava:listValue a owl:DatatypeProperty ;
 
 mava:RegionSeries a owl:Class ;
     rdfs:label   "Region Series" ;
-    rdfs:comment "A series of spatial detections over time, in long format (one row per detection). Maps to a region Parquet file in .mediapkg. Sibling of ObservationSeries." .
+    rdfs:comment "A series of spatial detections over time, in long format (one row per detection). Maps to a region Parquet file in .mediapkg. Sibling of ObservationSeries." ;
+    skos:example """
+# manifest.json, track "face_regions": "type": "mava:RegionSeries"
+ex:series_face_regions a mava:RegionSeries ;
+    mava:seriesDescription "Per-frame face bounding boxes, normalized to [0,1] of the frame, top-left origin. One row per detection." ;
+    mava:hasDimension ex:dim_face_regions_x, ex:dim_face_regions_y, ex:dim_face_regions_w,
+        ex:dim_face_regions_h, ex:dim_face_regions_det_score .
+""" .
 
 mava:RegionDetection a owl:Class ;
     rdfs:label   "Region Detection" ;
-    rdfs:comment "A single spatial detection at a point in time: a bounding box with a detection score and identity. One row in a RegionSeries Parquet file. Sibling of ObservationPoint." .
+    rdfs:comment "A single spatial detection at a point in time: a bounding box with a detection score and identity. One row in a RegionSeries Parquet file. Sibling of ObservationPoint." ;
+    skos:example """
+# silent_child/face_regions.parquet, one row:
+# start_seconds = 0.5, x = 0.258594, y = 0.248611, w = 0.163802, h = 0.425926,
+# det_score = 0.8511, cluster_id = 3, label = null
+ex:face_regions_row_1 a mava:RegionDetection ;
+    mava:belongsToRegionSeries ex:series_face_regions ;
+    mava:atTime 0.5 ;
+    mava:x 0.258594 ;
+    mava:y 0.248611 ;
+    mava:width 0.163802 ;
+    mava:height 0.425926 ;
+    mava:detectionScore 0.8511 ;
+    mava:clusterId 3 .
+""" .
 
 mava:belongsToRegionSeries a owl:ObjectProperty ;
     rdfs:label   "belongs to region series" ;
     rdfs:comment "Relates a RegionDetection back to its parent RegionSeries." ;
     rdfs:domain  mava:RegionDetection ;
-    rdfs:range   mava:RegionSeries .
+    rdfs:range   mava:RegionSeries ;
+    skos:example """
+# a row of silent_child/face_regions.parquet
+ex:face_regions_row_1 mava:belongsToRegionSeries ex:series_face_regions .
+""" .
 
 mava:x a owl:DatatypeProperty ;
     rdfs:label   "x" ;
     rdfs:comment "Left edge of a detection's bounding box, normalized to [0,1] of the frame width. Maps to the 'x' column." ;
     rdfs:domain  mava:RegionDetection ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# silent_child/face_regions.parquet, one row: x = 0.258594
+ex:face_regions_row_1 mava:x 0.258594 .
+""" .
 
 mava:y a owl:DatatypeProperty ;
     rdfs:label   "y" ;
     rdfs:comment "Top edge of a detection's bounding box (top-left origin), normalized to [0,1] of the frame height. Maps to the 'y' column." ;
     rdfs:domain  mava:RegionDetection ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# silent_child/face_regions.parquet, one row: y = 0.248611
+ex:face_regions_row_1 mava:y 0.248611 .
+""" .
 
 mava:width a owl:DatatypeProperty ;
     rdfs:label   "width" ;
     rdfs:comment "Width of a detection's bounding box, normalized to [0,1] of the frame width. Maps to the 'w' column." ;
     rdfs:domain  mava:RegionDetection ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# silent_child/face_regions.parquet, one row: w = 0.163802
+ex:face_regions_row_1 mava:width 0.163802 .
+""" .
 
 mava:height a owl:DatatypeProperty ;
     rdfs:label   "height" ;
     rdfs:comment "Height of a detection's bounding box, normalized to [0,1] of the frame height. Maps to the 'h' column." ;
     rdfs:domain  mava:RegionDetection ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# silent_child/face_regions.parquet, one row: h = 0.425926
+ex:face_regions_row_1 mava:height 0.425926 .
+""" .
 
 mava:detectionScore a owl:DatatypeProperty ;
     rdfs:label   "detection score" ;
     rdfs:comment "Detection confidence in [0,1]. Maps to the 'det_score' column." ;
     rdfs:domain  mava:RegionDetection ;
-    rdfs:range   xsd:decimal .
+    rdfs:range   xsd:decimal ;
+    skos:example """
+# silent_child/face_regions.parquet, one row: det_score = 0.8511
+ex:face_regions_row_1 mava:detectionScore 0.8511 .
+""" .
 
 mava:clusterId a owl:DatatypeProperty ;
     rdfs:label   "cluster id" ;
     rdfs:comment "Machine cluster a detection belongs to (a stable integer). Not necessarily 1:1 with identityLabel — several clusters may map to one label. Maps to the 'cluster_id' column." ;
     rdfs:domain  mava:RegionDetection ;
-    rdfs:range   xsd:integer .
+    rdfs:range   xsd:integer ;
+    skos:example """
+# silent_child/face_regions.parquet, one row: cluster_id = 3
+ex:face_regions_row_1 mava:clusterId 3 .
+""" .
 
 mava:identityLabel a owl:DatatypeProperty ;
     rdfs:label   "identity label" ;
     rdfs:comment "Human-provided identity label for a detection (e.g. a person's name). Nullable and incomplete; not unique and not 1:1 with clusterId. Maps to the 'label' column." ;
     rdfs:domain  mava:RegionDetection ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# face_regions.parquet, a row whose face cluster was named in the tool: label = "Joanne"
+ex:face_regions_row_12 mava:identityLabel "Joanne" .
+""" .
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -379,16 +595,28 @@ mava:hasParent a owl:ObjectProperty ;
     rdfs:label   "has parent" ;
     rdfs:comment "Containment parent of a series (the tree it lives in). A series has at most one parent and the parent graph is acyclic." ;
     rdfs:domain  [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] ;
-    rdfs:range   [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] .
+    rdfs:range   [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] ;
+    skos:example """
+# manifest.json, track "happy": "parent": "face_emotions"
+ex:series_happy mava:hasParent ex:series_face_emotions .
+""" .
 
 mava:derivedFrom a owl:ObjectProperty ;
     rdfs:label   "derived from" ;
     rdfs:comment "Provenance: a source series this series was computed from. May have several (1..n) sources." ;
     rdfs:domain  [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] ;
-    rdfs:range   [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] .
+    rdfs:range   [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] ;
+    skos:example """
+# manifest.json, track "face_emotions": "derived_from": ["happy", "sad", "neutral"]
+ex:series_face_emotions mava:derivedFrom ex:series_happy, ex:series_sad, ex:series_neutral .
+""" .
 
 mava:derivationMethod a owl:DatatypeProperty ;
     rdfs:label   "derivation method" ;
     rdfs:comment "How a derived series was computed, e.g. 'argmax', 'cluster_to_scalar', 'aggregate_scalar'. Required whenever derivedFrom is present." ;
     rdfs:domain  [ owl:unionOf (mava:ObservationSeries mava:AnnotationSeries mava:AnnotationListSeries mava:RegionSeries) ] ;
-    rdfs:range   xsd:string .
+    rdfs:range   xsd:string ;
+    skos:example """
+# manifest.json, track "face_emotions": "method": "argmax"
+ex:series_face_emotions mava:derivationMethod "argmax" .
+""" .
