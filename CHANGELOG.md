@@ -14,6 +14,10 @@ and this project adheres to
   `duration_seconds`: the largest `end_seconds`, or the largest `start_seconds`
   for tracks without `end_seconds`. A warning, not an error: existing packages
   stay valid.
+- Every class and property in the ontology (`spec/mava.ttl`) has a Turtle
+  example (`skos:example`), drawn from the example corpus, which the ontology
+  page shows as a code block. The ontology description no longer says it is for
+  linguistics tools.
 
 ### Fixed
 
