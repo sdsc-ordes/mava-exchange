@@ -102,9 +102,15 @@ class TestRDFExport:
     def test_turtle_contains_track_relationships(self, tmp_path):
         pkg = _relationship_pkg(tmp_path / "rel.mediapkg")
         ttl = export_manifest_as_rdf(_manifest(pkg), format="turtle")
-        assert "mava:hasParent" in ttl
-        assert "mava:derivedFrom" in ttl
-        assert "mava:derivationMethod" in ttl
+        g = rdflib.Graph().parse(data=ttl, format="turtle")
+        ex = rdflib.Namespace("http://example.org/data/")
+        joanne, shots = ex.series_joanne, ex.series_shots
+        assert (shots, rdflib.RDF.type, MAVA.AnnotationSeries) in g
+        assert list(g.objects(joanne, MAVA.hasParent)) == [shots]
+        assert list(g.objects(joanne, MAVA.derivedFrom)) == [shots]
+        assert list(g.objects(joanne, MAVA.derivationMethod)) == [
+            rdflib.Literal("cluster_to_scalar")
+        ]
 
     def test_export_conforms_to_shacl(self, tmp_path):
         pyshacl = pytest.importorskip("pyshacl")
