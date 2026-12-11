@@ -6,3 +6,20 @@
   width: 100%;
 }
 */
+
+/* Call-to-action link to the standalone ontology reference (docs/ontology.md). */
+.ontology-button,
+.ontology-button:visited {
+  display: inline-block;
+  padding: 0.6em 1.2em;
+  border-radius: 0.4em;
+  background: var(--color-brand-primary);
+  color: var(--color-background-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ontology-button:hover {
+  background: var(--color-brand-content);
+  color: var(--color-background-primary);
+}
