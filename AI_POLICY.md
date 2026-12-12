@@ -48,3 +48,22 @@ This policy is based on the AI Usage Policy of the
 
 Copied from the SDSC ORD
 [standard AI usage policy](https://github.com/sdsc-ordes/agents/blob/66bc4da544f53d83086de402b89a40e5fb78ded0/ai-usage/standard.md).
+
+## Spikes
+
+This section is specific to mava-exchange and not part of the SDSC ORD policy
+above.
+
+Spikes are exploratory branches that take the repository down a certain path in
+order to decide afterwards whether that path achieves a desired result.
+
+- The branch MUST be named `spike/*`.
+- It MAY be fully vibe coded, including commit messages.
+- It MAY be turned into a draft PR on GitHub. The PR MUST stay a draft.
+- AI usage MUST be disclosed in the PR description, including on what parts AI
+  was used.
+- A `SPIKE.md` file MUST describe the goal of the spike. It MAY be vibe coded.
+- Adopting the result means re-implementing it as Human Code, never merging the
+  PR.
+- After a decision has been made, the PR MUST be closed and the branch SHOULD be
+  deleted.

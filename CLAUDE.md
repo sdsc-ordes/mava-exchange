@@ -8,7 +8,8 @@ project (SDSC national infrastructure).
 
 This repo follows the standard AI usage policy in [AI_POLICY.md](AI_POLICY.md):
 every contribution must be Human Code, edited and fully understood by its
-author.
+author. The only exceptions are spike branches (see the "Spikes" section of
+`AI_POLICY.md` and the spike rules below).
 
 Rules for agents:
 
@@ -20,6 +21,23 @@ Rules for agents:
   disclosed by the author in the PR template's AI usage section.
 - Before a PR is opened, offer a file-by-file walkthrough of the change, ending
   each step with a check question.
+
+Rules for agents on spike branches:
+
+- These rules apply only when the current branch name starts with `spike/`. On
+  every other branch, the rules above apply unchanged.
+- Code, tests, docs and spec text may be fully AI-generated.
+- Agents may write the commit messages and the `SPIKE.md` file. `SPIKE.md`
+  describes the goal and scope of the spike and says that it is AI-generated.
+- Agents may commit on the spike branch.
+- Agents may draft the PR description. It must say that the spike is
+  AI-generated and on what parts AI was used.
+- A `Co-Authored-By` line is allowed in spike commits.
+- A spike PR is only ever opened as a draft. Never mark it ready for review and
+  never merge it.
+- No walkthrough is needed for a spike.
+- When results from a spike are adopted on a normal branch, do not copy the
+  spike code. Re-implement it under the rules above, including the walkthrough.
 
 ## Human core — do not modify without explicit instruction
 
