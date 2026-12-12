@@ -334,7 +334,8 @@ def test_dangling_parent_is_rejected(tmp_path):
         w.add_track("v1", track, _interval_df())
     result = validate_mediapkg(pkg)
     assert not result.valid
-    assert any("parent 'ghost'" in e for e in result.errors)
+    assert any("v1/child: parent must reference one existing series" in e
+               and "v1/ghost" in e for e in result.errors)
 
 
 def test_dangling_derived_from_is_rejected(tmp_path):
@@ -348,7 +349,8 @@ def test_dangling_derived_from_is_rejected(tmp_path):
         w.add_track("v1", track, _interval_df())
     result = validate_mediapkg(pkg)
     assert not result.valid
-    assert any("derived_from 'ghost'" in e for e in result.errors)
+    assert any("v1/child: derivedFrom must reference existing series" in e
+               and "v1/ghost" in e for e in result.errors)
 
 
 def test_derived_from_without_method_is_rejected(tmp_path):
@@ -363,7 +365,7 @@ def test_derived_from_without_method_is_rejected(tmp_path):
         w.add_track("v1", track, _interval_df())
     result = validate_mediapkg(pkg)
     assert not result.valid
-    assert any("'method' is required" in e for e in result.errors)
+    assert any("method is required" in e for e in result.errors)
 
 
 def test_parent_cycle_is_rejected(tmp_path):
@@ -419,9 +421,9 @@ def _rewrite_manifest(pkg: Path, mutate) -> None:
     """
     with zipfile.ZipFile(pkg, "r") as zf:
         entries = {name: zf.read(name) for name in zf.namelist()}
-    manifest = json.loads(entries["manifest.json"])
+    manifest = json.loads(entries["manifest.jsonld"])
     mutate(manifest)
-    entries["manifest.json"] = json.dumps(manifest, indent=2).encode()
+    entries["manifest.jsonld"] = json.dumps(manifest, indent=2).encode()
     with zipfile.ZipFile(pkg, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, data in entries.items():
             zf.writestr(name, data)
@@ -441,7 +443,8 @@ def test_empty_derived_from_is_accepted(tmp_path):
 
     # The writer drops a falsy derived_from; inject the empty list a hand-authored
     # manifest could carry (with no method).
-    _rewrite_manifest(pkg, lambda m: m["tracks"]["child"].update(derived_from=[]))
+    _rewrite_manifest(
+        pkg, lambda m: m["videos"][0]["series"][0].update(derivedFrom=[]))
 
     result = validate_mediapkg(pkg)
     assert result.valid, result.summary()

@@ -26,6 +26,7 @@ classifiers = [
 dependencies = [
     "pandas>=3.0.0",
     "pyarrow>=23.0.1",
+    "pyshacl>=0.40",
     "rdflib>=7.0",
 ]
 
@@ -70,6 +71,11 @@ exclude = [
     ".devenv",
     ".output",
 ]
+
+# Ship the canonical spec files inside the wheel (loaded by mava_exchange._spec).
+[tool.hatch.build.targets.wheel.force-include]
+"spec/mava.context.jsonld" = "mava_exchange/spec/mava.context.jsonld"
+"spec/mava.shacl.ttl" = "mava_exchange/spec/mava.shacl.ttl"
 
 [tool.ruff]
 extend-include = ["*.ipynb"]

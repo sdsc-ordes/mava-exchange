@@ -1,7 +1,15 @@
 """
 Validate .mediapkg archives against the MAVA specification.
 
-Checks package structure, manifest completeness, and Parquet data integrity.
+The manifest (``manifest.jsonld``) is checked in three steps:
+
+1. it is JSON, and its ``@context`` is exactly the canonical inline context
+   (so parsing never fetches anything);
+2. its JSON has the fixed nested shape that readers navigate;
+3. its RDF graph conforms to the SHACL shapes in ``spec/mava.shacl.ttl``
+   (run with pyshacl).
+
+Parquet files are then checked row by row in Python.
 See spec/SPEC.md for the full specification.
 """
 
@@ -9,25 +17,26 @@ import io
 import json
 import zipfile
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
-from typing import TypeGuard
+from typing import Any, TypeGuard
 
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
+from pyshacl import validate as shacl_validate
+from rdflib import RDF, BNode, Graph, Namespace, URIRef
+from rdflib.namespace import CSVW, SH
 
-KNOWN_VERSIONS = {"0.1", "0.2"}
-KNOWN_TRACK_TYPES = {
-    "mava:ObservationSeries",
-    "mava:AnnotationSeries",
-    "mava:AnnotationListSeries",
-    "mava:RegionSeries",
-}
+from ._spec import load_context, load_shapes_text
+from .rdf import manifest_graph
+from .writer import MANIFEST_NAME, MAVA
+
+MAVA_NS = Namespace(MAVA)
 
 # Fixed geometry columns of a RegionSeries — always normalized to [0,1] of the
 # frame. det_score is also always in [0,1].
 REGION_GEOMETRY_COLS = ("x", "y", "w", "h")
-
 
 @dataclass
 class ValidationResult:
@@ -93,249 +102,114 @@ class ValidationResult:
         return "\n".join(lines)
 
 
+
+
 # ─────────────────────────────────────────────
 # Manifest checks
 # ─────────────────────────────────────────────
 
-def _check_top_level_fields(manifest: dict, result: ValidationResult) -> None:
-    """Check required top-level manifest fields are present."""
-    for f in ["version", "created", "ontology", "context", "tracks", "videos"]:
-        if f not in manifest:
-            result.error(f"Missing required field '{f}'")
-        else:
-            result.ok()
 
-    if manifest.get("version") not in KNOWN_VERSIONS:
-        result.warning(f"Unknown version '{manifest.get('version')}'")
-    else:
-        result.ok()
+def _check_json_shape(manifest: Any, result: ValidationResult) -> bool:
+    """Check the fixed nested JSON shape readers rely on.
 
-    if "context" in manifest and "@context" not in manifest["context"]:
-        result.error("'context' must contain '@context' key")
-    else:
-        result.ok()
-
-
-def _check_observation_series_track(
-    track_name: str, track: dict, result: ValidationResult, strict: bool
-) -> None:
-    """Check ObservationSeries has dimensions matching columns."""
-    dims = track.get("dimensions", {})
-    if not dims:
-        result.error(f"ObservationSeries '{track_name}': must declare at least one dimension")
-        return
-    result.ok()
-
-    declared_cols = set(track.get("columns", []))
-    for dim_name in dims:
-        if dim_name not in declared_cols:
-            result.error(f"Dimension '{dim_name}' in track '{track_name}' not listed in 'columns'")
-        else:
-            result.ok()
-
-    if strict and "sampling_interval_seconds" not in track:
-        result.warning(f"ObservationSeries '{track_name}': no 'sampling_interval_seconds' declared")
-
-
-def _check_region_series_track(
-    track_name: str, track: dict, result: ValidationResult, strict: bool
-) -> None:
-    """Check RegionSeries declares dimensions and the cluster_id/label columns."""
-    dims = track.get("dimensions", {})
-    if not dims:
-        result.error(f"RegionSeries '{track_name}': must declare at least one dimension")
-    else:
-        result.ok()
-
-    declared_cols = set(track.get("columns", []))
-    for dim_name in dims:
-        if dim_name not in declared_cols:
-            result.error(f"Dimension '{dim_name}' in track '{track_name}' not listed in 'columns'")
-        else:
-            result.ok()
-
-    for col in ("cluster_id", "label"):
-        if col not in declared_cols:
-            result.error(f"RegionSeries '{track_name}': missing required '{col}' column")
-        else:
-            result.ok()
-
-    if strict and "sampling_interval_seconds" not in track:
-        result.warning(f"RegionSeries '{track_name}': no 'sampling_interval_seconds' declared")
-
-
-def _check_track(track_name: str, track: dict, result: ValidationResult, strict: bool) -> None:
-    """Check a single track definition is valid."""
-    if track.get("type") not in KNOWN_TRACK_TYPES:
-        result.error(f"Track '{track_name}': unknown type '{track.get('type')}'")
-    else:
-        result.ok()
-
-    if "columns" not in track:
-        result.error(f"Track '{track_name}': missing 'columns'")
-    else:
-        result.ok()
-
-    if not track.get("description"):
-        result.warning(f"Track '{track_name}': missing 'description'")
-    else:
-        result.ok()
-
-    _check_tool_data_model(track_name, track, result)
-
-    if track.get("type") == "mava:ObservationSeries":
-        _check_observation_series_track(track_name, track, result, strict)
-
-    if track.get("type") == "mava:RegionSeries":
-        _check_region_series_track(track_name, track, result, strict)
-
-def _check_tool_data_model(
-    track_name: str, track: dict, result: ValidationResult
-) -> None:
-    """Check the optional tool_data_model is well formed.
-
-    An object keyed by tool name: names must be non-empty, and each value
-    must be an object. Value contents are defined by each tool and are not
-    checked here.
+    SHACL sees only the graph; the same graph could be written in another
+    JSON-LD shape that a plain-JSON reader cannot navigate. Returns False
+    when the shape is broken badly enough to stop validation.
     """
-    if "tool_data_model" not in track:
-        return
+    def is_list_of_dicts(value: Any) -> bool:
+        return isinstance(value, list) and all(isinstance(v, dict) for v in value)
 
-    tdm = track["tool_data_model"]
-    if not isinstance(tdm, dict):
-        result.error(
-            f"Track '{track_name}': 'tool_data_model' must be an object "
-            f"keyed by tool name, got {type(tdm).__name__}"
-        )
-        return
-    if not tdm:
-        result.warning(
-            f"Track '{track_name}': 'tool_data_model' is empty; omit it instead"
-        )
-        return
-    result.ok()
-
-    for tool, entry in tdm.items():
-        if not isinstance(tool, str) or not tool.strip():
-            result.error(
-                f"Track '{track_name}': 'tool_data_model' has an empty tool name"
-            )
-        elif not isinstance(entry, dict):
-            result.error(
-                f"Track '{track_name}': 'tool_data_model[{tool!r}]' must be "
-                f"an object, got {type(entry).__name__}"
-            )
-        else:
-            result.ok()
-
-
-def _check_tracks(manifest: dict, result: ValidationResult, strict: bool) -> None:
-    """Check all track definitions in the manifest."""
-    for track_name, track in manifest.get("tracks", {}).items():
-        _check_track(track_name, track, result, strict)
-
-
-def _check_acyclic_parents(tracks: dict, result: ValidationResult) -> None:
-    """Detect cycles in the parent containment graph (one check per track)."""
-    for start in tracks:
-        seen: set[str] = set()
-        node: str | None = start
-        cyclic = False
-        while node is not None and node in tracks:
-            if node in seen:
-                cyclic = True
-                break
-            seen.add(node)
-            node = tracks[node].get("parent")
-        if cyclic:
-            result.error(f"Track '{start}': parent chain contains a cycle")
-        else:
-            result.ok()
-
-
-def _check_relations(manifest: dict, result: ValidationResult) -> None:
-    """Check parent / derived_from / method edges between tracks."""
-    tracks = manifest.get("tracks", {})
-    names = set(tracks)
-
-    for track_name, track in tracks.items():
-        parent = track.get("parent")
-        if parent is not None:
-            if parent not in names:
-                result.error(f"Track '{track_name}': parent '{parent}' is not a defined track")
-            else:
-                result.ok()
-
-        # A non-empty derived_from declares provenance; an absent or empty list
-        # declares none, so it must not trigger the 'method is required' error.
-        derived = track.get("derived_from")
-        if derived:
-            for src in derived:
-                if src not in names:
-                    result.error(
-                        f"Track '{track_name}': derived_from '{src}' is not a defined track"
-                    )
-                else:
-                    result.ok()
-            if not track.get("method"):
-                result.error(f"Track '{track_name}': 'method' is required when 'derived_from' is set")
-            else:
-                result.ok()
-
-    _check_acyclic_parents(tracks, result)
-
-
-def _check_video(video: dict, zip_names: set[str], manifest: dict, result: ValidationResult) -> None:
-    """Check a single video entry is valid and its files exist."""
-    vid = video.get("id", "<unknown>")
-
-    for f in ["id", "src", "files"]:
-        if f not in video:
-            result.error(f"Video '{vid}': missing required field '{f}'")
-        else:
-            result.ok()
-
-    for track_name, path in video.get("files", {}).items():
-        if path not in zip_names:
-            result.error(f"Video '{vid}': file '{path}' not found in archive")
-        else:
-            result.ok()
-
-        if track_name not in manifest.get("tracks", {}):
-            result.error(f"Video '{vid}': track '{track_name}' not defined in manifest 'tracks'")
-        else:
-            result.ok()
-
-
-def _check_videos(manifest: dict, zip_names: set[str], result: ValidationResult) -> None:
-    """Check videos array is non-empty with unique IDs."""
-    videos = manifest.get("videos", [])
-    if not videos:
-        result.error("'videos' must contain at least one entry")
-        return
-    result.ok()
-
-    ids = [v.get("id") for v in videos]
-    if len(ids) != len(set(ids)):
-        result.error("Duplicate video IDs in manifest")
+    problems = []
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("id"), str):
+        problems.append("top level must be an object with a string 'id'")
+    elif not is_list_of_dicts(manifest.get("videos")):
+        problems.append("'videos' must be a list of objects")
     else:
+        for video in manifest["videos"]:
+            if not isinstance(video.get("id"), str):
+                problems.append("every video needs a string 'id'")
+            if not is_list_of_dicts(video.get("series", [])):
+                problems.append(f"video {video.get('id')}: 'series' must be a list of objects")
+                continue
+            for s in video.get("series", []):
+                if not (isinstance(s.get("name"), str) and isinstance(s.get("file"), str)
+                        and is_list_of_dicts(s.get("columns"))):
+                    problems.append(
+                        f"series {s.get('id')}: needs string 'name' and 'file' "
+                        "and a list of column objects"
+                    )
+    for p in problems:
+        result.error(f"manifest shape: {p}")
+    if not problems:
+        result.ok()
+    return not problems
+
+
+@cache
+def _shapes_graph() -> Graph:
+    return Graph().parse(data=load_shapes_text(), format="turtle")
+
+
+def _label(g: Graph, node: Any, pkg: str) -> str:
+    """Human-readable name for a SHACL focus node or value."""
+    if isinstance(node, BNode):
+        cell = g.value(predicate=RDF.first, object=node)
+        if cell is not None:  # a column node inside the columns list
+            while (prev := g.value(predicate=RDF.rest, object=cell)) is not None:
+                cell = prev
+            series = g.value(predicate=MAVA_NS.hasColumn, object=cell)
+            return f"{_label(g, series, pkg)} column '{g.value(node, CSVW.name)}'"
+        series = g.value(predicate=MAVA_NS.hasToolDataModel, object=node)
+        if series is not None:
+            return f"{_label(g, series, pkg)} tool"
+        return "(blank node)"
+    if isinstance(node, URIRef):
+        s = str(node)
+        return s.removeprefix(f"{pkg}#") or s
+    return repr(str(node))
+
+
+def _check_shacl(manifest: dict, result: ValidationResult, strict: bool) -> None:
+    """Run the SHACL shapes and record each result as error/warning."""
+    try:
+        g = manifest_graph(manifest)
+    except Exception as err:  # noqa: BLE001 (rdflib raises many types)
+        result.error(f"manifest is not valid JSON-LD: {err}")
+        return
+    conforms, report, _ = shacl_validate(g, shacl_graph=_shapes_graph(),
+                                         allow_warnings=True, allow_infos=True)
+    pkg = str(manifest.get("id", ""))
+    lines: list[tuple[str, str]] = []
+    for r in report.subjects(RDF.type, SH.ValidationResult):
+        severity = report.value(r, SH.resultSeverity)
+        focus = _label(g, report.value(r, SH.focusNode), pkg)
+        msg = str(report.value(r, SH.resultMessage) or "constraint violated")
+        value = report.value(r, SH.value)
+        if value is not None and not isinstance(value, BNode):
+            msg += f" (value: {_label(g, value, pkg)})"
+        lines.append((str(severity), f"{focus}: {msg}"))
+    for severity, line in sorted(lines):
+        if severity == str(SH.Violation):
+            result.error(line)
+        elif severity == str(SH.Warning) or strict:
+            result.warning(line)
+    if conforms:
         result.ok()
 
-    for video in videos:
-        _check_video(video, zip_names, manifest, result)
 
-
-def _validate_manifest(manifest: dict, zip_names: set[str], result: ValidationResult, strict: bool) -> None:
-    """Validate manifest structure and contents."""
-    print("  Top-level fields...")
-    _check_top_level_fields(manifest, result)
-    print("  Tracks...")
-    _check_tracks(manifest, result, strict)
-    print("  Relations...")
-    _check_relations(manifest, result)
-    print("  Videos...")
-    _check_videos(manifest, zip_names, result)
-
+def _validate_manifest(manifest: Any, result: ValidationResult, strict: bool) -> bool:
+    """Validate the manifest; False when Parquet checks cannot run."""
+    if not isinstance(manifest, dict) or manifest.get("@context") != load_context():
+        result.error(
+            "manifest '@context' must be the canonical inline context "
+            "(spec/mava.context.jsonld), copied verbatim"
+        )
+        return False
+    result.ok()
+    if not _check_json_shape(manifest, result):
+        return False
+    _check_shacl(manifest, result, strict)
+    return True
 
 # ─────────────────────────────────────────────
 # Parquet checks
@@ -426,9 +300,9 @@ def _check_annotation_list_series(path: str, df: pd.DataFrame, result: Validatio
         result.ok()
 
 
-def _check_observation_series(path: str, df: pd.DataFrame, track_def: dict, result: ValidationResult) -> None:
+def _check_observation_series(path: str, df: pd.DataFrame, dims: list[str], result: ValidationResult) -> None:
     """Check ObservationSeries has numeric dimensions."""
-    for dim_name in track_def.get("dimensions", {}):
+    for dim_name in dims:
         if dim_name not in df.columns:
             continue
         col = df[dim_name]
@@ -453,13 +327,13 @@ def _check_unit_range(path: str, name: str, col: pd.Series, result: ValidationRe
         result.ok()
 
 
-def _check_region_series(path: str, df: pd.DataFrame, track_def: dict, result: ValidationResult) -> None:
+def _check_region_series(path: str, df: pd.DataFrame, dims: list[str], result: ValidationResult) -> None:
     """Check RegionSeries geometry/score dimensions are numeric and in range.
 
     Geometry columns (x, y, w, h) are normalized to [0,1] of the frame, and
     det_score is a confidence in [0,1]; both are range-checked.
     """
-    for dim_name in track_def.get("dimensions", {}):
+    for dim_name in dims:
         if dim_name not in df.columns:
             continue
         col = df[dim_name]
@@ -485,7 +359,7 @@ def _check_within_duration(path: str, df: pd.DataFrame, video: dict, result: Val
     ``end_seconds`` — with ``duration_seconds``, without tolerance. Skipped
     when the video declares no ``duration_seconds``.
     """
-    duration = video.get("duration_seconds")
+    duration = video.get("durationSeconds")
     if not _is_number(duration):
         return
 
@@ -507,7 +381,7 @@ def _check_within_duration(path: str, df: pd.DataFrame, video: dict, result: Val
 
 
 def _validate_parquet(
-    zf: zipfile.ZipFile, path: str, track_def: dict, video: dict, result: ValidationResult
+    zf: zipfile.ZipFile, path: str, series: dict, video: dict, result: ValidationResult
 ) -> None:
     """Validate a Parquet file against its track definition."""
     print(f"  {path}...")
@@ -515,8 +389,9 @@ def _validate_parquet(
     buf = io.BytesIO(zf.read(path))
     pf = pq.ParquetFile(buf)
     actual_cols = set(pf.schema_arrow.names)
-    declared_cols = set(track_def.get("columns", []))
-    track_type = track_def.get("type", "")
+    declared_cols = {c.get("name") for c in series["columns"]}
+    dims = [c.get("name") for c in series["columns"] if c.get("type") == "Dimension"]
+    track_type = series.get("type", "")
 
     _check_columns(path, actual_cols, declared_cols, result)
 
@@ -528,23 +403,23 @@ def _validate_parquet(
     _check_start_seconds(path, df, result)
     _check_within_duration(path, df, video, result)
 
-    if track_type == "mava:AnnotationSeries":
+    if track_type == "AnnotationSeries":
         _check_annotation_series(path, df, result)
 
-    if track_type == "mava:AnnotationListSeries":
+    if track_type == "AnnotationListSeries":
         _check_annotation_list_series(path, df, result)
 
-    if track_type == "mava:ObservationSeries":
-        _check_observation_series(path, df, track_def, result)
+    if track_type == "ObservationSeries":
+        _check_observation_series(path, df, dims, result)
 
-    if track_type == "mava:RegionSeries":
-        _check_region_series(path, df, track_def, result)
+    if track_type == "RegionSeries":
+        _check_region_series(path, df, dims, result)
+
+
 
 
 def _reject_non_json_constant(token: str) -> None:
-    """
-    Reject non-standard JSON constants (NaN, Infinity, -Infinity) with a ValueError.
-    """
+    """Reject non-standard JSON constants (NaN, Infinity, -Infinity)."""
     raise ValueError(f"non-standard JSON constant {token!r} is not allowed")
 
 
@@ -557,33 +432,18 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
     """
     Validate a .mediapkg archive.
 
-    Checks package structure, manifest completeness, and Parquet data integrity
-    against the MAVA specification.
-
     Parameters
     ----------
     pkg_path : str or Path
         Path to the .mediapkg file
     strict : bool, optional
-        If True, warn about recommended but optional fields
+        If True, also report informational SHACL results (recommended but
+        optional fields) as warnings
 
     Returns
     -------
     ValidationResult
-        Validation result with errors, warnings, and summary.
         Check result.valid for pass/fail.
-
-    Example::
-
-        from mava_exchange.validate import validate_mediapkg
-
-        result = validate_mediapkg("corpus.mediapkg")
-
-        if result.valid:
-            print(f"✓ Package is valid ({result.checks} checks passed)")
-        else:
-            print(result.summary())
-            # Shows errors and exit with error code
     """
     result = ValidationResult()
 
@@ -604,30 +464,36 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
     with zipfile.ZipFile(pkg_path, "r") as zf:
         zip_names = set(zf.namelist())
 
-        if "manifest.json" not in zip_names:
-            result.error("manifest.json not found at root of archive")
+        if MANIFEST_NAME not in zip_names:
+            hint = (" (found manifest.json: format 0.2 packages are not supported)"
+                    if "manifest.json" in zip_names else "")
+            result.error(f"{MANIFEST_NAME} not found at root of archive{hint}")
             return result
         result.ok()
 
         try:
-            manifest = json.loads(zf.read("manifest.json"),
+            manifest = json.loads(zf.read(MANIFEST_NAME),
                                   parse_constant=_reject_non_json_constant)
         except ValueError as err:
-            result.error(f"manifest.json is not valid JSON: {err}")
+            result.error(f"{MANIFEST_NAME} is not valid JSON: {err}")
             return result
         result.ok()
 
-        print("\nManifest:")
-        _validate_manifest(manifest, zip_names, result, strict)
+        print("\nManifest (SHACL)...")
+        if not _validate_manifest(manifest, result, strict):
+            return result
 
         print("\nParquet files:")
         seen: set[str] = set()
-        for video in manifest.get("videos", []):
-            for track_name, path in video.get("files", {}).items():
-                if path in seen or path not in zip_names:
+        for video in manifest["videos"]:
+            for series in video.get("series", []):
+                path = series["file"]
+                if path not in zip_names:
+                    result.error(f"{series.get('id')}: file '{path}' not found in archive")
+                    continue
+                if path in seen:
                     continue
                 seen.add(path)
-                track_def = manifest.get("tracks", {}).get(track_name, {})
-                _validate_parquet(zf, path, track_def, video, result)
+                _validate_parquet(zf, path, series, video, result)
 
     return result

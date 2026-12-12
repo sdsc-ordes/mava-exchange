@@ -1,522 +1,386 @@
-@prefix mava:    <http://example.org/mava/ontology#> .
+@prefix mava:    <https://w3id.org/mava/ontology#> .
 @prefix owl:     <http://www.w3.org/2002/07/owl#> .
 @prefix sh:      <http://www.w3.org/ns/shacl#> .
 @prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ebucore: <http://www.ebu.ch/metadata/ontologies/ebucore/ebucore#> .
+@prefix csvw:    <http://www.w3.org/ns/csvw#> .
 
 # ═══════════════════════════════════════════════════════════════════════
-# MAVA SHACL Shapes
+# MAVA SHACL Shapes — the manifest rulebook (format 0.3)
 #
-# Validation rules for RDF data exported from a .mediapkg file.
+# The graph of manifest.jsonld MUST conform to these shapes.
+# validate_mediapkg() runs them with pyshacl on every package.
+# Severities: sh:Violation -> error, sh:Warning -> warning,
+# sh:Info -> warning in strict mode only.
 #
-# These shapes are organized into two categories:
-#
-# 1. MANIFEST SHAPES — validate the package structure (videos, tracks)
-#    - MediaPackageShape
-#    - VideoShape
-#    - ObservationSeriesShape
-#    - AnnotationSeriesShape
-#    - AnnotationListSeriesShape
-#    - RegionSeriesShape
-#    - DimensionShape
-#    - TrackHierarchyShape   (hasParent)
-#    - TrackDerivationShape  (derivedFrom + derivationMethod)
-#    - SeriesToolDataModelShape (ToolDataModel)
-#    - ToolDataModelShape (ToolDataModel)
-#
-# 2. DATA SHAPES — validate individual Parquet rows exported as RDF
-#    - ObservationPointShape
-#    - RegionDetectionShape
-#    - AnnotationShape (parent for both single and list segments)
-#    - AnnotationSegmentShape
-#    - AnnotationListSegmentShape
-#
-# The manifest shapes correspond to the manifest.json structure.
-# The data shapes correspond to rows in the Parquet files.
-#
-# In a typical RDF export:
-# - The manifest becomes ~10-100 triples (package + videos + track defs)
-# - The data becomes 1,000-1,000,000 triples (one triple set per row)
-#
-# For validating .mediapkg files, use src/mava_exchange/validate.py instead.
-# These SHACL shapes are for validating RDF exports only. Note: the acyclicity
-# of the hasParent graph is NOT expressible in core SHACL — it is enforced by
-# validate.py, not here.
+# Parquet row checks are NOT expressed here; they stay in validate.py.
 # ═══════════════════════════════════════════════════════════════════════
 
-
-# ═════════════════════════════════════════════════════════════════════
-# PART 1: MANIFEST SHAPES
-# These validate the package structure from manifest.json
-# ═════════════════════════════════════════════════════════════════════
+mava:ShapesPrefixes a owl:Ontology ;
+    sh:declare [ sh:prefix "mava" ;    sh:namespace "https://w3id.org/mava/ontology#"^^xsd:anyURI ] ,
+               [ sh:prefix "dcterms" ; sh:namespace "http://purl.org/dc/terms/"^^xsd:anyURI ] ,
+               [ sh:prefix "csvw" ;    sh:namespace "http://www.w3.org/ns/csvw#"^^xsd:anyURI ] ,
+               [ sh:prefix "rdf" ;     sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] .
 
 # ───────────────────────────────────────────────────────────────────────
-# MediaPackage
-# A MediaPackage in a .mediapkg context must have at least one video.
+# Package
 # ───────────────────────────────────────────────────────────────────────
 
 mava:MediaPackageShape a sh:NodeShape ;
     sh:targetClass mava:MediaPackage ;
-    sh:description   "Every MediaPackage must have at least one video." ;
-
     sh:property [
-        sh:path      mava:hasVideo ;
-        sh:minCount  1 ;
-        sh:class     mava:Video ;
-        sh:message "A MediaPackage with no videos is not useful in this context." ;
+        sh:path mava:formatVersion ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "0.3" ) ;
+        sh:message "formatVersion must be exactly one of: \"0.3\"." ;
+    ] ;
+    sh:property [
+        sh:path dcterms:created ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+        sh:message "created must be exactly one xsd:dateTime." ;
+    ] ;
+    sh:property [
+        sh:path dcterms:description ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "description must be at most one string." ;
+    ] ;
+    sh:property [
+        sh:path mava:hasVideo ; sh:minCount 1 ; sh:class mava:Video ;
+        sh:message "videos must list at least one Video." ;
+    ] ;
+    sh:sparql [
+        sh:message "A manifest describes exactly one MediaPackage; also found {?other}." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT $this ?other WHERE {
+                ?other a mava:MediaPackage . FILTER (?other != $this)
+            }""" ;
     ] .
 
 # ───────────────────────────────────────────────────────────────────────
-# Video
-# A Video in a .mediapkg context must have at least one analysis series.
+# Video — id is <package id>#<percent-encoded video id>
 # ───────────────────────────────────────────────────────────────────────
 
 mava:VideoShape a sh:NodeShape ;
     sh:targetClass mava:Video ;
-    sh:description   "Every Video must have at least one analysis series." ;
-
     sh:property [
-        sh:path      mava:hasAnalysis ;
-        sh:minCount  1 ;
-        sh:or (
-            [ sh:class mava:ObservationSeries ]
-            [ sh:class mava:AnnotationSeries ]
-            [ sh:class mava:AnnotationListSeries ]
-            [ sh:class mava:RegionSeries ]
-        ) ;
-        sh:message "A Video with no analysis series is not useful in this context." ;
-    ] .
-
-# ───────────────────────────────────────────────────────────────────────
-# AnnotationSeries
-# Every AnnotationSeries must have a description.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:AnnotationSeriesShape a sh:NodeShape ;
-    sh:targetClass mava:AnnotationSeries ;
-    sh:description   "Every AnnotationSeries must have a description." ;
-
-    sh:property [
-        sh:path mava:seriesDescription ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-    ] .
-
-# ───────────────────────────────────────────────────────────────────────
-# AnnotationListSeries
-# Every AnnotationListSeries must have a description.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:AnnotationListSeriesShape a sh:NodeShape ;
-    sh:targetClass mava:AnnotationListSeries ;
-    sh:description   "Every AnnotationListSeries must have a description." ;
-
-    sh:property [
-        sh:path mava:seriesDescription ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-    ] .
-
-# ───────────────────────────────────────────────────────────────────────
-# ObservationSeries
-# Every ObservationSeries must have a description and a dimension.
-# It may also have a sampling interval in case the sampling is regular.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:ObservationSeriesShape a sh:NodeShape ;
-    sh:targetClass mava:ObservationSeries ;
-    sh:description   "Every ObservationSeries must have a description." ;
-
-    sh:property [
-        sh:path     mava:seriesDescription ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
+        sh:path ebucore:hasLocator ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "src is required: exactly one string." ;
     ] ;
-
     sh:property [
-        sh:path      mava:hasDimension ;
-        sh:class     mava:Dimension ;
-        sh:minCount  1 ;
-        sh:message "Must declare at least one dimension (column)." ;
+        sh:path dcterms:title ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "title must be at most one string." ;
     ] ;
-
     sh:property [
-        sh:path        mava:samplingInterval ;
-        sh:maxCount    1 ;
-        sh:datatype    xsd:decimal ;
-        sh:minExclusive 0 ;
-        sh:message   "Optional. If present, must be a positive number." ;
-    ] .
-
-# ───────────────────────────────────────────────────────────────────────
-# RegionSeries
-# Every RegionSeries must have a description and at least one dimension
-# (the geometry/score columns). It may declare a sampling interval.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:RegionSeriesShape a sh:NodeShape ;
-    sh:targetClass mava:RegionSeries ;
-    sh:description   "Every RegionSeries must have a description and a dimension." ;
-
-    sh:property [
-        sh:path     mava:seriesDescription ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
+        sh:path ebucore:frameWidth ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ;
+        sh:message "frameWidth must be one positive integer." ;
     ] ;
-
     sh:property [
-        sh:path      mava:hasDimension ;
-        sh:class     mava:Dimension ;
-        sh:minCount  1 ;
-        sh:message "Must declare at least one dimension (geometry/score column)." ;
+        sh:path ebucore:frameHeight ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ;
+        sh:message "frameHeight must be one positive integer." ;
     ] ;
-
     sh:property [
-        sh:path        mava:samplingInterval ;
-        sh:maxCount    1 ;
-        sh:datatype    xsd:decimal ;
-        sh:minExclusive 0 ;
-        sh:message   "Optional. If present, must be a positive number." ;
-    ] .
-
-# ───────────────────────────────────────────────────────────────────────
-# ToolDataModel
-# Optional on every series type. When present, a series has one
-# ToolDataModel per contributing tool, and no tool name may appear twice
-# on the same series. A toolName must not be empty or whitespace-only.
-# The metadata must be a literal typed rdf:JSON; these shapes do not
-# check that its content parses as JSON.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:ShapesPrefixes a owl:Ontology ;
-    sh:declare [
-        sh:prefix    "mava" ;
-        sh:namespace "http://example.org/mava/ontology#"^^xsd:anyURI ;
-    ] .
-
-mava:SeriesToolDataModelShape a sh:NodeShape ;
-    sh:targetSubjectsOf mava:hasToolDataModel ;
-    sh:description "Series-level checks for tool data models." ;
-    sh:or (
-        [ sh:class mava:AnnotationSeries ]
-        [ sh:class mava:ObservationSeries ]
-        [ sh:class mava:AnnotationListSeries ]
-        [ sh:class mava:RegionSeries ]
-    ) ;
+        sh:path mava:frameRate ; sh:maxCount 1 ; sh:datatype xsd:double ; sh:minExclusive 0 ;
+        sh:message "fps must be one positive xsd:double." ;
+    ] ;
     sh:property [
-        sh:path    mava:hasToolDataModel ;
-        sh:class   mava:ToolDataModel ;
-        sh:node    mava:ToolDataModelShape ;
-        sh:message "hasToolDataModel must point to a ToolDataModel." ;
+        sh:path mava:durationSeconds ; sh:maxCount 1 ; sh:datatype xsd:double ; sh:minExclusive 0 ;
+        sh:message "durationSeconds must be one positive xsd:double." ;
+    ] ;
+    sh:property [
+        sh:path mava:hasAnalysis ; sh:minCount 1 ;
+        sh:message "A video must have at least one series." ;
+    ] ;
+    sh:property [
+        sh:path mava:hasAnalysis ;
+        sh:or ( [ sh:class mava:ObservationSeries ] [ sh:class mava:AnnotationSeries ]
+                [ sh:class mava:AnnotationListSeries ] [ sh:class mava:RegionSeries ] ) ;
+        sh:message "Each series must be one of the four series types." ;
+    ] ;
+    sh:property [
+        sh:path [ sh:inversePath mava:hasVideo ] ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A video must belong to exactly one package." ;
     ] ;
     sh:sparql [
-        a sh:SPARQLConstraint ;
-        sh:message "Tool name {?name} appears more than once on this series." ;
+        sh:message "Video id must be <package id>#<video id> (no '/' in the fragment)." ;
         sh:prefixes mava:ShapesPrefixes ;
         sh:select """
-            SELECT $this ?name WHERE {
-                $this mava:hasToolDataModel ?a , ?b .
-                ?a mava:toolName ?name .
-                ?b mava:toolName ?name .
-                FILTER (?a != ?b)
+            SELECT $this WHERE {
+                ?pkg mava:hasVideo $this .
+                BIND (STRAFTER(STR($this), CONCAT(STR(?pkg), "#")) AS ?frag)
+                FILTER (?frag = "" || CONTAINS(?frag, "/"))
             }""" ;
     ] .
 
-mava:ToolDataModelShape a sh:NodeShape ;
+# ───────────────────────────────────────────────────────────────────────
+# Series — common to all four types
+# id is <video id>/<percent-encoded series name>
+# ───────────────────────────────────────────────────────────────────────
+
+mava:SeriesShape a sh:NodeShape ;
+    sh:targetClass mava:ObservationSeries , mava:AnnotationSeries ,
+                   mava:AnnotationListSeries , mava:RegionSeries ;
     sh:property [
-        sh:path     mava:toolName ;
-        sh:datatype xsd:string ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:minLength 1 ;
-        sh:pattern "\\S";
-        sh:message  "A ToolDataModel needs exactly one non-empty toolName." ;
+        sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:datatype xsd:string ; sh:minLength 1 ;
+        sh:message "name is required: exactly one non-empty string." ;
     ] ;
     sh:property [
-        sh:path     mava:toolDataModelMetadata ;
-        sh:datatype rdf:JSON ;
-        sh:maxCount 1 ;
-        sh:message  "toolDataModelMetadata must be a single rdf:JSON literal." ;
+        sh:path mava:dataFile ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:datatype xsd:string ; sh:pattern "\\.parquet$" ;
+        sh:message "file is required: exactly one path ending in .parquet." ;
+    ] ;
+    sh:property [
+        sh:path dcterms:description ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "description must be at most one string." ;
+    ] ;
+    sh:property [
+        sh:path mava:samplingInterval ; sh:maxCount 1 ; sh:datatype xsd:double ; sh:minExclusive 0 ;
+        sh:message "samplingInterval must be one positive xsd:double." ;
+    ] ;
+    sh:property [
+        sh:path mava:hasColumn ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "columns is required: exactly one ordered list." ;
+    ] ;
+    sh:property [
+        sh:path ( mava:hasColumn rdf:first csvw:name ) ; sh:hasValue "start_seconds" ;
+        sh:message "The first column must be start_seconds." ;
+    ] ;
+    sh:property [
+        sh:path mava:hasParent ; sh:maxCount 1 ;
+        sh:or ( [ sh:class mava:ObservationSeries ] [ sh:class mava:AnnotationSeries ]
+                [ sh:class mava:AnnotationListSeries ] [ sh:class mava:RegionSeries ] ) ;
+        sh:message "parent must reference one existing series." ;
+    ] ;
+    sh:property [
+        sh:path mava:derivedFrom ;
+        sh:or ( [ sh:class mava:ObservationSeries ] [ sh:class mava:AnnotationSeries ]
+                [ sh:class mava:AnnotationListSeries ] [ sh:class mava:RegionSeries ] ) ;
+        sh:message "derivedFrom must reference existing series." ;
+    ] ;
+    sh:property [
+        sh:path mava:derivationMethod ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "method must be at most one string." ;
+    ] ;
+    sh:property [
+        sh:path [ sh:inversePath mava:hasAnalysis ] ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A series must belong to exactly one video." ;
+    ] ;
+    sh:property [
+        sh:path mava:hasToolDataModel ; sh:node mava:ToolShape ;
+        sh:message "Each tools entry needs one non-empty tool name and at most one JSON metadata value." ;
+    ] ;
+    sh:sparql [
+        sh:message "Series id must be <video id>/<percent-encoded name '{?name}'>." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT $this ?name WHERE {
+                ?video mava:hasAnalysis $this .
+                $this dcterms:identifier ?name .
+                FILTER (STR($this) != CONCAT(STR(?video), "/", ENCODE_FOR_URI(STR(?name))))
+            }""" ;
+    ] ;
+    sh:sparql [
+        sh:message "Column name '{?n}' appears more than once." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT DISTINCT $this ?n WHERE {
+                $this mava:hasColumn/rdf:rest*/rdf:first ?a , ?b .
+                ?a csvw:name ?n . ?b csvw:name ?n . FILTER (?a != ?b)
+            }""" ;
+    ] ;
+    sh:sparql [
+        sh:message "parent {?p} is not a series of the same video." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT $this ?p WHERE {
+                ?video mava:hasAnalysis $this . $this mava:hasParent ?p . ?p a ?t .
+                FILTER NOT EXISTS { ?video mava:hasAnalysis ?p }
+            }""" ;
+    ] ;
+    sh:sparql [
+        sh:message "derivedFrom {?p} is not a series of the same video." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT $this ?p WHERE {
+                ?video mava:hasAnalysis $this . $this mava:derivedFrom ?p . ?p a ?t .
+                FILTER NOT EXISTS { ?video mava:hasAnalysis ?p }
+            }""" ;
+    ] ;
+    sh:sparql [
+        sh:message "parent chain contains a cycle." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT $this WHERE { $this mava:hasParent+ $this }""" ;
+    ] ;
+    sh:sparql [
+        sh:message "method is required when derivedFrom is set." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                $this mava:derivedFrom ?src .
+                FILTER NOT EXISTS { $this mava:derivationMethod ?m }
+            }""" ;
+    ] ;
+    sh:sparql [
+        sh:message "file '{?f}' is used by more than one series." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT $this ?f WHERE {
+                $this mava:dataFile ?f . ?other mava:dataFile ?f . FILTER (?other != $this)
+            }""" ;
+    ] ;
+    sh:sparql [
+        sh:message "Tool name '{?name}' appears more than once on this series." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT DISTINCT $this ?name WHERE {
+                $this mava:hasToolDataModel ?a , ?b .
+                ?a mava:toolName ?name . ?b mava:toolName ?name . FILTER (?a != ?b)
+            }""" ;
     ] .
 
+mava:SeriesDescriptionShape a sh:NodeShape ;
+    sh:targetClass mava:ObservationSeries , mava:AnnotationSeries ,
+                   mava:AnnotationListSeries , mava:RegionSeries ;
+    sh:property [
+        sh:path dcterms:description ; sh:minCount 1 ; sh:severity sh:Warning ;
+        sh:message "missing description." ;
+    ] .
+
+mava:ToolShape a sh:NodeShape ;
+    sh:property [ sh:path mava:toolName ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:datatype xsd:string ; sh:pattern "\\S" ] ;
+    # pattern: the JSON value must be an object (lexical form starts with "{").
+    sh:property [ sh:path mava:toolDataModelMetadata ; sh:maxCount 1 ; sh:datatype rdf:JSON ;
+                  sh:pattern "^\\{" ] .
+
 # ───────────────────────────────────────────────────────────────────────
-# Dimension
-# Every dimension must have exactly one name matching its Parquet column.
+# Columns (the members of every columns list)
 # ───────────────────────────────────────────────────────────────────────
+
+mava:ColumnShape a sh:NodeShape ;
+    sh:targetObjectsOf rdf:first ;
+    sh:property [
+        sh:path csvw:name ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+        sh:message "column needs exactly one non-empty name." ;
+    ] ;
+    sh:property [
+        sh:path mava:columnProperty ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "column needs exactly one property (an IRI)." ;
+    ] ;
+    sh:property [
+        sh:path csvw:datatype ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( xsd:double xsd:integer xsd:string xsd:boolean ) ;
+        sh:message "column datatype must be one of xsd:double, xsd:integer, xsd:string, xsd:boolean." ;
+    ] .
 
 mava:DimensionShape a sh:NodeShape ;
     sh:targetClass mava:Dimension ;
-    sh:description   "Every Dimension must have a name matching its Parquet column." ;
-
     sh:property [
-        sh:path      mava:dimensionName ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:string ;
-        sh:message "Exactly one name, matching the Parquet column name." ;
+        sh:path csvw:datatype ; sh:in ( xsd:double xsd:integer ) ;
+        sh:message "a Dimension column must be numeric (xsd:double or xsd:integer)." ;
     ] ;
-
     sh:property [
-        sh:path      mava:dimensionDescription ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:string ;
-        sh:message "Exactly one description." ;
+        sh:path dcterms:description ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "Dimension description must be at most one string." ;
     ] ;
-
     sh:property [
-        sh:path      mava:valueRange ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:string ;
-        sh:message "Optional. If present, must be a string describing the value range." ;
+        sh:path mava:valueRange ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "Dimension range must be at most one string." ;
     ] .
 
+# Fixed columns, used as qualified value shapes below.
+mava:EndSecondsColumn a sh:NodeShape ;
+    sh:property [ sh:path csvw:name ; sh:hasValue "end_seconds" ] ;
+    sh:property [ sh:path mava:columnProperty ; sh:hasValue mava:endTime ] ;
+    sh:property [ sh:path csvw:datatype ; sh:hasValue xsd:double ] .
+
+mava:StringAnnotationsColumn a sh:NodeShape ;
+    sh:property [ sh:path csvw:name ; sh:hasValue "annotations" ] ;
+    sh:property [ sh:path mava:columnProperty ; sh:hasValue mava:stringValue ] .
+
+mava:ListAnnotationsColumn a sh:NodeShape ;
+    sh:property [ sh:path csvw:name ; sh:hasValue "annotations" ] ;
+    sh:property [ sh:path mava:columnProperty ; sh:hasValue mava:listValue ] .
+
+mava:ClusterIdColumn a sh:NodeShape ;
+    sh:property [ sh:path csvw:name ; sh:hasValue "cluster_id" ] ;
+    sh:property [ sh:path mava:columnProperty ; sh:hasValue mava:clusterId ] ;
+    sh:property [ sh:path csvw:datatype ; sh:hasValue xsd:integer ] .
+
+mava:LabelColumn a sh:NodeShape ;
+    sh:property [ sh:path csvw:name ; sh:hasValue "label" ] ;
+    sh:property [ sh:path mava:columnProperty ; sh:hasValue mava:identityLabel ] .
+
 # ───────────────────────────────────────────────────────────────────────
-# Track hierarchy — containment (hasParent)
-# Targets any series that declares a parent. A series has at most one parent,
-# and the parent must itself be a series. (Acyclicity is enforced by
-# validate.py — it is not expressible in core SHACL.)
+# Type-specific column rules
 # ───────────────────────────────────────────────────────────────────────
 
-mava:TrackHierarchyShape a sh:NodeShape ;
-    sh:targetSubjectsOf mava:hasParent ;
-    sh:description "A series' parent is single-valued and is itself a series." ;
-
+mava:IntervalSeriesShape a sh:NodeShape ;
+    sh:targetClass mava:AnnotationSeries , mava:AnnotationListSeries ;
     sh:property [
-        sh:path     mava:hasParent ;
-        sh:maxCount 1 ;
-        sh:or (
-            [ sh:class mava:ObservationSeries ]
-            [ sh:class mava:AnnotationSeries ]
-            [ sh:class mava:AnnotationListSeries ]
-            [ sh:class mava:RegionSeries ]
-        ) ;
-        sh:message "hasParent must reference exactly one existing series." ;
+        sh:path ( mava:hasColumn rdf:first mava:columnProperty ) ; sh:hasValue mava:startTime ;
+        sh:message "start_seconds of an interval series must map to mava:startTime." ;
+    ] ;
+    sh:property [
+        sh:path ( mava:hasColumn [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ;
+        sh:qualifiedValueShape mava:EndSecondsColumn ; sh:qualifiedMinCount 1 ;
+        sh:message "missing column end_seconds (mava:endTime, xsd:double)." ;
     ] .
 
-# ───────────────────────────────────────────────────────────────────────
-# Track provenance — derivation (derivedFrom + derivationMethod)
-# Targets any series that declares derivedFrom. Its sources must be series, and
-# a derivationMethod is required whenever derivedFrom is present.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:TrackDerivationShape a sh:NodeShape ;
-    sh:targetSubjectsOf mava:derivedFrom ;
-    sh:description "A derived series has ≥1 series source and exactly one method." ;
-
+mava:AnnotationSeriesShape a sh:NodeShape ;
+    sh:targetClass mava:AnnotationSeries ;
     sh:property [
-        sh:path     mava:derivedFrom ;
-        sh:minCount 1 ;
-        sh:or (
-            [ sh:class mava:ObservationSeries ]
-            [ sh:class mava:AnnotationSeries ]
-            [ sh:class mava:AnnotationListSeries ]
-            [ sh:class mava:RegionSeries ]
-        ) ;
-        sh:message "derivedFrom must reference existing series." ;
-    ] ;
-
-    sh:property [
-        sh:path     mava:derivationMethod ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:message "derivationMethod is required (exactly one) when derivedFrom is present." ;
+        sh:path ( mava:hasColumn [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ;
+        sh:qualifiedValueShape mava:StringAnnotationsColumn ; sh:qualifiedMinCount 1 ;
+        sh:message "missing column annotations (mava:stringValue)." ;
     ] .
 
-# ═════════════════════════════════════════════════════════════════════
-# PART 2: DATA SHAPES
-# These validate individual Parquet rows in case they were
-# exported as RDF (not implemented in this package yet).
-# ═════════════════════════════════════════════════════════════════════
-
-# ───────────────────────────────────────────────────────────────────────
-# ObservationPoint
-# Validates one row from an ObservationSeries Parquet file
-# ───────────────────────────────────────────────────────────────────────
-
-mava:ObservationPointShape a sh:NodeShape ;
-    sh:targetClass mava:ObservationPoint ;
-    sh:description   "Every ObservationPoint must have a time and belong to a series." ;
-
+mava:AnnotationListSeriesShape a sh:NodeShape ;
+    sh:targetClass mava:AnnotationListSeries ;
     sh:property [
-        sh:path         mava:atTime ;
-        sh:minCount     1 ;
-        sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
-        sh:minInclusive 0 ;
-        sh:message "Exactly one time value, non-negative." ;
-    ] ;
-
-    sh:property [
-        sh:path      mava:belongsToObservationSeries ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:message "Must belong to exactly one ObservationSeries." ;
-    ] ;
-
-    sh:property [
-        sh:path      mava:numericValue ;
-        sh:minCount  1 ;
-        sh:datatype  xsd:decimal ;
-        sh:message "Must have at least one numeric value." ;
+        sh:path ( mava:hasColumn [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ;
+        sh:qualifiedValueShape mava:ListAnnotationsColumn ; sh:qualifiedMinCount 1 ;
+        sh:message "missing column annotations (mava:listValue)." ;
     ] .
 
-# ───────────────────────────────────────────────────────────────────────
-# RegionDetection
-# Validates one row from a RegionSeries Parquet file. Geometry datatypes are
-# checked here; the [0,1] bound for the normalized coordinates is enforced by
-# src/mava_exchange/validate.py.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:RegionDetectionShape a sh:NodeShape ;
-    sh:targetClass mava:RegionDetection ;
-    sh:description   "Every RegionDetection must have a time, belong to a series, and carry box geometry, a score and a cluster id." ;
-
+mava:PointSeriesShape a sh:NodeShape ;
+    sh:targetClass mava:ObservationSeries , mava:RegionSeries ;
     sh:property [
-        sh:path         mava:atTime ;
-        sh:minCount     1 ;
-        sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
-        sh:minInclusive 0 ;
-        sh:message "Exactly one time value, non-negative." ;
+        sh:path ( mava:hasColumn rdf:first mava:columnProperty ) ; sh:hasValue mava:atTime ;
+        sh:message "start_seconds of an observation/region series must map to mava:atTime." ;
     ] ;
-
     sh:property [
-        sh:path      mava:belongsToRegionSeries ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:message "Must belong to exactly one RegionSeries." ;
+        sh:path ( mava:hasColumn [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ;
+        sh:qualifiedValueShape [ sh:class mava:Dimension ] ; sh:qualifiedMinCount 1 ;
+        sh:message "must declare at least one Dimension column." ;
     ] ;
-
     sh:property [
-        sh:path      mava:x ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:decimal ;
-    ] ;
-
-    sh:property [
-        sh:path      mava:y ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:decimal ;
-    ] ;
-
-    sh:property [
-        sh:path      mava:width ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:decimal ;
-    ] ;
-
-    sh:property [
-        sh:path      mava:height ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:decimal ;
-    ] ;
-
-    sh:property [
-        sh:path         mava:detectionScore ;
-        sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
-        sh:minInclusive 0 ;
-        sh:maxInclusive 1 ;
-        sh:message "Detection confidence in [0,1]." ;
-    ] ;
-
-    sh:property [
-        sh:path      mava:clusterId ;
-        sh:minCount  1 ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:integer ;
-        sh:message "Exactly one machine cluster id." ;
-    ] ;
-
-    sh:property [
-        sh:path      mava:identityLabel ;
-        sh:maxCount  1 ;
-        sh:datatype  xsd:string ;
-        sh:message "Optional, nullable human label." ;
+        sh:path mava:samplingInterval ; sh:minCount 1 ; sh:severity sh:Info ;
+        sh:message "no samplingInterval declared." ;
     ] .
 
-# ───────────────────────────────────────────────────────────────────────
-# Annotation (parent shape)
-# Common constraints for all annotation types.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:AnnotationShape a sh:NodeShape ;
-    sh:targetClass  mava:Annotation ;
-    sh:description  "Every Annotation must have start time and end time." ;
-
-    sh:property [
-        sh:path         mava:startTime ;
-        sh:minCount     1 ;
-        sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
-        sh:minInclusive 0 ;
-        sh:message      "Exactly one start time, non-negative." ;
-    ] ;
-
-    sh:property [
-        sh:path         mava:endTime ;
-        sh:minCount     1 ;
-        sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
-        sh:minInclusive 0 ;
-        sh:message      "Exactly one end time, non-negative. Must be greater than start time (constraint not enforced by SHACL)." ;
+mava:ObservationSeriesShape a sh:NodeShape ;
+    sh:targetClass mava:ObservationSeries ;
+    sh:sparql [
+        sh:message "column '{?n}' must be a Dimension (only start_seconds is not)." ;
+        sh:prefixes mava:ShapesPrefixes ;
+        sh:select """
+            SELECT $this ?n WHERE {
+                $this mava:hasColumn/rdf:rest/rdf:rest*/rdf:first ?c .
+                ?c csvw:name ?n .
+                FILTER NOT EXISTS { ?c a mava:Dimension }
+            }""" ;
     ] .
 
-
-# ───────────────────────────────────────────────────────────────────────
-# AnnotationSegment
-# Validates one row from an AnnotationSeries Parquet file.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:AnnotationSegmentShape a sh:NodeShape ;
-    sh:targetClass  mava:AnnotationSegment ;
-    sh:description  "Every AnnotationSegment must belong to an AnnotationSeries and have a string value." ;
-
+mava:RegionSeriesShape a sh:NodeShape ;
+    sh:targetClass mava:RegionSeries ;
     sh:property [
-        sh:path     mava:belongsToAnnotationSeries ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:message  "Must belong to exactly one AnnotationSeries." ;
+        sh:path ( mava:hasColumn [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ;
+        sh:qualifiedValueShape mava:ClusterIdColumn ; sh:qualifiedMinCount 1 ;
+        sh:message "missing column cluster_id (mava:clusterId, xsd:integer)." ;
     ] ;
-
     sh:property [
-        sh:path     mava:stringValue ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:datatype xsd:string ;
-        sh:message  "Must have exactly one string value." ;
-    ] .
-
-
-# ───────────────────────────────────────────────────────────────────────
-# AnnotationListSegment
-# Validates one row from an AnnotationListSeries Parquet file.
-# ───────────────────────────────────────────────────────────────────────
-
-mava:AnnotationListSegmentShape a sh:NodeShape ;
-    sh:targetClass  mava:AnnotationListSegment ;
-    sh:description  "Every AnnotationListSegment must belong to an AnnotationListSeries and have list values." ;
-
-    sh:property [
-        sh:path     mava:belongsToAnnotationListSeries ;
-        sh:minCount 1 ;
-        sh:maxCount 1 ;
-        sh:message  "Must belong to exactly one AnnotationListSeries." ;
-    ] ;
-
-    sh:property [
-        sh:path     mava:listValue ;
-        sh:minCount 1 ;
-        sh:datatype xsd:string ;
-        sh:message  "Must have at least one list value (multi-valued property in RDF)." ;
+        sh:path ( mava:hasColumn [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ;
+        sh:qualifiedValueShape mava:LabelColumn ; sh:qualifiedMinCount 1 ;
+        sh:message "missing column label (mava:identityLabel)." ;
     ] .

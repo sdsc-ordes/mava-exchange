@@ -118,7 +118,7 @@ def test_relations_omitted_when_unset(tmp_path, emotions_track, emotions_df):
     """Backward compatibility: a track with no edges emits no relation keys."""
     pkg = _write(tmp_path / "e.mediapkg", {}, (emotions_track, emotions_df))
     with MediaPackageReader(pkg) as r:
-        entry = r.manifest["tracks"]["emotions"]
+        entry = r.manifest["videos"][0]["series"][0]
     assert "parent" not in entry
-    assert "derived_from" not in entry
+    assert "derivedFrom" not in entry
     assert "method" not in entry

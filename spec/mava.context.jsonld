@@ -1,0 +1,91 @@
+{
+  "@context": {
+    "mava": "https://w3id.org/mava/ontology#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "ebucore": "http://www.ebu.ch/metadata/ontologies/ebucore/ebucore#",
+    "csvw": "http://www.w3.org/ns/csvw#",
+    "id": "@id",
+    "type": "@type",
+    "MediaPackage": "mava:MediaPackage",
+    "Video": "mava:Video",
+    "AnnotationSeries": "mava:AnnotationSeries",
+    "ObservationSeries": "mava:ObservationSeries",
+    "AnnotationListSeries": "mava:AnnotationListSeries",
+    "RegionSeries": "mava:RegionSeries",
+    "Dimension": "mava:Dimension",
+    "formatVersion": "mava:formatVersion",
+    "created": {
+      "@id": "dcterms:created",
+      "@type": "xsd:dateTime"
+    },
+    "description": "dcterms:description",
+    "title": "dcterms:title",
+    "videos": {
+      "@id": "mava:hasVideo",
+      "@container": "@set"
+    },
+    "src": "ebucore:hasLocator",
+    "frameWidth": {
+      "@id": "ebucore:frameWidth",
+      "@type": "xsd:integer"
+    },
+    "frameHeight": {
+      "@id": "ebucore:frameHeight",
+      "@type": "xsd:integer"
+    },
+    "fps": {
+      "@id": "mava:frameRate",
+      "@type": "xsd:double"
+    },
+    "durationSeconds": {
+      "@id": "mava:durationSeconds",
+      "@type": "xsd:double"
+    },
+    "series": {
+      "@id": "mava:hasAnalysis",
+      "@container": "@set"
+    },
+    "name": "dcterms:identifier",
+    "file": "mava:dataFile",
+    "samplingInterval": {
+      "@id": "mava:samplingInterval",
+      "@type": "xsd:double"
+    },
+    "parent": {
+      "@id": "mava:hasParent",
+      "@type": "@id"
+    },
+    "derivedFrom": {
+      "@id": "mava:derivedFrom",
+      "@type": "@id",
+      "@container": "@set"
+    },
+    "method": "mava:derivationMethod",
+    "columns": {
+      "@id": "mava:hasColumn",
+      "@container": "@list",
+      "@context": {
+        "name": "csvw:name"
+      }
+    },
+    "property": {
+      "@id": "mava:columnProperty",
+      "@type": "@id"
+    },
+    "datatype": {
+      "@id": "csvw:datatype",
+      "@type": "@id"
+    },
+    "range": "mava:valueRange",
+    "tools": {
+      "@id": "mava:hasToolDataModel",
+      "@container": "@set"
+    },
+    "tool": "mava:toolName",
+    "metadata": {
+      "@id": "mava:toolDataModelMetadata",
+      "@type": "@json"
+    }
+  }
+}

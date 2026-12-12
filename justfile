@@ -123,7 +123,7 @@ unpack pkg dir validate="true":
         echo "Unpacked {{pkg}} → {{dir}}/ and validated successfully"
     fi
 
-# Pack a directory (manifest.json at its root) into a .mediapkg and validate it.
+# Pack a directory (manifest.jsonld at its root) into a .mediapkg and validate it.
 [group('usage')]
 pack dir pkg validate="true":
     #!/usr/bin/env bash
@@ -135,7 +135,7 @@ pack dir pkg validate="true":
             exit 1
             ;;
     esac
-    test -f "{{dir}}/manifest.json" || { echo "✗ {{dir}}/manifest.json not found (it must sit at the archive root)"; exit 1; }
+    test -f "{{dir}}/manifest.jsonld" || { echo "✗ {{dir}}/manifest.jsonld not found (it must sit at the archive root)"; exit 1; }
     out="$(cd "$(dirname "{{pkg}}")" && pwd)/$(basename "{{pkg}}")"
     rm -f "$out"
     ( cd "{{dir}}" && zip -q -r -X "$out" . -x '*.ttl' '*.jsonld' '*.DS_Store' )

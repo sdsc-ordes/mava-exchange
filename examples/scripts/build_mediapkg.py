@@ -42,6 +42,8 @@ OUT_PATH = Path(__file__).resolve().parents[1] / "output" / "corpus.mediapkg"
 
 # Fixed timestamp so regenerating the corpus is byte-reproducible.
 FIXED_CREATED = datetime(2025, 1, 1, tzinfo=UTC)
+# Fixed package id (together with FIXED_CREATED: byte-reproducible corpus).
+FIXED_PACKAGE_ID = "6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
 
 NUM_RE = re.compile(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?")
 
@@ -202,6 +204,7 @@ def main() -> None:
         description="Example corpus: real segments (tagesschau hierarchy, "
         "silent_child face regions).",
         created=FIXED_CREATED,
+        package_id=FIXED_PACKAGE_ID,
     ) as writer:
         for vdir in video_dirs:
             video = yaml.safe_load((vdir / "video.yml").read_text())

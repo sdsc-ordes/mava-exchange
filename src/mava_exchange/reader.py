@@ -1,11 +1,17 @@
-"""Reader for loading .mediapkg archives."""
+"""Reader for loading .mediapkg archives.
+
+The manifest is read as plain JSON in its fixed compacted shape
+(package -> videos[] -> series[] -> columns[]); no JSON-LD processing is
+needed to read data.
+"""
 from __future__ import annotations
 
 import io
 import json
 import zipfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 import pandas as pd
 import pyarrow.parquet as pq
@@ -18,31 +24,24 @@ from .tracks import (
     RegionSeries,
     Track,
 )
+from .writer import MANIFEST_NAME
 
 if TYPE_CHECKING:
     from typing import Self
 
+# Manifest video keys -> keys of the dict returned by video_meta().
+_VIDEO_META_KEYS = {
+    "title": "title", "src": "src", "frameWidth": "width",
+    "frameHeight": "height", "fps": "fps", "durationSeconds": "duration_seconds",
+}
+
 
 def file_stats(pkg_path: str | Path) -> list[dict]:
-    """
-    Get size and row count for each Parquet file in a .mediapkg archive.
-
-    Reads metadata only, does not load data.
-
-    Parameters
-    ----------
-    pkg_path : str or Path
-        Path to the .mediapkg archive.
-
-    Returns
-    -------
-    list[dict]
-        List of {path, rows, size_bytes, compressed_bytes}
-    """
+    """Get size and row count for each Parquet file in a .mediapkg archive."""
     stats = []
     with zipfile.ZipFile(Path(pkg_path), "r") as zf:
         for info in zf.infolist():
-            if info.filename == "manifest.json":
+            if info.filename == MANIFEST_NAME:
                 continue
             buf = io.BytesIO(zf.read(info.filename))
             meta = pq.read_metadata(buf)
@@ -55,84 +54,59 @@ def file_stats(pkg_path: str | Path) -> list[dict]:
     return stats
 
 
-def _dims_from_dict(d: dict) -> list[DimensionSpec]:
-    return [
-        DimensionSpec(
-            name=dim_name,
-            description=dim_meta.get("description", ""),
-            range=dim_meta.get("range", ""),
-        )
-        for dim_name, dim_meta in d.get("dimensions", {}).items()
+def _track_from_node(node: dict, video_iri: str) -> Track:
+    """Reconstruct a Track from a series node of the video `video_iri`."""
+    def name(iri: str) -> str:  # series IRI -> series name (same video)
+        prefix = f"{video_iri}/"
+        return unquote(iri.removeprefix(prefix)) if iri.startswith(prefix) else iri
+
+    kwargs: dict[str, Any] = {
+        "name": node["name"],
+        "description": node.get("description", ""),
+        "tool_data_model": {t["tool"]: t.get("metadata", {})
+                            for t in node.get("tools", [])} or None,
+    }
+    if "parent" in node:
+        kwargs["parent"] = name(node["parent"])
+    if "derivedFrom" in node:
+        kwargs["derived_from"] = [name(i) for i in node["derivedFrom"]]
+    if "method" in node:
+        kwargs["method"] = node["method"]
+    track_type = node.get("type")
+    if track_type == "AnnotationSeries":
+        return AnnotationSeries(**kwargs)
+    if track_type == "AnnotationListSeries":
+        return AnnotationListSeries(**kwargs)
+    dims = [
+        DimensionSpec(c["name"], c.get("description", ""), c.get("range", ""))
+        for c in node["columns"] if c.get("type") == "Dimension"
     ]
-
-
-def _track_from_dict(name: str, d: dict) -> Track:
-    """Reconstruct Track object from manifest dict."""
-    track_type = d.get("type", "")
-    # Optional hierarchy / provenance edges, common to every track type.
-    rel = {k: d[k] for k in ("parent", "derived_from", "method") if k in d}
-    if track_type == "mava:ObservationSeries":
-        return ObservationSeries(
-            name=name,
-            description=d.get("description", ""),
-            dimensions=_dims_from_dict(d),
-            sampling_interval=d.get("sampling_interval_seconds"),
-            tool_data_model=d.get("tool_data_model"),
-            **rel,
-        )
-    elif track_type == "mava:AnnotationSeries":
-        return AnnotationSeries(
-            name=name,
-            description=d.get("description", ""),
-            tool_data_model=d.get("tool_data_model"),
-            **rel,
-        )
-    elif track_type == "mava:AnnotationListSeries":
-        return AnnotationListSeries(
-            name=name,
-            description=d.get("description", ""),
-            tool_data_model=d.get("tool_data_model"),
-            **rel,
-        )
-    elif track_type == "mava:RegionSeries":
-        return RegionSeries(
-            name=name,
-            description=d.get("description", ""),
-            dimensions=_dims_from_dict(d),
-            sampling_interval=d.get("sampling_interval_seconds"),
-            tool_data_model=d.get("tool_data_model"),
-            **rel,
-        )
-    else:
-        raise ValueError(f"Unknown track type '{track_type}' for track '{name}'")
+    interval = node.get("samplingInterval")
+    if track_type == "ObservationSeries":
+        return ObservationSeries(dimensions=dims, sampling_interval=interval, **kwargs)
+    if track_type == "RegionSeries":
+        return RegionSeries(dimensions=dims, sampling_interval=interval, **kwargs)
+    raise ValueError(f"Unknown series type '{track_type}' for '{node['name']}'")
 
 
 class MediaPackageReader:
     """
     Read .mediapkg archive files.
 
-    Use as a context manager or call open()/close() manually.
-
     Example::
 
         with MediaPackageReader("corpus.mediapkg") as r:
             print(r.video_ids)
-            print(r.track_names)
             df = r.read_track("v001", "emotions")
     """
 
     def __init__(self, path: str | Path):
-        """
-        Initialize reader.
-
-        Parameters
-        ----------
-        path : str or Path
-            Path to .mediapkg file
-        """
         self.path = Path(path)
         self._zf: zipfile.ZipFile | None = None
         self._manifest: dict | None = None
+        # video_id -> video node; (video_id, name) -> series node
+        self._videos: dict[str, dict] = {}
+        self._series: dict[tuple[str, str], dict] = {}
 
     def open(self) -> Self:
         """Open the package for reading."""
@@ -141,7 +115,18 @@ class MediaPackageReader:
         if not zipfile.is_zipfile(self.path):
             raise ValueError(f"Not a valid ZIP archive: {self.path}")
         self._zf = zipfile.ZipFile(self.path, "r")
-        self._manifest = json.loads(self._zf.read("manifest.json"))
+        if MANIFEST_NAME not in self._zf.namelist():
+            self.close()
+            raise ValueError(
+                f"{MANIFEST_NAME} not found (format 0.2 packages are not supported)"
+            )
+        self._manifest = json.loads(self._zf.read(MANIFEST_NAME))
+        prefix = f"{self._manifest['id']}#"
+        for video in self._manifest["videos"]:
+            video_id = unquote(video["id"].removeprefix(prefix))
+            self._videos[video_id] = video
+            for series in video.get("series", []):
+                self._series[(video_id, series["name"])] = series
         return self
 
     def close(self):
@@ -152,98 +137,77 @@ class MediaPackageReader:
 
     @property
     def manifest(self) -> dict:
-        """The parsed manifest.json dictionary."""
+        """The parsed manifest.jsonld document (plain JSON)."""
         self._require_open()
         assert self._manifest is not None
         return self._manifest
 
     @property
+    def package_id(self) -> str:
+        """The package IRI, e.g. ``urn:uuid:...``."""
+        return self.manifest["id"]
+
+    @property
     def video_ids(self) -> list[str]:
         """List of video IDs in the package."""
-        return [v["id"] for v in self.manifest["videos"]]
+        self._require_open()
+        return list(self._videos)
 
     @property
     def track_names(self) -> list[str]:
-        """List of all track names across all videos."""
-        return list(self.manifest["tracks"].keys())
+        """Unique series names across all videos, in order of appearance."""
+        self._require_open()
+        return list(dict.fromkeys(name for _, name in self._series))
 
     def video_meta(self, video_id: str) -> dict:
-        """
-        Get video metadata.
-
-        Returns src, title, duration etc. (excludes file paths).
-        """
+        """Video metadata: id, src, title, width, height, fps, duration_seconds."""
         video = self._find_video(video_id)
-        return {k: v for k, v in video.items() if k != "files"}
+        meta = {"id": video_id}
+        meta.update({_VIDEO_META_KEYS[k]: v for k, v in video.items()
+                     if k in _VIDEO_META_KEYS})
+        return meta
 
-    def track_def(self, track_name: str) -> Track:
-        """
-        Get track definition object.
+    def series_id(self, video_id: str, track_name: str) -> str:
+        """The IRI of one series of one video."""
+        return self._find_series(video_id, track_name)["id"]
 
-        Returns
-        -------
-        Track
-            ObservationSeries, AnnotationSeries, or AnnotationListSeries
+    def track_def(self, track_name: str, video_id: str | None = None) -> Track:
         """
-        tracks = self.manifest["tracks"]
-        if track_name not in tracks:
-            raise KeyError(
-                f"Track '{track_name}' not found. "
-                f"Available: {', '.join(tracks.keys())}"
-            )
-        return _track_from_dict(track_name, tracks[track_name])
+        Get a track definition object.
+
+        Without ``video_id`` the first video that has the track is used
+        (the writer keeps definitions identical across videos).
+        """
+        if video_id is None:
+            video_id = next((v for v, n in self._series if n == track_name), None)
+            if video_id is None:
+                raise KeyError(
+                    f"Track '{track_name}' not found. "
+                    f"Available: {', '.join(self.track_names)}"
+                )
+        video_iri = self._find_video(video_id)["id"]
+        return _track_from_node(self._find_series(video_id, track_name), video_iri)
 
     def tracks_for_video(self, video_id: str) -> list[str]:
         """List track names available for a video."""
-        return list(self._find_video(video_id)["files"].keys())
+        return [s["name"] for s in self._find_video(video_id).get("series", [])]
 
     def read_track(self, video_id: str, track_name: str) -> pd.DataFrame:
-        """
-        Read a track's data into a DataFrame.
-
-        Parameters
-        ----------
-        video_id : str
-            Video identifier
-        track_name : str
-            Track name
-
-        Returns
-        -------
-        pd.DataFrame
-            Track data with columns matching the track definition
-        """
+        """Read a track's data into a DataFrame."""
         self._require_open()
         assert self._zf is not None
-        video = self._find_video(video_id)
-
-        if track_name not in video["files"]:
-            available = ", ".join(video["files"].keys())
-            raise KeyError(
-                f"Track '{track_name}' not available for video '{video_id}'. "
-                f"Available: {available}"
-            )
-
-        path = video["files"][track_name]
+        path = self._find_series(video_id, track_name)["file"]
         buf = io.BytesIO(self._zf.read(path))
         return pq.read_table(buf).to_pandas()
 
     def read_video(self, video_id: str) -> dict[str, pd.DataFrame]:
-        """
-        Read all tracks for a video.
-
-        Returns
-        -------
-        dict[str, pd.DataFrame]
-            Mapping of track_name → DataFrame
-        """
+        """Read all tracks for a video (track_name -> DataFrame)."""
         return {
             track_name: self.read_track(video_id, track_name)
             for track_name in self.tracks_for_video(video_id)
         }
 
     def _require_open(self):
-        """Check that package is open."""
         if self._zf is None:
             raise RuntimeError(
                 "Reader is not open. Use 'with MediaPackageReader(...) as r:' "
@@ -251,14 +215,22 @@ class MediaPackageReader:
             )
 
     def _find_video(self, video_id: str) -> dict:
-        """Find video in manifest by ID."""
-        for video in self.manifest["videos"]:
-            if video["id"] == video_id:
-                return video
-        raise KeyError(
-            f"Video '{video_id}' not found. "
-            f"Available: {', '.join(self.video_ids)}"
-        )
+        self._require_open()
+        if video_id not in self._videos:
+            raise KeyError(
+                f"Video '{video_id}' not found. "
+                f"Available: {', '.join(self.video_ids)}"
+            )
+        return self._videos[video_id]
+
+    def _find_series(self, video_id: str, track_name: str) -> dict:
+        self._find_video(video_id)
+        if (video_id, track_name) not in self._series:
+            raise KeyError(
+                f"Track '{track_name}' not available for video '{video_id}'. "
+                f"Available: {', '.join(self.tracks_for_video(video_id))}"
+            )
+        return self._series[(video_id, track_name)]
 
     def __enter__(self) -> Self:
         return self.open()

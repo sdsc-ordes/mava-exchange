@@ -5,7 +5,6 @@ import tomllib
 from pathlib import Path
 
 import mava_exchange
-from mava_exchange.validate import KNOWN_VERSIONS
 from mava_exchange.writer import FORMAT_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,4 +27,6 @@ def test_citation_version_matches_pyproject():
 
 
 def test_written_format_version_is_accepted_by_validator():
-    assert FORMAT_VERSION in KNOWN_VERSIONS
+    # The accepted versions live in the SHACL shapes (sh:in on formatVersion).
+    shapes = (ROOT / "spec" / "mava.shacl.ttl").read_text()
+    assert f'sh:in ( "{FORMAT_VERSION}" )' in shapes

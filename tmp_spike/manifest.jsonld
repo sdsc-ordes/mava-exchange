@@ -1,0 +1,779 @@
+{
+  "@context": {
+    "mava": "https://w3id.org/mava/ontology#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "ebucore": "http://www.ebu.ch/metadata/ontologies/ebucore/ebucore#",
+    "csvw": "http://www.w3.org/ns/csvw#",
+    "id": "@id",
+    "type": "@type",
+    "MediaPackage": "mava:MediaPackage",
+    "Video": "mava:Video",
+    "AnnotationSeries": "mava:AnnotationSeries",
+    "ObservationSeries": "mava:ObservationSeries",
+    "AnnotationListSeries": "mava:AnnotationListSeries",
+    "RegionSeries": "mava:RegionSeries",
+    "Dimension": "mava:Dimension",
+    "formatVersion": "mava:formatVersion",
+    "created": {
+      "@id": "dcterms:created",
+      "@type": "xsd:dateTime"
+    },
+    "description": "dcterms:description",
+    "title": "dcterms:title",
+    "videos": {
+      "@id": "mava:hasVideo",
+      "@container": "@set"
+    },
+    "src": "ebucore:hasLocator",
+    "frameWidth": {
+      "@id": "ebucore:frameWidth",
+      "@type": "xsd:integer"
+    },
+    "frameHeight": {
+      "@id": "ebucore:frameHeight",
+      "@type": "xsd:integer"
+    },
+    "fps": {
+      "@id": "mava:frameRate",
+      "@type": "xsd:double"
+    },
+    "durationSeconds": {
+      "@id": "mava:durationSeconds",
+      "@type": "xsd:double"
+    },
+    "series": {
+      "@id": "mava:hasAnalysis",
+      "@container": "@set"
+    },
+    "name": "dcterms:identifier",
+    "file": "mava:dataFile",
+    "samplingInterval": {
+      "@id": "mava:samplingInterval",
+      "@type": "xsd:double"
+    },
+    "parent": {
+      "@id": "mava:hasParent",
+      "@type": "@id"
+    },
+    "derivedFrom": {
+      "@id": "mava:derivedFrom",
+      "@type": "@id",
+      "@container": "@set"
+    },
+    "method": "mava:derivationMethod",
+    "columns": {
+      "@id": "mava:hasColumn",
+      "@container": "@list",
+      "@context": {
+        "name": "csvw:name"
+      }
+    },
+    "property": {
+      "@id": "mava:columnProperty",
+      "@type": "@id"
+    },
+    "datatype": {
+      "@id": "csvw:datatype",
+      "@type": "@id"
+    },
+    "range": "mava:valueRange",
+    "tools": {
+      "@id": "mava:hasToolDataModel",
+      "@container": "@set"
+    },
+    "tool": "mava:toolName",
+    "metadata": {
+      "@id": "mava:toolDataModelMetadata",
+      "@type": "@json"
+    }
+  },
+  "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41",
+  "type": "MediaPackage",
+  "formatVersion": "0.3",
+  "created": "2025-01-01T00:00:00+00:00",
+  "description": "Example corpus: real segments (tagesschau hierarchy, silent_child face regions).",
+  "videos": [
+    {
+      "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child",
+      "type": "Video",
+      "title": "The Silent Child (segment)",
+      "src": "silent_child.mp4",
+      "frameWidth": 1280,
+      "frameHeight": 720,
+      "fps": 25.0,
+      "durationSeconds": 20.2,
+      "series": [
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/shots",
+          "type": "AnnotationSeries",
+          "name": "shots",
+          "description": "Shots",
+          "file": "silent_child/shots.parquet",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:startTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "end_seconds",
+              "property": "mava:endTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "annotations",
+              "property": "mava:stringValue",
+              "datatype": "xsd:string"
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/person_identification",
+          "type": "AnnotationSeries",
+          "name": "person_identification",
+          "description": "Person Identification",
+          "file": "silent_child/person_identification.parquet",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:startTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "end_seconds",
+              "property": "mava:endTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "annotations",
+              "property": "mava:stringValue",
+              "datatype": "xsd:string"
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/joanne",
+          "type": "ObservationSeries",
+          "name": "joanne",
+          "description": "Joanne",
+          "file": "silent_child/joanne.parquet",
+          "samplingInterval": 0.5,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/person_identification",
+          "derivedFrom": [
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/face_regions"
+          ],
+          "method": "cluster_to_scalar",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Joanne",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/paul",
+          "type": "ObservationSeries",
+          "name": "paul",
+          "description": "Paul",
+          "file": "silent_child/paul.parquet",
+          "samplingInterval": 0.5,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/person_identification",
+          "derivedFrom": [
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/face_regions"
+          ],
+          "method": "cluster_to_scalar",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Paul",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#silent_child/face_regions",
+          "type": "RegionSeries",
+          "name": "face_regions",
+          "description": "Per-frame face bounding boxes, normalized to [0,1] of the frame, top-left origin. One row per detection.",
+          "file": "silent_child/face_regions.parquet",
+          "samplingInterval": 0.5,
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "x",
+              "type": "Dimension",
+              "property": "mava:x",
+              "datatype": "xsd:double",
+              "description": "Box left edge (normalized)",
+              "range": "[0,1]"
+            },
+            {
+              "name": "y",
+              "type": "Dimension",
+              "property": "mava:y",
+              "datatype": "xsd:double",
+              "description": "Box top edge (normalized)",
+              "range": "[0,1]"
+            },
+            {
+              "name": "w",
+              "type": "Dimension",
+              "property": "mava:width",
+              "datatype": "xsd:double",
+              "description": "Box width (normalized)",
+              "range": "[0,1]"
+            },
+            {
+              "name": "h",
+              "type": "Dimension",
+              "property": "mava:height",
+              "datatype": "xsd:double",
+              "description": "Box height (normalized)",
+              "range": "[0,1]"
+            },
+            {
+              "name": "det_score",
+              "type": "Dimension",
+              "property": "mava:detectionScore",
+              "datatype": "xsd:double",
+              "description": "Detection confidence",
+              "range": "[0,1]"
+            },
+            {
+              "name": "cluster_id",
+              "property": "mava:clusterId",
+              "datatype": "xsd:integer"
+            },
+            {
+              "name": "label",
+              "property": "mava:identityLabel",
+              "datatype": "xsd:string"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau",
+      "type": "Video",
+      "title": "Tagesschau (segment)",
+      "src": "tagesschau.mp4",
+      "frameWidth": 1280,
+      "frameHeight": 720,
+      "fps": 25.0,
+      "durationSeconds": 90.0,
+      "series": [
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shots",
+          "type": "AnnotationSeries",
+          "name": "shots",
+          "description": "Shots",
+          "file": "tagesschau/shots.parquet",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:startTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "end_seconds",
+              "property": "mava:endTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "annotations",
+              "property": "mava:stringValue",
+              "datatype": "xsd:string"
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shot_density",
+          "type": "ObservationSeries",
+          "name": "shot_density",
+          "description": "Shot Density",
+          "file": "tagesschau/shot_density.parquet",
+          "samplingInterval": 0.1,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shots",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "density",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Shot Density",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/dominant_colors",
+          "type": "ObservationSeries",
+          "name": "dominant_colors",
+          "description": "Dominant Color(s)",
+          "file": "tagesschau/dominant_colors.parquet",
+          "samplingInterval": 0.5,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shots",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "r",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Component r",
+              "range": "[0,1]"
+            },
+            {
+              "name": "g",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Component g",
+              "range": "[0,1]"
+            },
+            {
+              "name": "b",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Component b",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "RGB_HIST"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shot_sizes",
+          "type": "AnnotationSeries",
+          "name": "shot_sizes",
+          "description": "Shot Sizes",
+          "file": "tagesschau/shot_sizes.parquet",
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shots",
+          "derivedFrom": [
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/close_up",
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/medium_shot",
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/long_shot"
+          ],
+          "method": "argmax",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:startTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "end_seconds",
+              "property": "mava:endTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "annotations",
+              "property": "mava:stringValue",
+              "datatype": "xsd:string"
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/close_up",
+          "type": "ObservationSeries",
+          "name": "close_up",
+          "description": "Close-Up",
+          "file": "tagesschau/close_up.parquet",
+          "samplingInterval": 0.2,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shot_sizes",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Close-Up",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/medium_shot",
+          "type": "ObservationSeries",
+          "name": "medium_shot",
+          "description": "Medium Shot",
+          "file": "tagesschau/medium_shot.parquet",
+          "samplingInterval": 0.2,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shot_sizes",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Medium Shot",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/long_shot",
+          "type": "ObservationSeries",
+          "name": "long_shot",
+          "description": "Long Shot",
+          "file": "tagesschau/long_shot.parquet",
+          "samplingInterval": 0.2,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shot_sizes",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Long Shot",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/whisper_transcript",
+          "type": "AnnotationSeries",
+          "name": "whisper_transcript",
+          "description": "Whisper Transcript",
+          "file": "tagesschau/whisper_transcript.parquet",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:startTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "end_seconds",
+              "property": "mava:endTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "annotations",
+              "property": "mava:stringValue",
+              "datatype": "xsd:string"
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/rms_volume",
+          "type": "ObservationSeries",
+          "name": "rms_volume",
+          "description": "RMS Volume",
+          "file": "tagesschau/rms_volume.parquet",
+          "samplingInterval": 0.064,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/whisper_transcript",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "rms",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "RMS Volume",
+              "range": ">=0"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/face_emotions",
+          "type": "AnnotationSeries",
+          "name": "face_emotions",
+          "description": "Face Emotions",
+          "file": "tagesschau/face_emotions.parquet",
+          "derivedFrom": [
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/happy",
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/sad",
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/neutral"
+          ],
+          "method": "argmax",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:startTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "end_seconds",
+              "property": "mava:endTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "annotations",
+              "property": "mava:stringValue",
+              "datatype": "xsd:string"
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/happy",
+          "type": "ObservationSeries",
+          "name": "happy",
+          "description": "Happy",
+          "file": "tagesschau/happy.parquet",
+          "samplingInterval": 0.5,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/face_emotions",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Happy",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/sad",
+          "type": "ObservationSeries",
+          "name": "sad",
+          "description": "Sad",
+          "file": "tagesschau/sad.parquet",
+          "samplingInterval": 0.5,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/face_emotions",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Sad",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/neutral",
+          "type": "ObservationSeries",
+          "name": "neutral",
+          "description": "Neutral",
+          "file": "tagesschau/neutral.parquet",
+          "samplingInterval": 0.5,
+          "parent": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/face_emotions",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Neutral",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/anchor_daubner",
+          "type": "ObservationSeries",
+          "name": "anchor_daubner",
+          "description": "Anchor: Daubner",
+          "file": "tagesschau/anchor_daubner.parquet",
+          "samplingInterval": 0.5,
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:atTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "score",
+              "type": "Dimension",
+              "property": "mava:numericValue",
+              "datatype": "xsd:double",
+              "description": "Anchor: Daubner",
+              "range": "[0,1]"
+            }
+          ],
+          "tools": [
+            {
+              "tool": "tibava",
+              "metadata": {
+                "model": "SCALAR"
+              }
+            }
+          ]
+        },
+        {
+          "id": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shots_modified",
+          "type": "AnnotationSeries",
+          "name": "shots_modified",
+          "description": "Shots-modified",
+          "file": "tagesschau/shots_modified.parquet",
+          "derivedFrom": [
+            "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41#tagesschau/shots"
+          ],
+          "method": "manual",
+          "columns": [
+            {
+              "name": "start_seconds",
+              "property": "mava:startTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "end_seconds",
+              "property": "mava:endTime",
+              "datatype": "xsd:double"
+            },
+            {
+              "name": "annotations",
+              "property": "mava:stringValue",
+              "datatype": "xsd:string"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

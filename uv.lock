@@ -1731,6 +1731,7 @@ source = { editable = "." }
 dependencies = [
     { name = "pandas" },
     { name = "pyarrow" },
+    { name = "pyshacl" },
     { name = "rdflib" },
 ]
 
@@ -1761,6 +1762,7 @@ requires-dist = [
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=5.0.0" },
     { name = "pandas", specifier = ">=3.0.0" },
     { name = "pyarrow", specifier = ">=23.0.1" },
+    { name = "pyshacl", specifier = ">=0.40" },
     { name = "rdflib", specifier = ">=7.0" },
     { name = "sphinx", marker = "extra == 'docs'", specifier = ">=9.1.0" },
 ]
