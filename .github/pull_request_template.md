@@ -7,17 +7,19 @@ why we should accept this pull request. If it fixes a bug or resolves a feature 
 
 ## Types of Changes
 
-What types of changes does your contribution introduce? _Put an `x` in the boxes
-that apply_
+_Put an `x` in the boxes that apply._
 
-- [ ] A **bug fix** (non-breaking change which fixes an issue). Use MR tag
-      `bugfix`.
-- [ ] A new **feature** (non-breaking change which adds functionality). Use MR
-      tag `feature`.
-- [ ] A **breaking change** (fix or feature that would cause existing
-      functionality to not work as expected). Use MR tag `feature`.
-- [ ] A **non-productive** update (documentation, tooling, etc. if none of the
-      other choices apply). Use MR tag `chore`.
+- [ ] **Bug fix**: fixes an issue without changing the format or the public API
+- [ ] **Feature**: adds functionality without breaking existing use
+- [ ] **Breaking API change**: changes or removes something in the public Python
+      API (`tracks.py`, `__init__.py`)
+- [ ] **Format change**: changes what a valid `.mediapkg` is (`spec/SPEC.md`,
+      writer, reader, validator)
+- [ ] **Ontology change**: adds, renames or removes terms in `spec/mava.ttl` or
+      shapes in `spec/mava.shacl.ttl`
+- [ ] **Documentation**
+- [ ] **Tests**
+- [ ] **Tooling / CI**
 
 ## Checklist
 
@@ -36,9 +38,3 @@ your code._
 ## AI Usage
 
 <!-- Did you use AI tools for this change? If so, for what (code, tests, docs, review)? -->
-
-## Further Comments
-
-<!-- If this is a relatively large or complex change, kick off the discussion by -->
-<!-- explaining why you chose the solution you did and what alternatives you -->
-<!-- considered, etc... -->
