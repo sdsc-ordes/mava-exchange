@@ -22,7 +22,7 @@ Output:
 
 Version:     0.1
 Created:     2025-08-12T10:00:00+00:00
-Ontology:    http://example.org/mava/ontology#
+Ontology:    https://w3id.org/mava/ontology#
 Description: My annotation corpus
 Videos:      2
 

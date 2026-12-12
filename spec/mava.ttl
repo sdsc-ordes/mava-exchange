@@ -1,7 +1,7 @@
 @prefix adms:    <http://www.w3.org/ns/adms#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix doap:    <http://usefulinc.com/ns/doap#> .
-@prefix mava:    <http://example.org/mava/ontology#> .
+@prefix mava:    <https://w3id.org/mava/ontology#> .
 @prefix owl:     <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -22,7 +22,7 @@ mava: a owl:Ontology ;
     dcterms:rightsHolder "ETH Zurich" ;
     dcterms:license      <https://www.apache.org/licenses/LICENSE-2.0> ;
     dcterms:created      "2025-08-12"^^xsd:date ;
-    dcterms:modified     "2026-12-11"^^xsd:date ;
+    dcterms:modified     "2026-12-12"^^xsd:date ;
     owl:versionInfo      "0.2.0" ;
     adms:versionNotes    "0.2 (additive): adds RegionSeries / RegionDetection for spatial detections, per-row identity (clusterId, identityLabel), and track hierarchy / provenance (hasParent, derivedFrom, derivationMethod)." ;
     doap:repository      <https://github.com/sdsc-ordes/mava-exchange> ;

@@ -140,7 +140,7 @@ class TestRDFExport:
 # tool_data_model
 # ─────────────────────────────────────────────
 
-MAVA = rdflib.Namespace("http://example.org/mava/ontology#")
+MAVA = rdflib.Namespace("https://w3id.org/mava/ontology#")
 
 TOOL_DATA_MODEL = {
     "tibava": {"model": "EmotionDataModel", "labels": ["angry", "happy"]},

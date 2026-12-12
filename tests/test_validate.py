@@ -46,8 +46,8 @@ def _make_minimal_manifest(extra_tracks=None, extra_videos=None) -> dict:
     return {
         "version": "0.1",
         "created": "2025-08-12T10:00:00+00:00",
-        "ontology": "http://example.org/mava/ontology#",
-        "context": {"@context": {"mava": "http://example.org/mava/ontology#"}},
+        "ontology": "https://w3id.org/mava/ontology#",
+        "context": {"@context": {"mava": "https://w3id.org/mava/ontology#"}},
         "tracks": {
             "emotions": {
                 "type": "mava:ObservationSeries",

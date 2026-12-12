@@ -455,7 +455,7 @@ mediapkg-inspect corpus.mediapkg
 
 Version:     0.2
 Created:     2025-01-01T00:00:00+00:00
-Ontology:    http://example.org/mava/ontology#
+Ontology:    https://w3id.org/mava/ontology#
 Description: Example corpus: real segments (tagesschau hierarchy, silent_child face regions).
 Videos:      2
 
