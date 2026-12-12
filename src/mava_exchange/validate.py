@@ -1,81 +1,72 @@
 """
-Validate .mediapkg archives against the MAVA specification.
+Validate .mediapkg archives.
 
-Checks package structure, manifest completeness, and Parquet data integrity.
-See spec/SPEC.md for the full specification.
+Metadata: roc-validator with the RO-Crate 1.2 profile plus the MAVA profile
+(spec/profiles/mava/0.3, SHACL + one Python check). Runs offline: remote JSON-LD
+contexts are served from the bundled copy, every other HTTP request is refused.
+
+Data: Parquet row checks stay in Python (roc-validator does not read files).
 """
+from __future__ import annotations
 
 import io
 import json
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypeGuard
+from typing import Any
+from urllib.parse import unquote
 
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
+import requests
 
-KNOWN_VERSIONS = {"0.1", "0.2"}
-KNOWN_TRACK_TYPES = {
-    "mava:ObservationSeries",
-    "mava:AnnotationSeries",
-    "mava:AnnotationListSeries",
-    "mava:RegionSeries",
-}
+from .reader import CrateIndex, parse_duration
+from .writer import FORMAT_VERSION, METADATA_FILE, RO_CRATE_CONTEXT
 
-# Fixed geometry columns of a RegionSeries — always normalized to [0,1] of the
-# frame. det_score is also always in [0,1].
+KNOWN_VERSIONS = {FORMAT_VERSION}
+PROFILE_TOKEN = f"mava-{FORMAT_VERSION}"
 REGION_GEOMETRY_COLS = ("x", "y", "w", "h")
+
+_HERE = Path(__file__).resolve().parent
+BUNDLED_DOCUMENTS = {RO_CRATE_CONTEXT: _HERE / "contexts" / "ro-crate-1.2-context.jsonld"}
+#: URLs roc-validator asked for during the last validation (served or refused).
+REQUESTED_URLS: list[str] = []
+
+
+def profiles_path() -> Path:
+    """Directory holding the MAVA profile (packaged copy, else the repo's spec/)."""
+    for candidate in (_HERE / "profiles", _HERE.parents[1] / "spec" / "profiles"):
+        if (candidate / "mava").is_dir():
+            return candidate
+    raise FileNotFoundError("MAVA profile directory not found")
 
 
 @dataclass
 class ValidationResult:
-    """
-    Result of package validation.
-
-    Collects errors and warnings during validation.
-    """
+    """Collected errors and warnings."""
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     checks: int = 0
 
     def error(self, msg: str) -> None:
-        """Record a validation error."""
         self.errors.append(f"  ✗ {msg}")
         self.checks += 1
 
     def warning(self, msg: str) -> None:
-        """Record a validation warning."""
         self.warnings.append(f"  ⚠ {msg}")
         self.checks += 1
 
     def ok(self) -> None:
-        """Record a passed check."""
         self.checks += 1
 
     @property
     def valid(self) -> bool:
-        """True if no errors were found."""
         return len(self.errors) == 0
 
     def summary(self) -> str:
-        """
-        Format validation results as a string.
-
-        Returns
-        -------
-        str
-            Human-readable summary with errors, warnings, and counts
-
-        Example
-        -------
-
-            >>> print(result.summary())
-            Errors:
-               ✗ start_seconds has negative values
-               ✗ INVALID  —  42 checks, 1 errors, 0 warnings
-        """
         lines = []
         if self.errors:
             lines.append("\nErrors:")
@@ -85,267 +76,90 @@ class ValidationResult:
             lines.extend(self.warnings)
         status = "✓ VALID" if self.valid else "✗ INVALID"
         lines.append(
-            f"\n{status}  —  "
-            f"{self.checks} checks, "
-            f"{len(self.errors)} errors, "
-            f"{len(self.warnings)} warnings"
+            f"\n{status}  —  {self.checks} checks, "
+            f"{len(self.errors)} errors, {len(self.warnings)} warnings"
         )
         return "\n".join(lines)
 
 
 # ─────────────────────────────────────────────
-# Manifest checks
+# roc-validator (RO-Crate 1.2 + MAVA profile), offline
 # ─────────────────────────────────────────────
 
-def _check_top_level_fields(manifest: dict, result: ValidationResult) -> None:
-    """Check required top-level manifest fields are present."""
-    for f in ["version", "created", "ontology", "context", "tracks", "videos"]:
-        if f not in manifest:
-            result.error(f"Missing required field '{f}'")
+
+class _BundledOnlySession(requests.Session):
+    """A requests session that never touches the network."""
+
+    def request(self, method, url, *args, **kwargs):
+        REQUESTED_URLS.append(url)
+        resp = requests.Response()
+        resp.url = url
+        resp.request = requests.Request(method, url).prepare()
+        path = BUNDLED_DOCUMENTS.get(url)
+        if path is not None:
+            resp.status_code = 200
+            resp._content = path.read_bytes()
+            resp.headers["Content-Type"] = "application/ld+json"
         else:
-            result.ok()
-
-    if manifest.get("version") not in KNOWN_VERSIONS:
-        result.warning(f"Unknown version '{manifest.get('version')}'")
-    else:
-        result.ok()
-
-    if "context" in manifest and "@context" not in manifest["context"]:
-        result.error("'context' must contain '@context' key")
-    else:
-        result.ok()
+            resp.status_code = 504  # roc-validator's "offline cache miss"
+            resp._content = b""
+        return resp
 
 
-def _check_observation_series_track(
-    track_name: str, track: dict, result: ValidationResult, strict: bool
-) -> None:
-    """Check ObservationSeries has dimensions matching columns."""
-    dims = track.get("dimensions", {})
-    if not dims:
-        result.error(f"ObservationSeries '{track_name}': must declare at least one dimension")
-        return
-    result.ok()
+def _run_roc_validator(crate_dir: Path, strict: bool) -> tuple[list[Any], int]:
+    from rocrate_validator import services  # noqa: PLC0415  (slow import)
+    from rocrate_validator.models import Severity, ValidationSettings  # noqa: PLC0415
+    from rocrate_validator.utils.http import HttpRequester  # noqa: PLC0415
 
-    declared_cols = set(track.get("columns", []))
-    for dim_name in dims:
-        if dim_name not in declared_cols:
-            result.error(f"Dimension '{dim_name}' in track '{track_name}' not listed in 'columns'")
-        else:
-            result.ok()
-
-    if strict and "sampling_interval_seconds" not in track:
-        result.warning(f"ObservationSeries '{track_name}': no 'sampling_interval_seconds' declared")
-
-
-def _check_region_series_track(
-    track_name: str, track: dict, result: ValidationResult, strict: bool
-) -> None:
-    """Check RegionSeries declares dimensions and the cluster_id/label columns."""
-    dims = track.get("dimensions", {})
-    if not dims:
-        result.error(f"RegionSeries '{track_name}': must declare at least one dimension")
-    else:
-        result.ok()
-
-    declared_cols = set(track.get("columns", []))
-    for dim_name in dims:
-        if dim_name not in declared_cols:
-            result.error(f"Dimension '{dim_name}' in track '{track_name}' not listed in 'columns'")
-        else:
-            result.ok()
-
-    for col in ("cluster_id", "label"):
-        if col not in declared_cols:
-            result.error(f"RegionSeries '{track_name}': missing required '{col}' column")
-        else:
-            result.ok()
-
-    if strict and "sampling_interval_seconds" not in track:
-        result.warning(f"RegionSeries '{track_name}': no 'sampling_interval_seconds' declared")
+    settings = ValidationSettings(
+        rocrate_uri=str(crate_dir),
+        profile_identifier=PROFILE_TOKEN,
+        extra_profiles_path=profiles_path(),
+        requirement_severity=Severity.RECOMMENDED if strict else Severity.REQUIRED,
+        offline=True,  # also disables roc-validator's network cache warm-up
+        cache_path=crate_dir.parent / "http-cache",
+        skip_availability_check=True,
+    )
+    # Settings (re)built the HttpRequester singleton; swap in a session that
+    # serves bundled contexts and refuses everything else.
+    HttpRequester().session = _BundledOnlySession()
+    result = services.validate(settings)
+    issues = result.get_issues(Severity.RECOMMENDED if strict else Severity.REQUIRED)
+    return issues, len(result.executed_checks)
 
 
-def _check_track(track_name: str, track: dict, result: ValidationResult, strict: bool) -> None:
-    """Check a single track definition is valid."""
-    if track.get("type") not in KNOWN_TRACK_TYPES:
-        result.error(f"Track '{track_name}': unknown type '{track.get('type')}'")
-    else:
-        result.ok()
+def _short_entity(entity: str | None, crate_dir: Path) -> str:
+    if not entity:
+        return "<crate>"
+    for prefix in (crate_dir.as_uri() + "/", str(crate_dir) + "/"):
+        entity = entity.removeprefix(prefix)
+    entity = unquote(entity) or "./"
+    return entity[2:] if entity.startswith("./") and entity != "./" else entity
 
-    if "columns" not in track:
-        result.error(f"Track '{track_name}': missing 'columns'")
-    else:
-        result.ok()
 
-    if not track.get("description"):
-        result.warning(f"Track '{track_name}': missing 'description'")
-    else:
-        result.ok()
-
-    _check_tool_data_model(track_name, track, result)
-
-    if track.get("type") == "mava:ObservationSeries":
-        _check_observation_series_track(track_name, track, result, strict)
-
-    if track.get("type") == "mava:RegionSeries":
-        _check_region_series_track(track_name, track, result, strict)
-
-def _check_tool_data_model(
-    track_name: str, track: dict, result: ValidationResult
-) -> None:
-    """Check the optional tool_data_model is well formed.
-
-    An object keyed by tool name: names must be non-empty, and each value
-    must be an object. Value contents are defined by each tool and are not
-    checked here.
-    """
-    if "tool_data_model" not in track:
-        return
-
-    tdm = track["tool_data_model"]
-    if not isinstance(tdm, dict):
-        result.error(
-            f"Track '{track_name}': 'tool_data_model' must be an object "
-            f"keyed by tool name, got {type(tdm).__name__}"
+def _check_metadata(crate_dir: Path, result: ValidationResult, strict: bool) -> None:
+    issues, executed = _run_roc_validator(crate_dir, strict)
+    result.checks += executed
+    for issue in issues:
+        check = issue.check
+        msg = (
+            f"{_short_entity(issue.violatingEntity, crate_dir)}: {issue.message.strip()}"
+            f"  [{check.requirement.profile.identifier}: {check.name}]"
         )
-        return
-    if not tdm:
-        result.warning(
-            f"Track '{track_name}': 'tool_data_model' is empty; omit it instead"
-        )
-        return
-    result.ok()
-
-    for tool, entry in tdm.items():
-        if not isinstance(tool, str) or not tool.strip():
-            result.error(
-                f"Track '{track_name}': 'tool_data_model' has an empty tool name"
-            )
-        elif not isinstance(entry, dict):
-            result.error(
-                f"Track '{track_name}': 'tool_data_model[{tool!r}]' must be "
-                f"an object, got {type(entry).__name__}"
-            )
+        if issue.severity.name == "REQUIRED":
+            result.error(msg)
         else:
-            result.ok()
-
-
-def _check_tracks(manifest: dict, result: ValidationResult, strict: bool) -> None:
-    """Check all track definitions in the manifest."""
-    for track_name, track in manifest.get("tracks", {}).items():
-        _check_track(track_name, track, result, strict)
-
-
-def _check_acyclic_parents(tracks: dict, result: ValidationResult) -> None:
-    """Detect cycles in the parent containment graph (one check per track)."""
-    for start in tracks:
-        seen: set[str] = set()
-        node: str | None = start
-        cyclic = False
-        while node is not None and node in tracks:
-            if node in seen:
-                cyclic = True
-                break
-            seen.add(node)
-            node = tracks[node].get("parent")
-        if cyclic:
-            result.error(f"Track '{start}': parent chain contains a cycle")
-        else:
-            result.ok()
-
-
-def _check_relations(manifest: dict, result: ValidationResult) -> None:
-    """Check parent / derived_from / method edges between tracks."""
-    tracks = manifest.get("tracks", {})
-    names = set(tracks)
-
-    for track_name, track in tracks.items():
-        parent = track.get("parent")
-        if parent is not None:
-            if parent not in names:
-                result.error(f"Track '{track_name}': parent '{parent}' is not a defined track")
-            else:
-                result.ok()
-
-        # A non-empty derived_from declares provenance; an absent or empty list
-        # declares none, so it must not trigger the 'method is required' error.
-        derived = track.get("derived_from")
-        if derived:
-            for src in derived:
-                if src not in names:
-                    result.error(
-                        f"Track '{track_name}': derived_from '{src}' is not a defined track"
-                    )
-                else:
-                    result.ok()
-            if not track.get("method"):
-                result.error(f"Track '{track_name}': 'method' is required when 'derived_from' is set")
-            else:
-                result.ok()
-
-    _check_acyclic_parents(tracks, result)
-
-
-def _check_video(video: dict, zip_names: set[str], manifest: dict, result: ValidationResult) -> None:
-    """Check a single video entry is valid and its files exist."""
-    vid = video.get("id", "<unknown>")
-
-    for f in ["id", "src", "files"]:
-        if f not in video:
-            result.error(f"Video '{vid}': missing required field '{f}'")
-        else:
-            result.ok()
-
-    for track_name, path in video.get("files", {}).items():
-        if path not in zip_names:
-            result.error(f"Video '{vid}': file '{path}' not found in archive")
-        else:
-            result.ok()
-
-        if track_name not in manifest.get("tracks", {}):
-            result.error(f"Video '{vid}': track '{track_name}' not defined in manifest 'tracks'")
-        else:
-            result.ok()
-
-
-def _check_videos(manifest: dict, zip_names: set[str], result: ValidationResult) -> None:
-    """Check videos array is non-empty with unique IDs."""
-    videos = manifest.get("videos", [])
-    if not videos:
-        result.error("'videos' must contain at least one entry")
-        return
-    result.ok()
-
-    ids = [v.get("id") for v in videos]
-    if len(ids) != len(set(ids)):
-        result.error("Duplicate video IDs in manifest")
-    else:
-        result.ok()
-
-    for video in videos:
-        _check_video(video, zip_names, manifest, result)
-
-
-def _validate_manifest(manifest: dict, zip_names: set[str], result: ValidationResult, strict: bool) -> None:
-    """Validate manifest structure and contents."""
-    print("  Top-level fields...")
-    _check_top_level_fields(manifest, result)
-    print("  Tracks...")
-    _check_tracks(manifest, result, strict)
-    print("  Relations...")
-    _check_relations(manifest, result)
-    print("  Videos...")
-    _check_videos(manifest, zip_names, result)
+            result.warning(msg)
 
 
 # ─────────────────────────────────────────────
-# Parquet checks
+# Parquet checks (unchanged in spirit)
 # ─────────────────────────────────────────────
 
 
-def _check_columns(path: str, actual_cols: set[str], declared_cols: set[str], result: ValidationResult) -> None:
-    """Check Parquet columns match manifest declaration."""
-    missing = declared_cols - actual_cols
-    extra = actual_cols - declared_cols - {"__index_level_0__"}
+def _check_columns(path: str, actual: list[str], declared: list[str], result: ValidationResult) -> None:
+    missing = set(declared) - set(actual)
+    extra = set(actual) - set(declared) - {"__index_level_0__"}
     if missing:
         result.error(f"{path}: missing columns: {', '.join(sorted(missing))}")
     else:
@@ -355,140 +169,81 @@ def _check_columns(path: str, actual_cols: set[str], declared_cols: set[str], re
 
 
 def _check_start_seconds(path: str, df: pd.DataFrame, result: ValidationResult) -> None:
-    """Check start_seconds is non-null, non-negative, and sorted."""
     if "start_seconds" not in df.columns:
         result.error(f"{path}: missing required column 'start_seconds'")
         return
-
-    if df["start_seconds"].isna().any():
+    col = df["start_seconds"]
+    if col.isna().any():
         result.error(f"{path}: 'start_seconds' has null values")
-    else:
-        result.ok()
-
-    if (df["start_seconds"] < 0).any():
+    if (col < 0).any():
         result.error(f"{path}: 'start_seconds' has negative values")
-    else:
-        result.ok()
-
-    if not df["start_seconds"].is_monotonic_increasing:
+    if not col.is_monotonic_increasing:
         result.error(f"{path}: rows not ordered by 'start_seconds'")
-    else:
-        result.ok()
-
-
-def _check_annotation_series(path: str, df: pd.DataFrame, result: ValidationResult) -> None:
-    """Check AnnotationSeries has valid end_seconds."""
-    if "end_seconds" not in df.columns:
-        result.error(f"{path}: AnnotationSeries missing 'end_seconds'")
-        return
     result.ok()
 
+
+def _check_intervals(path: str, df: pd.DataFrame, result: ValidationResult) -> None:
+    if "end_seconds" not in df.columns:
+        return  # reported as a missing column
     if df["end_seconds"].isna().any():
         result.error(f"{path}: 'end_seconds' has null values")
-    else:
-        result.ok()
-
     if "start_seconds" in df.columns:
         bad = (df["end_seconds"] <= df["start_seconds"]).sum()
         if bad:
             result.error(f"{path}: {bad} row(s) where end_seconds <= start_seconds")
-        else:
-            result.ok()
-
-
-def _check_annotation_list_series(path: str, df: pd.DataFrame, result: ValidationResult) -> None:
-    """Check AnnotationListSeries has list-valued annotations."""
-    _check_annotation_series(path, df, result)
-
-    if "annotations" not in df.columns:
-        result.error(f"{path}: AnnotationListSeries missing 'annotations'")
-        return
     result.ok()
 
-    col = df["annotations"]
 
-    for val in col.dropna():
+def _check_list_annotations(path: str, df: pd.DataFrame, result: ValidationResult) -> None:
+    if "annotations" not in df.columns:
+        return
+    for idx, val in enumerate(df["annotations"]):
+        if val is None or (isinstance(val, float) and pd.isna(val)):
+            continue
         if not isinstance(val, (list, np.ndarray)):
             result.error(
                 f"{path}: 'annotations' column must contain lists, not strings. "
                 "Use AnnotationSeries for string-valued annotations."
             )
             return
-    result.ok()
-
-    for idx, val in enumerate(col):
-        if val is None or (isinstance(val, float) and pd.isna(val)):
-            continue
         if not all(isinstance(item, str) for item in val):
             result.error(f"{path}: row {idx} annotations list contains non-string values")
-            break
-    else:
-        result.ok()
+            return
+    result.ok()
 
 
-def _check_observation_series(path: str, df: pd.DataFrame, track_def: dict, result: ValidationResult) -> None:
-    """Check ObservationSeries has numeric dimensions."""
-    for dim_name in track_def.get("dimensions", {}):
-        if dim_name not in df.columns:
+def _check_dimensions(path: str, df: pd.DataFrame, dims: list[dict], result: ValidationResult) -> None:
+    """Dimensions are numeric, and within the declared minValue/maxValue."""
+    for dim in dims:
+        name = dim.get("name")
+        if name not in df.columns:
             continue
-        col = df[dim_name]
+        col = df[name]
         if not pd.api.types.is_numeric_dtype(col):
-            result.error(f"{path}: dimension '{dim_name}' is not numeric (dtype: {col.dtype})")
-        else:
-            result.ok()
-
-        null_count = col.isna().sum()
-        if null_count:
-            result.warning(f"{path}: dimension '{dim_name}' has {null_count} null value(s)")
-        else:
-            result.ok()
-
-
-def _check_unit_range(path: str, name: str, col: pd.Series, result: ValidationResult) -> None:
-    """Check a numeric column's non-null values lie within [0,1]."""
-    valid = col.dropna()
-    if ((valid < 0) | (valid > 1)).any():
-        result.error(f"{path}: '{name}' has values outside [0,1]")
-    else:
+            result.error(f"{path}: dimension '{name}' is not numeric (dtype: {col.dtype})")
+            continue
+        valid = col.dropna()
+        lo, hi = dim.get("minValue"), dim.get("maxValue")
+        if (lo is not None and (valid < lo).any()) or (hi is not None and (valid > hi).any()):
+            result.error(f"{path}: '{name}' has values outside [{lo}, {hi}]")
+        if len(valid) < len(col):
+            result.warning(f"{path}: dimension '{name}' has {len(col) - len(valid)} null value(s)")
         result.ok()
 
 
-def _check_region_series(path: str, df: pd.DataFrame, track_def: dict, result: ValidationResult) -> None:
-    """Check RegionSeries geometry/score dimensions are numeric and in range.
-
-    Geometry columns (x, y, w, h) are normalized to [0,1] of the frame, and
-    det_score is a confidence in [0,1]; both are range-checked.
-    """
-    for dim_name in track_def.get("dimensions", {}):
-        if dim_name not in df.columns:
-            continue
-        col = df[dim_name]
-        if not pd.api.types.is_numeric_dtype(col):
-            result.error(f"{path}: dimension '{dim_name}' is not numeric (dtype: {col.dtype})")
-            continue
-        result.ok()
-
-        if dim_name == "det_score" or dim_name in REGION_GEOMETRY_COLS:
-            _check_unit_range(path, dim_name, col, result)
+def _check_region_geometry(path: str, df: pd.DataFrame, result: ValidationResult) -> None:
+    for name in (*REGION_GEOMETRY_COLS, "det_score"):
+        if name in df.columns and pd.api.types.is_numeric_dtype(df[name]):
+            valid = df[name].dropna()
+            if ((valid < 0) | (valid > 1)).any():
+                result.error(f"{path}: '{name}' has values outside [0,1]")
+            else:
+                result.ok()
 
 
-def _is_number(value: object) -> TypeGuard[int | float]:
-    """True for int/float JSON values, excluding booleans."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
-def _check_within_duration(path: str, df: pd.DataFrame, video: dict, result: ValidationResult) -> None:
-    """Warn when a track's times run past the video's declared duration.
-
-    Compares the latest moment the track describes — the largest
-    ``end_seconds``, or the largest ``start_seconds`` for tracks without
-    ``end_seconds`` — with ``duration_seconds``, without tolerance. Skipped
-    when the video declares no ``duration_seconds``.
-    """
-    duration = video.get("duration_seconds")
-    if not _is_number(duration):
+def _check_within_duration(path: str, df: pd.DataFrame, duration: float | None, result: ValidationResult) -> None:
+    if duration is None:
         return
-
     time_col = "end_seconds" if "end_seconds" in df.columns else "start_seconds"
     if time_col not in df.columns:
         return
@@ -496,55 +251,43 @@ def _check_within_duration(path: str, df: pd.DataFrame, video: dict, result: Val
     if times.isna().all():
         return
     latest = float(times.max())
-
     if latest > duration:
         result.warning(
             f"{path}: '{time_col}' runs to {latest:g} s, past the video's "
-            f"duration_seconds ({duration:g} s)"
+            f"duration ({duration:g} s)"
         )
     else:
         result.ok()
 
 
-def _validate_parquet(
-    zf: zipfile.ZipFile, path: str, track_def: dict, video: dict, result: ValidationResult
-) -> None:
-    """Validate a Parquet file against its track definition."""
+def _validate_series(zf: zipfile.ZipFile, index: CrateIndex, series: dict, result: ValidationResult) -> None:
+    path = unquote(series["@id"])
+    if path not in zf.namelist():
+        return  # roc-validator reports missing data entities
     print(f"  {path}...")
-
-    buf = io.BytesIO(zf.read(path))
-    pf = pq.ParquetFile(buf)
-    actual_cols = set(pf.schema_arrow.names)
-    declared_cols = set(track_def.get("columns", []))
-    track_type = track_def.get("type", "")
-
-    _check_columns(path, actual_cols, declared_cols, result)
-
+    cols = index.columns(series)
+    pf = pq.ParquetFile(io.BytesIO(zf.read(path)))
+    _check_columns(path, pf.schema_arrow.names, [c.get("name", "") for c in cols], result)
     df = pf.read().to_pandas()
     if len(df) == 0:
         result.warning(f"{path}: 0 rows")
         return
-
+    stype = index.series_type(series)
     _check_start_seconds(path, df, result)
-    _check_within_duration(path, df, video, result)
-
-    if track_type == "mava:AnnotationSeries":
-        _check_annotation_series(path, df, result)
-
-    if track_type == "mava:AnnotationListSeries":
-        _check_annotation_list_series(path, df, result)
-
-    if track_type == "mava:ObservationSeries":
-        _check_observation_series(path, df, track_def, result)
-
-    if track_type == "mava:RegionSeries":
-        _check_region_series(path, df, track_def, result)
+    duration = parse_duration(index.get(series.get("about")).get("duration", ""))
+    _check_within_duration(path, df, duration, result)
+    if stype in ("AnnotationSeries", "AnnotationListSeries"):
+        _check_intervals(path, df, result)
+    if stype == "AnnotationListSeries":
+        _check_list_annotations(path, df, result)
+    if stype in ("ObservationSeries", "RegionSeries"):
+        dims = [c for c in cols if "Dimension" in c.get("@type", [])]
+        _check_dimensions(path, df, dims, result)
+    if stype == "RegionSeries":
+        _check_region_geometry(path, df, result)
 
 
 def _reject_non_json_constant(token: str) -> None:
-    """
-    Reject non-standard JSON constants (NaN, Infinity, -Infinity) with a ValueError.
-    """
     raise ValueError(f"non-standard JSON constant {token!r} is not allowed")
 
 
@@ -555,79 +298,39 @@ def _reject_non_json_constant(token: str) -> None:
 
 def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationResult:
     """
-    Validate a .mediapkg archive.
+    Validate a .mediapkg archive (RO-Crate 1.2 + MAVA profile + Parquet rows).
 
-    Checks package structure, manifest completeness, and Parquet data integrity
-    against the MAVA specification.
-
-    Parameters
-    ----------
-    pkg_path : str or Path
-        Path to the .mediapkg file
-    strict : bool, optional
-        If True, warn about recommended but optional fields
-
-    Returns
-    -------
-    ValidationResult
-        Validation result with errors, warnings, and summary.
-        Check result.valid for pass/fail.
-
-    Example::
-
-        from mava_exchange.validate import validate_mediapkg
-
-        result = validate_mediapkg("corpus.mediapkg")
-
-        if result.valid:
-            print(f"✓ Package is valid ({result.checks} checks passed)")
-        else:
-            print(result.summary())
-            # Shows errors and exit with error code
+    ``strict`` also reports RO-Crate / MAVA SHOULD-level issues as warnings.
     """
     result = ValidationResult()
-
-    print(f"\n{'═' * 60}")
-    print(f"  Validating: {pkg_path}")
-    print("═" * 60)
-
+    print(f"\n{'═' * 60}\n  Validating: {pkg_path}\n{'═' * 60}")
     pkg_path = Path(pkg_path)
-
     if not pkg_path.exists():
         result.error(f"File not found: {pkg_path}")
         return result
-
     if not zipfile.is_zipfile(pkg_path):
         result.error(f"Not a valid ZIP archive: {pkg_path}")
         return result
 
-    with zipfile.ZipFile(pkg_path, "r") as zf:
-        zip_names = set(zf.namelist())
-
-        if "manifest.json" not in zip_names:
-            result.error("manifest.json not found at root of archive")
+    with zipfile.ZipFile(pkg_path, "r") as zf, tempfile.TemporaryDirectory() as tmp:
+        if METADATA_FILE not in zf.namelist():
+            result.error(f"{METADATA_FILE} not found at root of archive")
             return result
-        result.ok()
-
         try:
-            manifest = json.loads(zf.read("manifest.json"),
+            metadata = json.loads(zf.read(METADATA_FILE),
                                   parse_constant=_reject_non_json_constant)
         except ValueError as err:
-            result.error(f"manifest.json is not valid JSON: {err}")
+            result.error(f"{METADATA_FILE} is not valid JSON: {err}")
             return result
         result.ok()
 
-        print("\nManifest:")
-        _validate_manifest(manifest, zip_names, result, strict)
+        crate_dir = Path(tmp) / "crate"
+        zf.extractall(crate_dir)
+        print("\nMetadata (roc-validator: ro-crate-1.2 + mava-0.3)...")
+        _check_metadata(crate_dir, result, strict)
 
         print("\nParquet files:")
-        seen: set[str] = set()
-        for video in manifest.get("videos", []):
-            for track_name, path in video.get("files", {}).items():
-                if path in seen or path not in zip_names:
-                    continue
-                seen.add(path)
-                track_def = manifest.get("tracks", {}).get(track_name, {})
-                _validate_parquet(zf, path, track_def, video, result)
-
+        index = CrateIndex(metadata)
+        for series in index.series():
+            _validate_series(zf, index, series, result)
     return result

@@ -1,31 +1,30 @@
 """
-Tests for the validator (validate.py).
+Tests for validate_mediapkg (validate.py).
 
-Covers:
-- Valid packages (no errors)
-- Archive-level errors (missing file, not a zip, no manifest)
-- Manifest errors (missing fields, bad track/video definitions)
-- Parquet data errors (wrong columns, bad values, ordering)
-- Strict mode warnings
-- Internal sub-check functions (unit tests)
+Metadata rules come from roc-validator (RO-Crate 1.2 + MAVA profile in
+spec/profiles); Parquet row checks are Python helpers tested directly.
 """
 
 import io
 import json
 import zipfile
-from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from mava_exchange import (
+    AnnotationSeries,
+    DimensionSpec,
+    MediaPackageWriter,
+    ObservationSeries,
+)
 from mava_exchange.validate import (
     ValidationResult,
-    _check_annotation_series,
     _check_columns,
-    _check_observation_series,
+    _check_dimensions,
+    _check_intervals,
     _check_start_seconds,
     validate_mediapkg,
 )
@@ -34,628 +33,222 @@ from mava_exchange.validate import (
 # Helpers
 # ─────────────────────────────────────────────
 
-
-def _write_parquet_bytes(df: pd.DataFrame) -> bytes:
-    buf = io.BytesIO()
-    pq.write_table(pa.Table.from_pandas(df, preserve_index=False), buf)
-    return buf.getvalue()
-
-
-def _make_minimal_manifest(extra_tracks=None, extra_videos=None) -> dict:
-    """A minimal valid manifest."""
-    return {
-        "version": "0.1",
-        "created": "2025-08-12T10:00:00+00:00",
-        "ontology": "http://example.org/mava/ontology#",
-        "context": {"@context": {"mava": "http://example.org/mava/ontology#"}},
-        "tracks": {
-            "emotions": {
-                "type": "mava:ObservationSeries",
-                "description": "Emotion scores",
-                "columns": ["start_seconds", "angry"],
-                "dimensions": {"angry": {"description": "Anger", "range": "[0,1]"}},
-            },
-            **(extra_tracks or {}),
-        },
-        "videos": [
-            {
-                "id": "v001",
-                "src": "https://example.org/v.mp4",
-                "files": {"emotions": "v001/emotions.parquet"},
-            },
-            *(extra_videos or []),
-        ],
-    }
+EMOTIONS = ObservationSeries(
+    "emotions", "Emotions", [DimensionSpec("angry", "Anger", "[0,1]")],
+    sampling_interval=0.5, tool_data_model={"tibava": {"model": "SCALAR"}},
+)
+SHOTS = AnnotationSeries("shots", "Shots")
+SIZES = AnnotationSeries("shot_sizes", "Sizes", parent="shots",
+                         derived_from=["shots"], method="argmax")
 
 
-def _make_emotions_df(n=5, ordered=True) -> pd.DataFrame:
-    t = np.arange(n) * 0.5
-    if not ordered:
-        t = t[::-1]
-    return pd.DataFrame({
-        "start_seconds": t,
-        "angry": np.linspace(0, 1, n),
-    })
+def _interval_df(end=1.0):
+    return pd.DataFrame({"start_seconds": [0.0], "end_seconds": [end], "annotations": ["a"]})
 
 
-def _write_pkg(
-    tmp_path: Path,
-    manifest: dict,
-    parquet_files: dict[str, pd.DataFrame],
-    pkg_name: str = "test.mediapkg",
-) -> Path:
-    pkg_path = tmp_path / pkg_name
-    with zipfile.ZipFile(pkg_path, "w") as zf:
-        zf.writestr("manifest.json", json.dumps(manifest))
-        for path, df in parquet_files.items():
-            zf.writestr(path, _write_parquet_bytes(df))
-    return pkg_path
+def _valid_pkg(tmp_path, duration=None, shots_end=1.0):
+    pkg = tmp_path / "ok.mediapkg"
+    with MediaPackageWriter(pkg, "Validation test") as w:
+        w.add_tool("tibava", "TIB-AV-A", "https://github.com/TIBHannover/tibava", "1.0")
+        w.add_video("v1", "https://example.org/v1.mp4", duration_seconds=duration)
+        w.add_track("v1", EMOTIONS, pd.DataFrame({"start_seconds": [0.0, 0.5, 2.0],
+                                                  "angry": [0.1, 0.2, 0.3]}))
+        w.add_track("v1", SHOTS, _interval_df(shots_end))
+        w.add_track("v1", SIZES, _interval_df(shots_end))
+    return pkg
+
+
+def _mutate(pkg, edit_metadata=None, replace_files=None):
+    """Rewrite a package with edited metadata and/or replaced Parquet files."""
+    out = pkg.with_name("mutated.mediapkg")
+    with zipfile.ZipFile(pkg) as zin, zipfile.ZipFile(out, "w") as zout:
+        md = json.loads(zin.read("ro-crate-metadata.json"))
+        by_id = {e["@id"]: e for e in md["@graph"]}
+        if edit_metadata:
+            edit_metadata(md, by_id)
+        for info in zin.infolist():
+            if info.filename == "ro-crate-metadata.json":
+                data = json.dumps(md)
+            elif replace_files and info.filename in replace_files:
+                buf = io.BytesIO()
+                pq.write_table(pa.Table.from_pandas(replace_files[info.filename],
+                                                    preserve_index=False), buf)
+                data = buf.getvalue()
+            else:
+                data = zin.read(info)
+            zout.writestr(info.filename, data)
+    return out
+
+
+def _errors(result, needle):
+    return [e for e in result.errors if needle in e]
 
 
 # ─────────────────────────────────────────────
-# Unit tests for internal sub-check functions
-# These test the building blocks in isolation.
+# Parquet helpers (unit)
 # ─────────────────────────────────────────────
 
 
-class TestCheckColumns:
+class TestParquetHelpers:
 
-    def test_ok_when_columns_match(self):
-        result = ValidationResult()
-        _check_columns("f.parquet", {"a", "b"}, {"a", "b"}, result)
-        assert result.valid
-        assert len(result.warnings) == 0
-
-    def test_error_on_missing_column(self):
-        result = ValidationResult()
-        _check_columns("f.parquet", {"a"}, {"a", "b"}, result)
-        assert not result.valid
-        assert any("missing" in e for e in result.errors)
-
-    def test_warning_on_extra_column(self):
-        result = ValidationResult()
-        _check_columns("f.parquet", {"a", "b", "extra"}, {"a", "b"}, result)
-        assert result.valid  # extra columns are warnings, not errors
-        assert any("unexpected" in w for w in result.warnings)
+    def test_columns_missing_is_error_extra_is_warning(self):
+        r = ValidationResult()
+        _check_columns("f", ["a", "x"], ["a", "b"], r)
+        assert any("missing" in e for e in r.errors)
+        assert any("unexpected" in w for w in r.warnings)
 
     def test_index_column_ignored(self):
-        """Pandas index column written by older pyarrow should not warn."""
-        result = ValidationResult()
-        _check_columns(
-            "f.parquet",
-            {"a", "b", "__index_level_0__"},
-            {"a", "b"},
-            result,
-        )
-        assert result.valid
-        assert len(result.warnings) == 0
+        r = ValidationResult()
+        _check_columns("f", ["a", "__index_level_0__"], ["a"], r)
+        assert r.valid
+        assert not r.warnings
 
+    @pytest.mark.parametrize(("values", "needle"), [
+        ([0.0, None], "null"), ([-0.5, 0.0], "negative"), ([1.0, 0.5], "ordered"),
+    ])
+    def test_start_seconds_errors(self, values, needle):
+        r = ValidationResult()
+        _check_start_seconds("f", pd.DataFrame({"start_seconds": values}), r)
+        assert any(needle in e for e in r.errors)
 
-class TestCheckStartSeconds:
+    @pytest.mark.parametrize("end", [3.0, 5.0])
+    def test_end_not_after_start(self, end):
+        r = ValidationResult()
+        _check_intervals("f", pd.DataFrame({"start_seconds": [5.0], "end_seconds": [end]}), r)
+        assert not r.valid
 
-    def test_ok_on_valid_column(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [0.0, 0.5, 1.0]})
-        _check_start_seconds("f.parquet", df, result)
-        assert result.valid
-
-    def test_error_on_missing_column(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"other": [1, 2]})
-        _check_start_seconds("f.parquet", df, result)
-        assert not result.valid
-
-    def test_error_on_null_values(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [0.0, None, 1.0]})
-        _check_start_seconds("f.parquet", df, result)
-        assert not result.valid
-
-    def test_error_on_negative_values(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [-0.5, 0.0, 0.5]})
-        _check_start_seconds("f.parquet", df, result)
-        assert not result.valid
-        assert any("negative" in e for e in result.errors)
-
-    def test_error_on_unordered_rows(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [1.0, 0.5, 0.0]})
-        _check_start_seconds("f.parquet", df, result)
-        assert not result.valid
-        assert any("ordered" in e for e in result.errors)
-
-
-class TestCheckAnnotationSeries:
-
-    def test_ok_on_valid_interval(self):
-        result = ValidationResult()
-        df = pd.DataFrame({
-            "start_seconds": [0.0, 5.0],
-            "end_seconds": [4.9, 10.0],
-        })
-        _check_annotation_series("f.parquet", df, result)
-        assert result.valid
-
-    def test_error_on_missing_end_seconds(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [0.0]})
-        _check_annotation_series("f.parquet", df, result)
-        assert not result.valid
-
-    def test_error_when_end_before_start(self):
-        result = ValidationResult()
-        df = pd.DataFrame({
-            "start_seconds": [5.0],
-            "end_seconds": [3.0],
-        })
-        _check_annotation_series("f.parquet", df, result)
-        assert not result.valid
-        assert any("end_seconds" in e for e in result.errors)
-
-    def test_error_when_end_equals_start(self):
-        result = ValidationResult()
-        df = pd.DataFrame({
-            "start_seconds": [5.0],
-            "end_seconds": [5.0],
-        })
-        _check_annotation_series("f.parquet", df, result)
-        assert not result.valid
-
-
-class TestCheckObservationSeries:
-
-    def test_ok_on_numeric_dimensions(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [0.0], "angry": [0.5]})
-        track_def = {"dimensions": {"angry": {}}}
-        _check_observation_series("f.parquet", df, track_def, result)
-        assert result.valid
-
-    def test_error_on_non_numeric_dimension(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [0.0], "angry": ["high"]})
-        track_def = {"dimensions": {"angry": {}}}
-        _check_observation_series("f.parquet", df, track_def, result)
-        assert not result.valid
-        assert any("not numeric" in e for e in result.errors)
-
-    def test_warning_on_null_dimension_values(self):
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [0.0, 0.5], "angry": [0.5, None]})
-        track_def = {"dimensions": {"angry": {}}}
-        _check_observation_series("f.parquet", df, track_def, result)
-        assert result.valid  # nulls are warnings, not errors
-        assert any("null" in w for w in result.warnings)
-
-    def test_skips_dimension_not_in_df(self):
-        """Missing dimension column is caught by _check_columns, not here."""
-        result = ValidationResult()
-        df = pd.DataFrame({"start_seconds": [0.0]})
-        track_def = {"dimensions": {"angry": {}}}
-        _check_observation_series("f.parquet", df, track_def, result)
-        assert result.valid  # silently skipped — already caught upstream
+    def test_dimension_range_and_type(self):
+        r = ValidationResult()
+        df = pd.DataFrame({"a": [0.5, 1.5], "b": ["x", "y"], "c": [0.1, None]})
+        dims = [{"name": "a", "minValue": 0.0, "maxValue": 1.0}, {"name": "b"}, {"name": "c"}]
+        _check_dimensions("f", df, dims, r)
+        assert _errors(r, "'a' has values outside")
+        assert _errors(r, "'b' is not numeric")
+        assert any("null" in w for w in r.warnings)
 
 
 # ─────────────────────────────────────────────
-# Integration tests — valid packages
+# Whole packages
 # ─────────────────────────────────────────────
 
 
-class TestValidPackages:
+class TestPackages:
 
-    def test_single_video_valid(self, single_video_pkg):
-        result = validate_mediapkg(single_video_pkg)
+    def test_fixture_packages_valid(self, single_video_pkg, corpus_pkg):
+        for pkg in (single_video_pkg, corpus_pkg):
+            result = validate_mediapkg(pkg)
+            assert result.valid, result.summary()
+
+    def test_relations_and_tools_valid(self, tmp_path):
+        result = validate_mediapkg(_valid_pkg(tmp_path))
         assert result.valid, result.summary()
-
-    def test_corpus_valid(self, corpus_pkg):
-        result = validate_mediapkg(corpus_pkg)
-        assert result.valid, result.summary()
-
-    def test_zero_errors_on_valid_package(self, single_video_pkg):
-        result = validate_mediapkg(single_video_pkg)
-        assert len(result.errors) == 0
-
-
-# ─────────────────────────────────────────────
-# Archive-level errors
-# ─────────────────────────────────────────────
-
-
-class TestArchiveErrors:
 
     def test_missing_file(self, tmp_path):
-        result = validate_mediapkg(tmp_path / "nonexistent.mediapkg")
-        assert not result.valid
-        assert any("not found" in e for e in result.errors)
+        assert not validate_mediapkg(tmp_path / "nope.mediapkg").valid
 
     def test_not_a_zip(self, tmp_path):
-        bad = tmp_path / "bad.mediapkg"
-        bad.write_text("this is not a zip file")
-        result = validate_mediapkg(bad)
-        assert not result.valid
+        p = tmp_path / "x.mediapkg"
+        p.write_text("not a zip")
+        assert not validate_mediapkg(p).valid
 
-    def test_missing_manifest(self, tmp_path):
-        pkg = tmp_path / "no_manifest.mediapkg"
-        with zipfile.ZipFile(pkg, "w") as zf:
-            zf.writestr("somefile.txt", "hello")
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("manifest.json" in e for e in result.errors)
+    def test_missing_metadata(self, tmp_path):
+        p = tmp_path / "x.mediapkg"
+        with zipfile.ZipFile(p, "w") as zf:
+            zf.writestr("manifest.json", "{}")
+        assert _errors(validate_mediapkg(p), "ro-crate-metadata.json not found")
 
-
-# ─────────────────────────────────────────────
-# Manifest errors
-# ─────────────────────────────────────────────
-
-
-class TestManifestErrors:
-
-    @pytest.mark.parametrize("manifest_text", [
-        '{"version": NaN}',     # json.loads accepts this; valid JSON does not
-        '{"version": "0.2",',   # malformed
-    ])
-    def test_manifest_not_valid_json(self, tmp_path, manifest_text):
-        pkg = tmp_path / "bad_json.mediapkg"
-        with zipfile.ZipFile(pkg, "w") as zf:
-            zf.writestr("manifest.json", manifest_text)
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("not valid JSON" in e for e in result.errors)
-    def test_missing_version(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        del manifest["version"]
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("version" in e for e in result.errors)
-
-    def test_missing_tracks(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        del manifest["tracks"]
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-
-    def test_missing_videos(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        del manifest["videos"]
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-
-    def test_empty_videos_array(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        manifest["videos"] = []
-        pkg = _write_pkg(tmp_path, manifest, {})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-
-    def test_duplicate_video_ids(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        manifest["videos"].append({
-            "id": "v001",
-            "src": "https://example.org/v2.mp4",
-            "files": {"emotions": "v001_dup/emotions.parquet"},
-        })
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("Duplicate" in e for e in result.errors)
-
-    def test_file_missing_from_archive(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        pkg = _write_pkg(tmp_path, manifest, {})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("not found in archive" in e for e in result.errors)
-
-    def test_track_referenced_but_not_defined(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        manifest["videos"][0]["files"]["undefined_track"] = "v001/undefined.parquet"
-        df = _make_emotions_df()
-        pkg = _write_pkg(tmp_path, manifest, {
-            "v001/emotions.parquet": df,
-            "v001/undefined.parquet": df,
-        })
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-
-    def test_observation_series_without_dimensions(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        manifest["tracks"]["emotions"]["dimensions"] = {}
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("dimension" in e for e in result.errors)
-
-    def test_dimension_not_in_columns(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        manifest["tracks"]["emotions"]["dimensions"]["fear"] = {
-            "description": "Fear", "range": "[0,1]",
-        }
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-
-    def test_unknown_track_type(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        manifest["tracks"]["emotions"]["type"] = "mava:UnknownType"
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
+    @pytest.mark.parametrize("text", ["{not json", '{"a": NaN}'])
+    def test_metadata_not_valid_json(self, tmp_path, text):
+        p = tmp_path / "x.mediapkg"
+        with zipfile.ZipFile(p, "w") as zf:
+            zf.writestr("ro-crate-metadata.json", text)
+        assert _errors(validate_mediapkg(p), "not valid JSON")
 
 
-# ─────────────────────────────────────────────
-# Parquet data errors
-# ─────────────────────────────────────────────
+class TestProfileRules:
+    """Each MAVA-profile MUST rule fires (via roc-validator)."""
+
+    def _check(self, tmp_path, edit, needle):
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, needle), result.summary()
+
+    def test_missing_end_seconds_column(self, tmp_path):
+        def edit(md, by_id):
+            s = by_id["v1/shots.parquet"]
+            s["variableMeasured"] = [r for r in s["variableMeasured"]
+                                     if not r["@id"].endswith("end_seconds")]
+        self._check(tmp_path, edit, "MUST declare an end_seconds column")
+
+    def test_dangling_parent(self, tmp_path):
+        def edit(md, by_id):
+            by_id["v1/shot_sizes.parquet"]["hasParent"] = "v1/missing.parquet"
+        self._check(tmp_path, edit, "hasParent MUST reference one series File")
+
+    def test_parent_cycle(self, tmp_path):
+        def edit(md, by_id):
+            by_id["v1/shots.parquet"]["hasParent"] = "v1/shot_sizes.parquet"
+        self._check(tmp_path, edit, "MUST NOT contain a cycle")
+
+    def test_derivation_without_method(self, tmp_path):
+        def edit(md, by_id):
+            del by_id["#create/v1/shot_sizes"]["derivationMethod"]
+        self._check(tmp_path, edit, "MUST state mava:derivationMethod")
+
+    def test_first_column_not_start_seconds(self, tmp_path):
+        def edit(md, by_id):
+            by_id["#v1/emotions/start_seconds"]["position"] = 7
+        self._check(tmp_path, edit, "start_seconds as its first column")
+
+    def test_tool_data_model_not_object(self, tmp_path):
+        def edit(md, by_id):
+            by_id["#create/v1/emotions"]["toolDataModel"] = "[1, 2]"
+        self._check(tmp_path, edit, "toolDataModel MUST be a string holding a JSON object")
+
+    def test_wrong_profile(self, tmp_path):
+        def edit(md, by_id):
+            by_id["./"]["conformsTo"] = {"@id": "https://example.org/other"}
+        self._check(tmp_path, edit, "MUST conform to https://w3id.org/mava/profile/0.3")
+
+    def test_bad_uuid(self, tmp_path):
+        def edit(md, by_id):
+            by_id["#package-id"]["value"] = "not-a-uuid"
+        self._check(tmp_path, edit, "urn:uuid:<uuid>")
+
+    def test_missing_sampling_interval_warns_only_in_strict(self, tmp_path):
+        def edit(md, by_id):
+            del by_id["v1/emotions.parquet"]["samplingInterval"]
+        pkg = _mutate(_valid_pkg(tmp_path), edit)
+        assert not validate_mediapkg(pkg).warnings
+        strict = validate_mediapkg(pkg, strict=True)
+        assert any("SHOULD declare samplingInterval" in w for w in strict.warnings)
 
 
-class TestParquetErrors:
-
-    def test_missing_start_seconds_column(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        bad_df = pd.DataFrame({"angry": [0.1, 0.2]})
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": bad_df})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-
-    def test_missing_declared_column(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        bad_df = pd.DataFrame({"start_seconds": [0.0, 0.5]})
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": bad_df})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-
-    def test_negative_start_seconds(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        bad_df = pd.DataFrame({
-            "start_seconds": [-1.0, 0.0, 0.5],
-            "angry": [0.1, 0.2, 0.3],
-        })
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": bad_df})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("negative" in e for e in result.errors)
+class TestParquetRules:
 
     def test_unordered_start_seconds(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        bad_df = _make_emotions_df(ordered=False)
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": bad_df})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("ordered" in e for e in result.errors)
+        bad = pd.DataFrame({"start_seconds": [1.0, 0.0], "angry": [0.1, 0.2]})
+        pkg = _mutate(_valid_pkg(tmp_path), replace_files={"v1/emotions.parquet": bad})
+        assert _errors(validate_mediapkg(pkg), "not ordered")
 
-    def test_annotation_series_end_before_start(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        manifest["tracks"]["shots"] = {
-            "type": "mava:AnnotationSeries",
-            "description": "Shots",
-            "columns": ["start_seconds", "end_seconds", "annotations"],
-        }
-        manifest["videos"][0]["files"]["shots"] = "v001/shots.parquet"
-        bad_df = pd.DataFrame({
-            "start_seconds": [5.0, 10.0],
-            "end_seconds": [3.0, 15.0],
-            "annotations": ["a", "b"],
-        })
-        pkg = _write_pkg(tmp_path, manifest, {
-            "v001/emotions.parquet": _make_emotions_df(),
-            "v001/shots.parquet": bad_df,
-        })
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any(
-            "end_seconds" in e and "start_seconds" in e
-            for e in result.errors
-        )
+    def test_out_of_declared_range(self, tmp_path):
+        bad = pd.DataFrame({"start_seconds": [0.0], "angry": [1.5]})
+        pkg = _mutate(_valid_pkg(tmp_path), replace_files={"v1/emotions.parquet": bad})
+        assert _errors(validate_mediapkg(pkg), "outside")
 
-    def test_annotation_series_missing_end_seconds(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        manifest["tracks"]["shots"] = {
-            "type": "mava:AnnotationSeries",
-            "description": "Shots",
-            "columns": ["start_seconds", "end_seconds", "annotations"],
-        }
-        manifest["videos"][0]["files"]["shots"] = "v001/shots.parquet"
-        bad_df = pd.DataFrame({
-            "start_seconds": [0.0],
-            "annotations": ["a"],
-        })
-        pkg = _write_pkg(tmp_path, manifest, {
-            "v001/emotions.parquet": _make_emotions_df(),
-            "v001/shots.parquet": bad_df,
-        })
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-
-    def test_non_numeric_dimension(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        bad_df = pd.DataFrame({
-            "start_seconds": [0.0, 0.5],
-            "angry": ["high", "low"],
-        })
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": bad_df})
-        result = validate_mediapkg(pkg)
-        assert not result.valid
-        assert any("not numeric" in e for e in result.errors)
-
-
-# ─────────────────────────────────────────────
-# Strict mode
-# ─────────────────────────────────────────────
-
-
-class TestStrictMode:
-
-    def test_missing_sampling_interval_warns_in_strict(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg, strict=True)
-        assert any("sampling_interval" in w for w in result.warnings)
-
-    def test_missing_sampling_interval_ok_in_normal(self, tmp_path):
-        manifest = _make_minimal_manifest()
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        result = validate_mediapkg(pkg, strict=False)
-        assert not any("sampling_interval" in w for w in result.warnings)
-
-
-# ─────────────────────────────────────────────
-# Track times vs. video duration_seconds
-# ─────────────────────────────────────────────
+    def test_missing_declared_column(self, tmp_path):
+        bad = pd.DataFrame({"start_seconds": [0.0], "annotations": ["a"]})
+        pkg = _mutate(_valid_pkg(tmp_path), replace_files={"v1/shots.parquet": bad})
+        assert _errors(validate_mediapkg(pkg), "missing columns: end_seconds")
 
 
 class TestWithinDuration:
-    """Warn when a track's times run past the video's duration_seconds."""
-
-    PAST_DURATION = "past the video's duration_seconds"
-
-    def _validate(self, tmp_path, *, video_fields, shots_end=None, strict=False):
-        """Package with an emotions track sampled at 0.0 … 2.0 s.
-
-        If ``shots_end`` is given, an AnnotationSeries 'shots' track is added
-        whose single interval ends there.
-        """
-        manifest = _make_minimal_manifest()
-        manifest["videos"][0].update(video_fields)
-        files = {"v001/emotions.parquet": _make_emotions_df(n=5)}
-        if shots_end is not None:
-            manifest["tracks"]["shots"] = {
-                "type": "mava:AnnotationSeries",
-                "description": "Shots",
-                "columns": ["start_seconds", "end_seconds", "annotations"],
-            }
-            manifest["videos"][0]["files"]["shots"] = "v001/shots.parquet"
-            files["v001/shots.parquet"] = pd.DataFrame({
-                "start_seconds": [0.0],
-                "end_seconds": [shots_end],
-                "annotations": ["shot"],
-            })
-        pkg = _write_pkg(tmp_path, manifest, files)
-        return validate_mediapkg(pkg, strict=strict)
-
-    def _duration_warnings(self, result):
-        return [w for w in result.warnings if self.PAST_DURATION in w]
 
     def test_no_warning_within_duration(self, tmp_path):
-        result = self._validate(tmp_path, video_fields={"duration_seconds": 2.0},
-                                shots_end=2.0)
+        result = validate_mediapkg(_valid_pkg(tmp_path, duration=2.0, shots_end=2.0))
         assert result.valid
-        assert not self._duration_warnings(result)
+        assert not result.warnings
 
-    def test_warns_when_end_seconds_past_duration(self, tmp_path):
-        result = self._validate(tmp_path, video_fields={"duration_seconds": 2.0},
-                                shots_end=2.5)
+    def test_warns_past_duration(self, tmp_path):
+        result = validate_mediapkg(_valid_pkg(tmp_path, duration=1.5, shots_end=1.0))
         assert result.valid
-        warnings = self._duration_warnings(result)
-        assert len(warnings) == 1
-        assert "v001/shots.parquet" in warnings[0]
-        assert "'end_seconds' runs to 2.5 s" in warnings[0]
-
-    def test_warns_when_start_seconds_past_duration(self, tmp_path):
-        # Emotions track has no end_seconds; its last sample is at 2.0 s.
-        result = self._validate(tmp_path, video_fields={"duration_seconds": 1.5})
-        assert result.valid
-        warnings = self._duration_warnings(result)
-        assert len(warnings) == 1
-        assert "v001/emotions.parquet" in warnings[0]
-        assert "'start_seconds' runs to 2 s" in warnings[0]
-
-    def test_also_warns_in_strict_mode(self, tmp_path):
-        result = self._validate(tmp_path, video_fields={"duration_seconds": 1.5},
-                                strict=True)
-        assert len(self._duration_warnings(result)) == 1
-
-    def test_skipped_without_duration(self, tmp_path):
-        result = self._validate(tmp_path, video_fields={}, shots_end=1000.0)
-        assert not self._duration_warnings(result)
-
-    @pytest.mark.parametrize("duration", ["2.0", True, None])
-    def test_skipped_when_duration_not_a_number(self, tmp_path, duration):
-        result = self._validate(tmp_path, video_fields={"duration_seconds": duration},
-                                shots_end=1000.0)
-        assert not self._duration_warnings(result)
-
-    def test_no_tolerance(self, tmp_path):
-        # Even when fps is declared, anything past duration_seconds warns.
-        result = self._validate(tmp_path,
-                                video_fields={"duration_seconds": 2.0, "fps": 25},
-                                shots_end=2.01)
-        assert len(self._duration_warnings(result)) == 1
-
-
-# ─────────────────────────────────────────────
-# tool_data_model
-# ─────────────────────────────────────────────
-
-
-class TestToolDataModel:
-
-    def _validate(self, tmp_path, tool_data_model):
-        manifest = _make_minimal_manifest()
-        manifest["tracks"]["emotions"]["tool_data_model"] = tool_data_model
-        pkg = _write_pkg(tmp_path, manifest,
-                         {"v001/emotions.parquet": _make_emotions_df()})
-        return validate_mediapkg(pkg)
-
-    def test_valid_tool_data_model(self, tmp_path):
-        result = self._validate(tmp_path, {
-            "tibava": {"model": "EmotionDataModel"},
-            "other-tool": {},
-        })
-        assert result.valid, result.errors
-        assert not any("tool_data_model" in w for w in result.warnings)
-
-    @pytest.mark.parametrize("value", [
-        ["tibava"],
-        "tibava",
-        42,
-        None,
-    ])
-    def test_error_when_not_an_object(self, tmp_path, value):
-        result = self._validate(tmp_path, value)
-        assert not result.valid
-        assert any("must be an object keyed by tool name" in e
-                   for e in result.errors)
-
-    def test_warning_when_empty(self, tmp_path):
-        result = self._validate(tmp_path, {})
-        assert result.valid
-        assert any("'tool_data_model' is empty" in w for w in result.warnings)
-
-    @pytest.mark.parametrize("name", ["", " ", "\t\n"])
-    def test_error_on_blank_tool_name(self, tmp_path, name):
-        result = self._validate(tmp_path, {name: {"model": "X"}})
-        assert not result.valid
-        assert any("empty tool name" in e for e in result.errors)
-
-    @pytest.mark.parametrize("entry", ["EmotionDataModel", ["a"], 1, None])
-    def test_error_when_entry_not_an_object(self, tmp_path, entry):
-        result = self._validate(tmp_path, {"tibava": entry})
-        assert not result.valid
-        assert any("'tool_data_model['tibava']' must be an object" in e
-                   for e in result.errors)
-
-    def test_reports_each_bad_entry(self, tmp_path):
-        result = self._validate(tmp_path, {
-            "tibava": {"model": "ok"},
-            " ": {},
-            "other": "not an object",
-        })
-        tdm_errors = [e for e in result.errors if "tool_data_model" in e]
-        assert len(tdm_errors) == 2
+        assert any("past the video's duration" in w for w in result.warnings)

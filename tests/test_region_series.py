@@ -115,10 +115,9 @@ def test_video_frame_metadata_roundtrip(tmp_path, region_track, region_df):
 
 
 def test_relations_omitted_when_unset(tmp_path, emotions_track, emotions_df):
-    """Backward compatibility: a track with no edges emits no relation keys."""
+    """A track with no edges emits no hasParent and no CreateAction."""
     pkg = _write(tmp_path / "e.mediapkg", {}, (emotions_track, emotions_df))
     with MediaPackageReader(pkg) as r:
-        entry = r.manifest["tracks"]["emotions"]
-    assert "parent" not in entry
-    assert "derived_from" not in entry
-    assert "method" not in entry
+        graph = r.metadata["@graph"]
+    assert not any("hasParent" in e for e in graph)
+    assert not any(e["@type"] == "CreateAction" for e in graph)

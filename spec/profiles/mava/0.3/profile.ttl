@@ -1,0 +1,22 @@
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix prof: <http://www.w3.org/ns/dx/prof/> .
+@prefix role: <http://www.w3.org/ns/dx/prof/role/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# MAVA media package profile — loaded by roc-validator as an extra profile.
+<https://w3id.org/mava/profile/0.3>
+    a prof:Profile ;
+    rdfs:label "MAVA media package profile 0.3" ;
+    rdfs:comment """A .mediapkg is an RO-Crate 1.2 conforming to this profile."""@en ;
+    dct:publisher <https://www.datascience.ch/> ;
+    prof:isProfileOf <https://w3id.org/ro/crate/1.2> ;
+    prof:isTransitiveProfileOf <https://w3id.org/ro/crate/1.2> ;
+    prof:hasResource [
+        a prof:ResourceDescriptor ;
+        dct:format <https://w3id.org/mediatype/text/html> ;
+        dct:conformsTo <https://www.w3.org/TR/html/> ;
+        prof:hasRole role:Specification ;
+        prof:hasArtifact <https://github.com/sdsc-ordes/mava-exchange/blob/main/spec/SPEC.md> ;
+    ] ;
+    prof:hasToken "mava" ;
+.

@@ -26,26 +26,23 @@ from .validate import validate_mediapkg
 # ─────────────────────────────────────────────
 
 def _print_summary(reader: MediaPackageReader):
-    m = reader.manifest
-    print(f"Version:     {m.get('version', '—')}")
-    print(f"Created:     {m.get('created', '—')}")
-    print(f"Ontology:    {m.get('ontology', '—')}")
-    print(f"Description: {m.get('description', '') or '—'}")
+    root = reader.index.root
+    print(f"Package:     urn:uuid:{reader.package_id}")
+    print(f"Published:   {root.get('datePublished', '—')}")
+    print(f"Name:        {root.get('name', '—')}")
+    print(f"Description: {root.get('description', '') or '—'}")
     print(f"Videos:      {len(reader.video_ids)}")
 
-    print("\nTracks:")
-    for name, track_dict in m["tracks"].items():
-        dims = track_dict.get("dimensions", {})
-        dim_str = f"  [{', '.join(dims.keys())}]" if dims else ""
-        interval = track_dict.get("sampling_interval_seconds")
-        interval_str = f"  @{interval}s" if interval else ""
-        print(f"  {name:<22} {track_dict['type']}{interval_str}{dim_str}")
-
     print("\nVideos:")
-    for video in m["videos"]:
-        print(f"  {video['id']}")
-        print(f"    src:    {video['src']}")
-        print(f"    tracks: {', '.join(video['files'].keys())}")
+    for video_id in reader.video_ids:
+        print(f"  {video_id}  ({reader.video_meta(video_id).get('src')})")
+        for name in reader.tracks_for_video(video_id):
+            track = reader.track_def(name, video_id)
+            dims = getattr(track, "dimensions", [])
+            dim_str = f"  [{', '.join(d.name for d in dims)}]" if dims else ""
+            interval = getattr(track, "sampling_interval", None)
+            interval_str = f"  @{interval}s" if interval else ""
+            print(f"    {name:<22} {track.type}{interval_str}{dim_str}")
 
     print("\nFiles:")
     print(f"  {'Path':<45} {'Rows':>6}  {'Raw':>10}  {'Compressed':>10}  {'Saved':>6}")
@@ -74,7 +71,7 @@ def _print_summary(reader: MediaPackageReader):
 
 def _print_track(reader: MediaPackageReader, video_id: str,
                  track_name: str, n_head: int):
-    track = reader.track_def(track_name)
+    track = reader.track_def(track_name, video_id)
     df = reader.read_track(video_id, track_name)
 
     print(f"\nTrack:   {track_name}  ({track.type})")
@@ -137,7 +134,7 @@ def inspect_cmd():
         # RDF export modes
         if args.format in ("turtle", "json-ld"):
             try:
-                rdf = export_manifest_as_rdf(reader.manifest, format=args.format)
+                rdf = export_manifest_as_rdf(reader.metadata, format=args.format)
                 # Write verbatim — the export carries its own trailing newline.
                 sys.stdout.write(rdf)
             except ImportError as e:

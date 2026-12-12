@@ -1,11 +1,13 @@
-"""Reader for loading .mediapkg archives."""
+"""Reader for loading .mediapkg archives (RO-Crate 1.2 + MAVA profile)."""
 from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 import pandas as pd
 import pyarrow.parquet as pq
@@ -18,34 +20,23 @@ from .tracks import (
     RegionSeries,
     Track,
 )
+from .writer import METADATA_FILE
 
 if TYPE_CHECKING:
     from typing import Self
 
+_SERIES_TYPES = ("AnnotationSeries", "AnnotationListSeries", "ObservationSeries", "RegionSeries")
+_DURATION_RE = re.compile(r"^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:([\d.eE+-]+)S)?$")
+
 
 def file_stats(pkg_path: str | Path) -> list[dict]:
-    """
-    Get size and row count for each Parquet file in a .mediapkg archive.
-
-    Reads metadata only, does not load data.
-
-    Parameters
-    ----------
-    pkg_path : str or Path
-        Path to the .mediapkg archive.
-
-    Returns
-    -------
-    list[dict]
-        List of {path, rows, size_bytes, compressed_bytes}
-    """
+    """Size and row count for each Parquet file in a .mediapkg (metadata only)."""
     stats = []
     with zipfile.ZipFile(Path(pkg_path), "r") as zf:
         for info in zf.infolist():
-            if info.filename == "manifest.json":
+            if info.filename == METADATA_FILE:
                 continue
-            buf = io.BytesIO(zf.read(info.filename))
-            meta = pq.read_metadata(buf)
+            meta = pq.read_metadata(io.BytesIO(zf.read(info.filename)))
             stats.append({
                 "path": info.filename,
                 "rows": meta.num_rows,
@@ -55,84 +46,143 @@ def file_stats(pkg_path: str | Path) -> list[dict]:
     return stats
 
 
-def _dims_from_dict(d: dict) -> list[DimensionSpec]:
-    return [
-        DimensionSpec(
-            name=dim_name,
-            description=dim_meta.get("description", ""),
-            range=dim_meta.get("range", ""),
-        )
-        for dim_name, dim_meta in d.get("dimensions", {}).items()
-    ]
+def as_list(value: Any) -> list:
+    """JSON-LD values may be a single item or a list."""
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
 
 
-def _track_from_dict(name: str, d: dict) -> Track:
-    """Reconstruct Track object from manifest dict."""
-    track_type = d.get("type", "")
-    # Optional hierarchy / provenance edges, common to every track type.
-    rel = {k: d[k] for k in ("parent", "derived_from", "method") if k in d}
-    if track_type == "mava:ObservationSeries":
-        return ObservationSeries(
-            name=name,
-            description=d.get("description", ""),
-            dimensions=_dims_from_dict(d),
-            sampling_interval=d.get("sampling_interval_seconds"),
-            tool_data_model=d.get("tool_data_model"),
-            **rel,
-        )
-    elif track_type == "mava:AnnotationSeries":
-        return AnnotationSeries(
-            name=name,
-            description=d.get("description", ""),
-            tool_data_model=d.get("tool_data_model"),
-            **rel,
-        )
-    elif track_type == "mava:AnnotationListSeries":
-        return AnnotationListSeries(
-            name=name,
-            description=d.get("description", ""),
-            tool_data_model=d.get("tool_data_model"),
-            **rel,
-        )
-    elif track_type == "mava:RegionSeries":
-        return RegionSeries(
-            name=name,
-            description=d.get("description", ""),
-            dimensions=_dims_from_dict(d),
-            sampling_interval=d.get("sampling_interval_seconds"),
-            tool_data_model=d.get("tool_data_model"),
-            **rel,
-        )
-    else:
-        raise ValueError(f"Unknown track type '{track_type}' for track '{name}'")
+def ref_id(value: Any) -> str | None:
+    """The @id of a reference given as {"@id": ...} or a plain (coerced) string."""
+    return value.get("@id") if isinstance(value, dict) else value
+
+
+def types_of(entity: dict) -> list[str]:
+    return as_list(entity.get("@type"))
+
+
+def _range_str(col: dict) -> str:
+    lo, hi = col.get("minValue"), col.get("maxValue")
+    if lo is not None and hi is not None:
+        return f"[{lo:g},{hi:g}]"
+    if lo is not None:
+        return f">={lo:g}"
+    if hi is not None:
+        return f"<={hi:g}"
+    return ""
+
+
+def parse_duration(text: str) -> float | None:
+    m = _DURATION_RE.match(text or "")
+    if not m:
+        return None
+    h, mi, s = (float(x) if x else 0.0 for x in m.groups())
+    return h * 3600 + mi * 60 + s
+
+
+class CrateIndex:
+    """Plain-JSON navigation of the flat RO-Crate @graph (no RDF needed)."""
+
+    def __init__(self, metadata: dict):
+        self.metadata = metadata
+        self.by_id: dict[str, dict] = {e["@id"]: e for e in metadata.get("@graph", [])}
+        self.root = self.by_id.get("./", {})
+        # result file @id -> CreateActions producing it
+        self.actions: dict[str, list[dict]] = {}
+        for e in self.by_id.values():
+            if "CreateAction" in types_of(e):
+                for r in as_list(e.get("result")):
+                    self.actions.setdefault(ref_id(r) or "", []).append(e)
+
+    def get(self, value: Any) -> dict:
+        return self.by_id.get(ref_id(value) or "", {})
+
+    @property
+    def package_id(self) -> str | None:
+        value = self.get(self.root.get("identifier")).get("value", "")
+        return value.removeprefix("urn:uuid:") or None
+
+    def videos(self) -> list[dict]:
+        return [self.get(r) for r in as_list(self.root.get("about"))
+                if "VideoObject" in types_of(self.get(r))]
+
+    def series(self, video_entity_id: str | None = None) -> list[dict]:
+        """Series File entities (in hasPart order), optionally for one video."""
+        out = []
+        for r in as_list(self.root.get("hasPart")):
+            e = self.get(r)
+            if not any(t in _SERIES_TYPES for t in types_of(e)):
+                continue
+            if video_entity_id is None or ref_id(e.get("about")) == video_entity_id:
+                out.append(e)
+        return out
+
+    def columns(self, series: dict) -> list[dict]:
+        cols = [self.get(r) for r in as_list(series.get("variableMeasured"))]
+        return sorted(cols, key=lambda c: c.get("position", 0))
+
+    def series_name(self, ref: Any) -> str:
+        """Name of a referenced series; falls back to the file name if dangling."""
+        entity_id = ref_id(ref) or ""
+        if entity_id in self.by_id:
+            return self.by_id[entity_id].get("name", "")
+        return unquote(entity_id.rsplit("/", 1)[-1]).removesuffix(".parquet")
+
+    @staticmethod
+    def series_type(series: dict) -> str:
+        return next((t for t in types_of(series) if t in _SERIES_TYPES), "")
+
+    def track(self, series: dict) -> Track:
+        """Rebuild a Track definition from a series File entity."""
+        name = series["name"]
+        stype = self.series_type(series)
+        cols = self.columns(series)
+        rel: dict[str, Any] = {}
+        if series.get("hasParent"):
+            rel["parent"] = self.series_name(series["hasParent"])
+        tdm: dict[str, Any] = {}
+        for act in self.actions.get(series["@id"], []):
+            video = ref_id(series.get("about"))
+            srcs = [self.series_name(o) for o in as_list(act.get("object"))
+                    if ref_id(o) != video]
+            if srcs:
+                rel["derived_from"] = srcs
+            if act.get("derivationMethod"):
+                rel["method"] = act["derivationMethod"]
+            if act.get("instrument"):
+                tool = unquote(ref_id(act["instrument"]) or "").removeprefix("#")
+                tdm[tool] = json.loads(act.get("toolDataModel", "{}"))
+        description = series.get("description", "")
+        common: dict[str, Any] = {"name": name, "description": description,
+                                  "tool_data_model": tdm or None, **rel}
+        if stype in ("ObservationSeries", "RegionSeries"):
+            dims = [DimensionSpec(c["name"], c.get("description", ""), _range_str(c))
+                    for c in cols if "Dimension" in types_of(c)]
+            cls = ObservationSeries if stype == "ObservationSeries" else RegionSeries
+            return cls(dimensions=dims, sampling_interval=series.get("samplingInterval"),
+                       **common)
+        if stype == "AnnotationSeries":
+            return AnnotationSeries(**common)
+        if stype == "AnnotationListSeries":
+            return AnnotationListSeries(**common)
+        raise ValueError(f"Unknown series type for '{series.get('@id')}'")
 
 
 class MediaPackageReader:
     """
     Read .mediapkg archive files.
 
-    Use as a context manager or call open()/close() manually.
-
     Example::
 
         with MediaPackageReader("corpus.mediapkg") as r:
-            print(r.video_ids)
-            print(r.track_names)
             df = r.read_track("v001", "emotions")
     """
 
     def __init__(self, path: str | Path):
-        """
-        Initialize reader.
-
-        Parameters
-        ----------
-        path : str or Path
-            Path to .mediapkg file
-        """
         self.path = Path(path)
         self._zf: zipfile.ZipFile | None = None
-        self._manifest: dict | None = None
+        self._index: CrateIndex | None = None
 
     def open(self) -> Self:
         """Open the package for reading."""
@@ -141,7 +191,7 @@ class MediaPackageReader:
         if not zipfile.is_zipfile(self.path):
             raise ValueError(f"Not a valid ZIP archive: {self.path}")
         self._zf = zipfile.ZipFile(self.path, "r")
-        self._manifest = json.loads(self._zf.read("manifest.json"))
+        self._index = CrateIndex(json.loads(self._zf.read(METADATA_FILE)))
         return self
 
     def close(self):
@@ -151,99 +201,79 @@ class MediaPackageReader:
             self._zf = None
 
     @property
-    def manifest(self) -> dict:
-        """The parsed manifest.json dictionary."""
+    def index(self) -> CrateIndex:
         self._require_open()
-        assert self._manifest is not None
-        return self._manifest
+        assert self._index is not None
+        return self._index
+
+    @property
+    def metadata(self) -> dict:
+        """The parsed ro-crate-metadata.json."""
+        return self.index.metadata
+
+    @property
+    def package_id(self) -> str | None:
+        """The package UUID (without the ``urn:uuid:`` prefix)."""
+        return self.index.package_id
 
     @property
     def video_ids(self) -> list[str]:
-        """List of video IDs in the package."""
-        return [v["id"] for v in self.manifest["videos"]]
+        return [unquote(v["@id"]).removeprefix("#") for v in self.index.videos()]
 
     @property
     def track_names(self) -> list[str]:
-        """List of all track names across all videos."""
-        return list(self.manifest["tracks"].keys())
+        """All track names across all videos (first-seen order)."""
+        return list(dict.fromkeys(s["name"] for s in self.index.series()))
 
     def video_meta(self, video_id: str) -> dict:
-        """
-        Get video metadata.
+        """Video metadata: id, src, title, width, height, fps, duration_seconds."""
+        v = self._find_video(video_id)
+        meta: dict[str, Any] = {"id": video_id, "src": v.get("contentUrl")}
+        if "name" in v:
+            meta["title"] = v["name"]
+        for key in ("width", "height"):
+            if key in v:
+                meta[key] = int(v[key])
+        if "frameRate" in v:
+            meta["fps"] = v["frameRate"]
+        if "duration" in v:
+            meta["duration_seconds"] = parse_duration(v["duration"])
+        return meta
 
-        Returns src, title, duration etc. (excludes file paths).
-        """
-        video = self._find_video(video_id)
-        return {k: v for k, v in video.items() if k != "files"}
-
-    def track_def(self, track_name: str) -> Track:
-        """
-        Get track definition object.
-
-        Returns
-        -------
-        Track
-            ObservationSeries, AnnotationSeries, or AnnotationListSeries
-        """
-        tracks = self.manifest["tracks"]
-        if track_name not in tracks:
-            raise KeyError(
-                f"Track '{track_name}' not found. "
-                f"Available: {', '.join(tracks.keys())}"
-            )
-        return _track_from_dict(track_name, tracks[track_name])
+    def track_def(self, track_name: str, video_id: str | None = None) -> Track:
+        """Track definition; from ``video_id`` or the first video that has it."""
+        for s in self._series_for(video_id):
+            if s["name"] == track_name:
+                return self.index.track(s)
+        raise KeyError(
+            f"Track '{track_name}' not found. Available: {', '.join(self.track_names)}"
+        )
 
     def tracks_for_video(self, video_id: str) -> list[str]:
-        """List track names available for a video."""
-        return list(self._find_video(video_id)["files"].keys())
+        return [s["name"] for s in self._series_for(video_id)]
 
     def read_track(self, video_id: str, track_name: str) -> pd.DataFrame:
-        """
-        Read a track's data into a DataFrame.
-
-        Parameters
-        ----------
-        video_id : str
-            Video identifier
-        track_name : str
-            Track name
-
-        Returns
-        -------
-        pd.DataFrame
-            Track data with columns matching the track definition
-        """
+        """Read a track's data into a DataFrame."""
         self._require_open()
         assert self._zf is not None
-        video = self._find_video(video_id)
-
-        if track_name not in video["files"]:
-            available = ", ".join(video["files"].keys())
-            raise KeyError(
-                f"Track '{track_name}' not available for video '{video_id}'. "
-                f"Available: {available}"
-            )
-
-        path = video["files"][track_name]
-        buf = io.BytesIO(self._zf.read(path))
-        return pq.read_table(buf).to_pandas()
+        for s in self._series_for(video_id):
+            if s["name"] == track_name:
+                buf = io.BytesIO(self._zf.read(unquote(s["@id"])))
+                return pq.read_table(buf).to_pandas()
+        raise KeyError(
+            f"Track '{track_name}' not available for video '{video_id}'. "
+            f"Available: {', '.join(self.tracks_for_video(video_id))}"
+        )
 
     def read_video(self, video_id: str) -> dict[str, pd.DataFrame]:
-        """
-        Read all tracks for a video.
+        return {n: self.read_track(video_id, n) for n in self.tracks_for_video(video_id)}
 
-        Returns
-        -------
-        dict[str, pd.DataFrame]
-            Mapping of track_name → DataFrame
-        """
-        return {
-            track_name: self.read_track(video_id, track_name)
-            for track_name in self.tracks_for_video(video_id)
-        }
+    def _series_for(self, video_id: str | None) -> list[dict]:
+        if video_id is None:
+            return self.index.series()
+        return self.index.series(self._find_video(video_id)["@id"])
 
     def _require_open(self):
-        """Check that package is open."""
         if self._zf is None:
             raise RuntimeError(
                 "Reader is not open. Use 'with MediaPackageReader(...) as r:' "
@@ -251,13 +281,11 @@ class MediaPackageReader:
             )
 
     def _find_video(self, video_id: str) -> dict:
-        """Find video in manifest by ID."""
-        for video in self.manifest["videos"]:
-            if video["id"] == video_id:
-                return video
+        for v in self.index.videos():
+            if unquote(v["@id"]).removeprefix("#") == video_id:
+                return v
         raise KeyError(
-            f"Video '{video_id}' not found. "
-            f"Available: {', '.join(self.video_ids)}"
+            f"Video '{video_id}' not found. Available: {', '.join(self.video_ids)}"
         )
 
     def __enter__(self) -> Self:

@@ -27,6 +27,7 @@ dependencies = [
     "pandas>=3.0.0",
     "pyarrow>=23.0.1",
     "rdflib>=7.0",
+    "roc-validator>=0.14.0",
 ]
 
 [project.scripts]
@@ -100,6 +101,7 @@ ignore = [
 "data/scripts/**" = ["INP001"]
 "[!t][!e][!s][!t][!s]*/**" = ["PT"]
 "docs/*" = ["INP001"]
+"spec/**" = ["INP001"]  # roc-validator profile checks are loose files
 "src/mava_exchange/rdf.py" = ["PLR0917"]
 "src/mava_exchange/writer.py" = ["PLR0917"]
 # assert used only for mypy type-narrowing after guards that already raise
@@ -130,3 +132,7 @@ no_implicit_optional = true
 
 [tool.hypothesis]
 suppress_health_check = ["too_slow", "data_too_large"]
+
+# Ship the MAVA roc-validator profile inside the wheel (validate.profiles_path()).
+[tool.hatch.build.targets.wheel.force-include]
+"spec/profiles" = "mava_exchange/profiles"

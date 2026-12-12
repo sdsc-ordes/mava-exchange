@@ -1,12 +1,14 @@
 """
-Tests for rdf.py — standalone export_manifest_as_rdf function.
+Tests for rdf.py — RDF export = plain JSON-LD parsing of ro-crate-metadata.json.
 """
 
 import json
+import socket
 
 import pandas as pd
 import pytest
 import rdflib
+from rdflib import RDF, Literal, Namespace, URIRef
 
 from mava_exchange import (
     AnnotationSeries,
@@ -15,226 +17,85 @@ from mava_exchange import (
     MediaPackageWriter,
     ObservationSeries,
 )
-from mava_exchange.rdf import export_manifest_as_rdf
+from mava_exchange.rdf import export_manifest_as_rdf, metadata_graph
+
+MAVA = Namespace("https://w3id.org/mava/ontology#")
+SCHEMA = Namespace("http://schema.org/")
+PID = "6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
+BASE = f"https://w3id.org/mava/package/{PID}/"
 
 
-def _manifest(pkg):
+def _metadata(pkg):
     with MediaPackageReader(pkg) as r:
-        return r.manifest
+        return r.metadata
 
 
-def _relationship_pkg(pkg_path):
-    """A package with a parent + derived_from/method edge, for relation tests."""
+@pytest.fixture
+def relation_pkg(tmp_path):
     shots = AnnotationSeries(name="shots", description="Shot segmentation")
     joanne = ObservationSeries(
         name="joanne", description="Presence score", sampling_interval=0.5,
         dimensions=[DimensionSpec("score", "Presence", "[0,1]")],
         parent="shots", derived_from=["shots"], method="cluster_to_scalar",
+        tool_data_model={"tibava": {"model": "SCALAR"}},
     )
     interval = pd.DataFrame(
         {"start_seconds": [0.0, 2.0], "end_seconds": [2.0, 4.0], "annotations": ["", ""]}
     )
     score = pd.DataFrame({"start_seconds": [0.0, 0.5], "score": [0.6, 0.4]})
-    with MediaPackageWriter(pkg_path, description="Relations") as w:
-        w.add_video("v1", "https://example.org/v1.mp4")
+    pkg = tmp_path / "rel.mediapkg"
+    with MediaPackageWriter(pkg, description="Relations", package_id=PID) as w:
+        w.add_tool("tibava", "TIB-AV-A", "https://github.com/TIBHannover/tibava", "1.0")
+        w.add_video("v1", "https://example.org/v1.mp4", fps=25.0)
         w.add_track("v1", shots, interval)
         w.add_track("v1", joanne, score)
-    return pkg_path
+    return pkg
 
 
 class TestRDFExport:
 
-    def test_turtle_produces_string(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
-        assert isinstance(ttl, str)
-        assert len(ttl) > 100
+    def test_turtle_and_jsonld(self, single_video_pkg):
+        md = _metadata(single_video_pkg)
+        ttl = export_manifest_as_rdf(md, format="turtle")
         assert "@prefix mava:" in ttl
-
-    def test_jsonld_produces_string(self, single_video_pkg):
-        jsonld = export_manifest_as_rdf(_manifest(single_video_pkg), format="json-ld")
-        assert isinstance(jsonld, str)
-        assert len(jsonld) > 100
-        assert "@id" in jsonld
-
-    def test_turtle_contains_package(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
-        assert "mava:MediaPackage" in ttl
-
-    def test_turtle_contains_video(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
-        assert "mava:Video" in ttl
-        assert "v001" in ttl
-
-    def test_turtle_contains_observation_series(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
-        assert "mava:ObservationSeries" in ttl
-        assert "emotions" in ttl or "emotion" in ttl
-
-    def test_turtle_contains_annotation_series(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
-        assert "mava:AnnotationSeries" in ttl
-        assert "transcript" in ttl
-
-    def test_turtle_contains_dimensions(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
-        assert "mava:Dimension" in ttl
-        assert "angry" in ttl
-        assert "neutral" in ttl
-
-    def test_turtle_parseable_by_rdflib(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
-        g = rdflib.Graph()
-        g.parse(data=ttl, format="turtle")
-        assert len(g) > 10
+        jsonld = json.loads(export_manifest_as_rdf(md, format="json-ld"))
+        assert any("@id" in n for n in jsonld)
+        g = rdflib.Graph().parse(data=ttl, format="turtle")
+        assert len(g) > 50
 
     def test_unknown_format_raises(self, single_video_pkg):
         with pytest.raises(ValueError, match="Unknown format"):
-            export_manifest_as_rdf(_manifest(single_video_pkg), format="xml")
+            export_manifest_as_rdf(_metadata(single_video_pkg), format="xml")
 
-    def test_custom_base_uri(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(
-            _manifest(single_video_pkg),
-            format="turtle",
-            base_uri="http://myproject.org/",
-        )
-        assert "myproject.org" in ttl
+    def test_default_base_is_package_uuid(self, relation_pkg):
+        g = metadata_graph(_metadata(relation_pkg))
+        series = URIRef(BASE + "v1/joanne.parquet")
+        assert (series, RDF.type, MAVA.ObservationSeries) in g
+        assert (series, RDF.type, SCHEMA.MediaObject) in g
+        assert (series, SCHEMA.about, URIRef(BASE + "#v1")) in g
 
-    def test_turtle_contains_track_relationships(self, tmp_path):
-        pkg = _relationship_pkg(tmp_path / "rel.mediapkg")
-        ttl = export_manifest_as_rdf(_manifest(pkg), format="turtle")
-        assert "mava:hasParent" in ttl
-        assert "mava:derivedFrom" in ttl
-        assert "mava:derivationMethod" in ttl
+    def test_custom_base_uri(self, relation_pkg):
+        g = metadata_graph(_metadata(relation_pkg), base_uri="file:///crate/")
+        assert (URIRef("file:///crate/#v1"), RDF.type, SCHEMA.VideoObject) in g
 
-    def test_export_conforms_to_shacl(self, tmp_path):
-        pyshacl = pytest.importorskip("pyshacl")
-        pkg = _relationship_pkg(tmp_path / "rel.mediapkg")
-        ttl = export_manifest_as_rdf(_manifest(pkg), format="turtle")
-        data = rdflib.Graph().parse(data=ttl, format="turtle")
-        shapes = rdflib.Graph().parse("spec/mava.shacl.ttl", format="turtle")
-        conforms, _, text = pyshacl.validate(data, shacl_graph=shapes, inference="none")
-        assert conforms, text
+    def test_relations_tools_and_columns(self, relation_pkg):
+        g = metadata_graph(_metadata(relation_pkg))
+        child, parent = URIRef(BASE + "v1/joanne.parquet"), URIRef(BASE + "v1/shots.parquet")
+        assert (child, MAVA.hasParent, parent) in g
+        action = URIRef(BASE + "#create/v1/joanne")
+        assert (action, SCHEMA.object, parent) in g
+        assert (action, SCHEMA.result, child) in g
+        assert (action, MAVA.derivationMethod, Literal("cluster_to_scalar")) in g
+        tdm = g.value(action, MAVA.toolDataModelMetadata)
+        assert json.loads(str(tdm)) == {"model": "SCALAR"}
+        col = URIRef(BASE + "#v1/joanne/score")
+        assert (col, RDF.type, MAVA.Dimension) in g
+        assert (col, SCHEMA.propertyID, MAVA.numericValue) in g
+        assert g.value(col, SCHEMA.maxValue).toPython() == 1.0
+        assert (URIRef(BASE + "#v1"), MAVA.frameRate, Literal(25.0)) in g
 
-    def test_turtle_contains_region_series(self, tmp_path, region_track, region_df):
-        pkg = tmp_path / "regions.mediapkg"
-        with MediaPackageWriter(pkg, description="Regions") as w:
-            w.add_video("v1", "https://example.org/v1.mp4")
-            w.add_track("v1", region_track, region_df)
-        ttl = export_manifest_as_rdf(_manifest(pkg), format="turtle")
-        assert "mava:RegionSeries" in ttl
-        assert "mava:Dimension" in ttl
-        # geometry dimensions are emitted as Dimension nodes
-        assert "det_score" in ttl
-        g = rdflib.Graph()
-        g.parse(data=ttl, format="turtle")
-        assert len(g) > 10
-
-
-# ─────────────────────────────────────────────
-# tool_data_model
-# ─────────────────────────────────────────────
-
-MAVA = rdflib.Namespace("http://example.org/mava/ontology#")
-
-TOOL_DATA_MODEL = {
-    "tibava": {"model": "EmotionDataModel", "labels": ["angry", "happy"]},
-    "my tool/v2": {"z": 1, "a": {"nested": True}},
-}
-
-
-def _tool_data_model_pkg(pkg_path):
-    """A package whose single track declares a tool_data_model."""
-    emotions = ObservationSeries(
-        name="emotions", description="Emotion scores", sampling_interval=0.5,
-        dimensions=[DimensionSpec("angry", "Anger", "[0,1]")],
-        tool_data_model=TOOL_DATA_MODEL,
-    )
-    df = pd.DataFrame({"start_seconds": [0.0, 0.5], "angry": [0.1, 0.2]})
-    with MediaPackageWriter(pkg_path, description="Tool data model") as w:
-        w.add_video("v1", "https://example.org/v1.mp4")
-        w.add_track("v1", emotions, df)
-    return pkg_path
-
-
-def _tool_data_model_graph(tmp_path):
-    pkg = _tool_data_model_pkg(tmp_path / "tdm.mediapkg")
-    ttl = export_manifest_as_rdf(_manifest(pkg), format="turtle")
-    return rdflib.Graph().parse(data=ttl, format="turtle")
-
-
-def _shacl_conforms(graph):
-    pyshacl = pytest.importorskip("pyshacl")
-    shapes = rdflib.Graph().parse("spec/mava.shacl.ttl", format="turtle")
-    conforms, _, text = pyshacl.validate(graph, shacl_graph=shapes, inference="none")
-    return conforms, text
-
-
-class TestRDFToolDataModel:
-
-    def test_one_tool_data_model_per_tool(self, tmp_path):
-        g = _tool_data_model_graph(tmp_path)
-        series = list(g.subjects(rdflib.RDF.type, MAVA.ObservationSeries))
-        assert len(series) == 1
-        nodes = list(g.objects(series[0], MAVA.hasToolDataModel))
-        assert len(nodes) == len(TOOL_DATA_MODEL)
-        for node in nodes:
-            assert (node, rdflib.RDF.type, MAVA.ToolDataModel) in g
-        names = {str(g.value(node, MAVA.toolName)) for node in nodes}
-        assert names == set(TOOL_DATA_MODEL)
-
-    def test_metadata_is_rdf_json_literal_with_same_content(self, tmp_path):
-        g = _tool_data_model_graph(tmp_path)
-        for node in g.subjects(rdflib.RDF.type, MAVA.ToolDataModel):
-            name = str(g.value(node, MAVA.toolName))
-            literal = g.value(node, MAVA.toolDataModelMetadata)
-            assert literal.datatype == rdflib.RDF.JSON
-            assert json.loads(str(literal)) == TOOL_DATA_MODEL[name]
-
-    def test_metadata_literal_is_canonical(self, tmp_path):
-        # sort_keys and compact separators keep the literal byte-stable.
-        g = _tool_data_model_graph(tmp_path)
-        node = next(n for n in g.subjects(MAVA.toolName, rdflib.Literal("my tool/v2")))
-        literal = str(g.value(node, MAVA.toolDataModelMetadata))
-        assert literal == '{"a":{"nested":true},"z":1}'
-
-    def test_tool_name_is_percent_encoded_in_uri(self, tmp_path):
-        g = _tool_data_model_graph(tmp_path)
-        node = next(n for n in g.subjects(MAVA.toolName, rdflib.Literal("my tool/v2")))
-        assert str(node).endswith("/tool-data-model/my%20tool%2Fv2")
-
-    def test_no_tool_data_model_when_unset(self, single_video_pkg):
-        ttl = export_manifest_as_rdf(_manifest(single_video_pkg), format="turtle")
-        g = rdflib.Graph().parse(data=ttl, format="turtle")
-        assert not list(g.triples((None, MAVA.hasToolDataModel, None)))
-
-    def test_export_conforms_to_shacl(self, tmp_path):
-        conforms, text = _shacl_conforms(_tool_data_model_graph(tmp_path))
-        assert conforms, text
-
-    def test_shacl_rejects_duplicate_tool_name(self, tmp_path):
-        g = _tool_data_model_graph(tmp_path)
-        series = next(g.subjects(rdflib.RDF.type, MAVA.ObservationSeries))
-        dup = rdflib.URIRef(f"{series}/tool-data-model/duplicate")
-        g.add((series, MAVA.hasToolDataModel, dup))
-        g.add((dup, rdflib.RDF.type, MAVA.ToolDataModel))
-        g.add((dup, MAVA.toolName, rdflib.Literal("tibava")))
-        conforms, text = _shacl_conforms(g)
-        assert not conforms
-        assert "appears more than once" in text
-
-    @pytest.mark.parametrize("name", ["", "   "])
-    def test_shacl_rejects_blank_tool_name(self, tmp_path, name):
-        g = _tool_data_model_graph(tmp_path)
-        node = next(g.subjects(MAVA.toolName, rdflib.Literal("tibava")))
-        g.set((node, MAVA.toolName, rdflib.Literal(name)))
-        conforms, text = _shacl_conforms(g)
-        assert not conforms
-        assert "non-empty toolName" in text
-
-    def test_shacl_rejects_metadata_not_typed_rdf_json(self, tmp_path):
-        g = _tool_data_model_graph(tmp_path)
-        node = next(g.subjects(MAVA.toolName, rdflib.Literal("tibava")))
-        g.set((node, MAVA.toolDataModelMetadata, rdflib.Literal('{"model":"X"}')))
-        conforms, text = _shacl_conforms(g)
-        assert not conforms
-        assert "rdf:JSON literal" in text
+    def test_no_network(self, relation_pkg, monkeypatch):
+        def refuse(*args, **kwargs):
+            raise AssertionError("network access attempted")
+        monkeypatch.setattr(socket, "getaddrinfo", refuse)
+        assert len(metadata_graph(_metadata(relation_pkg))) > 50

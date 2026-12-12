@@ -1,21 +1,35 @@
 """
 Tests for MediaPackageWriter (writer.py).
 
-Checks that the writer produces valid ZIP archives with correct
-manifest structure and Parquet files.
+Checks that the writer produces RO-Crate ZIP archives with the expected
+metadata structure and Parquet files.
 """
 
 import json
+import uuid
 import zipfile
+from datetime import UTC, datetime
 
 import pandas as pd
 import pytest
 
 from mava_exchange import (
     DimensionSpec,
+    MediaPackageReader,
     MediaPackageWriter,
     ObservationSeries,
 )
+
+
+def _crate(pkg):
+    with zipfile.ZipFile(pkg) as zf:
+        md = json.loads(zf.read("ro-crate-metadata.json"))
+    return md, {e["@id"]: e for e in md["@graph"]}
+
+
+def _series(by_id, video_id):
+    return {e["name"]: e for e in by_id.values()
+            if "File" in e.get("@type", []) and e.get("about") == {"@id": f"#{video_id}"}}
 
 
 class TestWriterBasic:
@@ -24,19 +38,17 @@ class TestWriterBasic:
         assert single_video_pkg.exists()
         assert zipfile.is_zipfile(single_video_pkg)
 
-    def test_manifest_present(self, single_video_pkg):
+    def test_metadata_present(self, single_video_pkg):
         with zipfile.ZipFile(single_video_pkg) as zf:
-            assert "manifest.json" in zf.namelist()
+            assert "ro-crate-metadata.json" in zf.namelist()
+            assert "manifest.json" not in zf.namelist()
 
-    def test_manifest_version(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert manifest["version"] == "0.2"
-
-    def test_manifest_has_context(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert "@context" in manifest["context"]
+    def test_conforms_to_rocrate_and_profile(self, single_video_pkg):
+        md, by_id = _crate(single_video_pkg)
+        assert md["@context"][0] == "https://w3id.org/ro/crate/1.2/context"
+        assert by_id["ro-crate-metadata.json"]["conformsTo"] == {
+            "@id": "https://w3id.org/ro/crate/1.2"}
+        assert by_id["./"]["conformsTo"] == {"@id": "https://w3id.org/mava/profile/0.3"}
 
     def test_parquet_files_present(self, single_video_pkg):
         with zipfile.ZipFile(single_video_pkg) as zf:
@@ -44,58 +56,49 @@ class TestWriterBasic:
         assert "v001/emotions.parquet" in names
         assert "v001/transcript.parquet" in names
 
-    def test_manifest_lists_videos(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert len(manifest["videos"]) == 1
-        assert manifest["videos"][0]["id"] == "v001"
+    def test_videos_listed(self, single_video_pkg):
+        _, by_id = _crate(single_video_pkg)
+        assert by_id["./"]["about"] == [{"@id": "#v001"}]
+        assert by_id["#v001"]["@type"] == "VideoObject"
 
-    def test_manifest_tracks_defined(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert "emotions" in manifest["tracks"]
-        assert "transcript" in manifest["tracks"]
+    def test_series_are_typed_files(self, single_video_pkg):
+        _, by_id = _crate(single_video_pkg)
+        series = _series(by_id, "v001")
+        assert series["emotions"]["@type"] == ["File", "ObservationSeries"]
+        assert series["transcript"]["@type"] == ["File", "AnnotationSeries"]
 
-    def test_description_in_manifest(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert manifest["description"] == "Single video test"
+    def test_columns_in_order(self, single_video_pkg):
+        _, by_id = _crate(single_video_pkg)
+        cols = [by_id[r["@id"]] for r in _series(by_id, "v001")["emotions"]["variableMeasured"]]
+        assert [(c["name"], c["position"]) for c in cols] == [
+            ("start_seconds", 0), ("angry", 1), ("neutral", 2)]
+        assert cols[1]["minValue"] == 0.0
+        assert cols[1]["maxValue"] == 1.0
+
+    def test_description_in_metadata(self, single_video_pkg):
+        _, by_id = _crate(single_video_pkg)
+        assert by_id["./"]["description"] == "Single video test"
 
 
 class TestWriterCorpus:
 
-    def test_two_videos_in_manifest(self, corpus_pkg):
-        with zipfile.ZipFile(corpus_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert len(manifest["videos"]) == 2
-
-    def test_video_ids_correct(self, corpus_pkg):
-        with zipfile.ZipFile(corpus_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        ids = [v["id"] for v in manifest["videos"]]
-        assert "v001" in ids
-        assert "v002" in ids
+    def test_two_videos(self, corpus_pkg):
+        _, by_id = _crate(corpus_pkg)
+        assert by_id["./"]["about"] == [{"@id": "#v001"}, {"@id": "#v002"}]
 
     def test_different_tracks_per_video(self, corpus_pkg):
-        with zipfile.ZipFile(corpus_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        v001_tracks = set(
-            next(v for v in manifest["videos"] if v["id"] == "v001")["files"]
-        )
-        v002_tracks = set(
-            next(v for v in manifest["videos"] if v["id"] == "v002")["files"]
-        )
-        assert "emotions" in v001_tracks
-        assert "emotions" not in v002_tracks
-        assert "rms_volume" in v002_tracks
-        assert "rms_volume" not in v001_tracks
+        _, by_id = _crate(corpus_pkg)
+        assert set(_series(by_id, "v001")) == {"emotions", "transcript"}
+        assert set(_series(by_id, "v002")) == {"rms_volume", "transcript"}
 
-    def test_shared_track_defined_once(self, corpus_pkg):
-        """transcript is used by both videos but defined once in tracks."""
-        with zipfile.ZipFile(corpus_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        # Should appear once in tracks, not duplicated
-        assert list(manifest["tracks"].keys()).count("transcript") == 1
+    def test_same_track_name_is_distinct_per_video(self, corpus_pkg):
+        """transcript exists for both videos as two separate series entities."""
+        _, by_id = _crate(corpus_pkg)
+        a = _series(by_id, "v001")["transcript"]
+        b = _series(by_id, "v002")["transcript"]
+        assert a["@id"] != b["@id"]
+        assert {r["@id"] for r in a["variableMeasured"]}.isdisjoint(
+            r["@id"] for r in b["variableMeasured"])
 
     def test_all_parquet_files_present(self, corpus_pkg):
         with zipfile.ZipFile(corpus_pkg) as zf:
@@ -104,6 +107,37 @@ class TestWriterCorpus:
         assert "v001/transcript.parquet" in names
         assert "v002/rms_volume.parquet" in names
         assert "v002/transcript.parquet" in names
+
+
+class TestWriterIdentity:
+
+    def _write(self, path, created, package_id, track, df):
+        with MediaPackageWriter(path, "Repro", created=created, package_id=package_id) as w:
+            w.add_video("v001", "https://example.org/v.mp4", duration_seconds=10.0)
+            w.add_track("v001", track, df)
+        return path.read_bytes()
+
+    def test_byte_reproducible(self, tmp_path, emotions_track, emotions_df):
+        created = datetime(2025, 1, 1, tzinfo=UTC)
+        pid = "6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
+        a = self._write(tmp_path / "a.mediapkg", created, pid, emotions_track, emotions_df)
+        b = self._write(tmp_path / "b.mediapkg", created, pid, emotions_track, emotions_df)
+        assert a == b
+
+    def test_fresh_uuid_by_default(self, tmp_path, emotions_track, emotions_df):
+        created = datetime(2025, 1, 1, tzinfo=UTC)
+        a = self._write(tmp_path / "a.mediapkg", created, None, emotions_track, emotions_df)
+        b = self._write(tmp_path / "b.mediapkg", created, None, emotions_track, emotions_df)
+        assert a != b
+
+    def test_package_id_roundtrip(self, tmp_path, emotions_track, emotions_df):
+        pid = uuid.uuid4()
+        pkg = tmp_path / "a.mediapkg"
+        self._write(pkg, None, pid, emotions_track, emotions_df)
+        _, by_id = _crate(pkg)
+        assert by_id["#package-id"]["value"] == f"urn:uuid:{pid}"
+        with MediaPackageReader(pkg) as r:
+            assert r.package_id == str(pid)
 
 
 class TestWriterValidation:
@@ -178,3 +212,24 @@ class TestWriterValidation:
             w.add_track("v001", emotions_track, emotions_df)
             raise RuntimeError("something went wrong")
         assert not pkg_path.exists()
+
+    def test_raises_on_undescribed_tool(self, tmp_path, emotions_df):
+        track = ObservationSeries(
+            name="emotions", description="E",
+            dimensions=[DimensionSpec("angry", "A"), DimensionSpec("neutral", "N")],
+            tool_data_model={"tibava": {"model": "SCALAR"}},
+        )
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer.add_video("v001", "https://example.org/v.mp4")
+        writer.add_track("v001", track, emotions_df)
+        with pytest.raises(ValueError, match="add_tool"):
+            writer.write()
+
+    def test_raises_on_unsupported_range(self, tmp_path):
+        track = ObservationSeries(
+            name="s", description="S", dimensions=[DimensionSpec("c", "C", "categorical")])
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer.add_video("v001", "https://example.org/v.mp4")
+        df = pd.DataFrame({"start_seconds": [0.0], "c": [1.0]})
+        with pytest.raises(ValueError, match="Unsupported dimension range"):
+            writer.add_track("v001", track, df)

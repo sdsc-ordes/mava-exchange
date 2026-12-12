@@ -45,8 +45,9 @@ def test_inspect_cmd_summary(single_video_pkg, capsys):
     with patch("sys.argv", ["mediapkg-inspect", str(single_video_pkg)]):
         inspect_cmd()
     out = capsys.readouterr().out
-    assert "Tracks:" in out
+    assert "Package:     urn:uuid:" in out
     assert "Videos:" in out
+    assert "emotions" in out
 
 
 def test_inspect_cmd_track_detail(single_video_pkg, capsys):

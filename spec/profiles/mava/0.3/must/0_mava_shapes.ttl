@@ -1,0 +1,261 @@
+@prefix mava: <https://w3id.org/mava/ontology#> .
+@prefix mp: <https://w3id.org/mava/profile/0.3/shapes#> .
+@prefix csvw: <http://www.w3.org/ns/csvw#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <http://schema.org/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+mp:prefixes a owl:Ontology ;
+    sh:declare [ sh:prefix "schema" ; sh:namespace "http://schema.org/"^^xsd:anyURI ] ,
+               [ sh:prefix "mava" ; sh:namespace "https://w3id.org/mava/ontology#"^^xsd:anyURI ] .
+
+# ── Root data entity ────────────────────────────────────────────────────────
+mp:Root a sh:NodeShape ;
+    sh:name "MAVA root data entity" ;
+    sh:description "The root data entity of a MAVA package" ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes mp:prefixes ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?md schema:about ?this .
+                FILTER(STRENDS(str(?md), "ro-crate-metadata.json"))
+            }"""
+    ] ;
+    sh:property [
+        sh:name "conformsTo MAVA profile" ;
+        sh:path <http://purl.org/dc/terms/conformsTo> ;
+        sh:hasValue <https://w3id.org/mava/profile/0.3> ;
+        sh:message "The root data entity MUST conform to https://w3id.org/mava/profile/0.3" ;
+    ] ;
+    sh:property [
+        sh:name "package UUID" ;
+        sh:path ( schema:identifier schema:value ) ;
+        sh:minCount 1 ;
+        sh:pattern "^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" ;
+        sh:message "The root identifier MUST be a PropertyValue whose value is urn:uuid:<uuid>" ;
+    ] ;
+    sh:property [
+        sh:name "videos" ;
+        sh:path schema:about ;
+        sh:minCount 1 ;
+        sh:class schema:VideoObject ;
+        sh:message "The root data entity MUST be `about` at least one VideoObject (and only VideoObjects)" ;
+    ] .
+
+# ── Video ───────────────────────────────────────────────────────────────────
+mp:Video a sh:NodeShape ;
+    sh:name "MAVA video" ;
+    sh:description "A video described by the package" ;
+    sh:targetClass schema:VideoObject ;
+    sh:property [
+        sh:name "video contentUrl" ;
+        sh:path schema:contentUrl ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A VideoObject MUST have exactly one contentUrl" ;
+    ] ;
+    sh:property [
+        sh:name "video frameRate" ;
+        sh:path mava:frameRate ;
+        sh:maxCount 1 ; sh:datatype xsd:double ;
+        sh:message "frameRate MUST be a single xsd:double" ;
+    ] .
+
+# ── Series (one Parquet File each) ──────────────────────────────────────────
+mp:Series a sh:NodeShape ;
+    sh:name "MAVA series" ;
+    sh:description "Every series is a Parquet File data entity about one video" ;
+    sh:targetClass mava:AnnotationSeries, mava:AnnotationListSeries,
+                   mava:ObservationSeries, mava:RegionSeries ;
+    sh:property [
+        sh:name "series is a File" ;
+        sh:path rdf:type ;
+        sh:hasValue schema:MediaObject ;
+        sh:message "A series MUST also be typed File" ;
+    ] ;
+    sh:property [
+        sh:name "series name" ;
+        sh:path schema:name ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A series MUST have exactly one name (the track name)" ;
+    ] ;
+    sh:property [
+        sh:name "series video" ;
+        sh:path schema:about ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:class schema:VideoObject ;
+        sh:message "A series MUST be `about` exactly one VideoObject" ;
+    ] ;
+    sh:property [
+        sh:name "series encodingFormat" ;
+        sh:path schema:encodingFormat ;
+        sh:hasValue "application/vnd.apache.parquet" ;
+        sh:message "A series MUST have encodingFormat application/vnd.apache.parquet" ;
+    ] ;
+    sh:property [
+        sh:name "series columns" ;
+        sh:path schema:variableMeasured ;
+        sh:minCount 1 ;
+        sh:node mp:Column ;
+        sh:message "A series MUST list its columns as well-formed PropertyValues in variableMeasured" ;
+    ] ;
+    sh:property [
+        sh:name "first column start_seconds" ;
+        sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [
+            sh:and (
+                [ sh:path schema:name ; sh:hasValue "start_seconds" ]
+                [ sh:path schema:position ; sh:hasValue 0 ]
+            )
+        ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "A series MUST have start_seconds as its first column (position 0)" ;
+    ] ;
+    sh:property [
+        sh:name "series samplingInterval" ;
+        sh:path mava:samplingInterval ;
+        sh:maxCount 1 ; sh:datatype xsd:double ;
+        sh:message "samplingInterval MUST be a single xsd:double" ;
+    ] ;
+    sh:property [
+        sh:name "series parent" ;
+        sh:path mava:hasParent ;
+        sh:maxCount 1 ; sh:class schema:MediaObject ;
+        sh:message "hasParent MUST reference one series File described in this crate" ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message "hasParent MUST reference a series about the same video" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this mava:hasParent ?value ; schema:about ?v .
+                ?value schema:about ?w .
+                FILTER(?v != ?w)
+            }"""
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message "hasParent chain MUST NOT contain a cycle" ;
+        sh:select """
+            SELECT $this WHERE { $this mava:hasParent+ $this . }"""
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message "Series names MUST be unique per video" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this schema:about ?v ; schema:name ?value .
+                ?other schema:about ?v ; schema:name ?value ; schema:variableMeasured ?c .
+                FILTER(?other != $this)
+            }"""
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message "Column names MUST be unique within a series" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this schema:variableMeasured ?a, ?b .
+                ?a schema:name ?value . ?b schema:name ?value .
+                FILTER(?a != ?b)
+            }"""
+    ] .
+
+mp:Column a sh:NodeShape ;
+    sh:name "MAVA column" ;
+    sh:property [ sh:path rdf:type ; sh:hasValue schema:PropertyValue ;
+                  sh:message "A column MUST be a PropertyValue" ] ;
+    sh:property [ sh:path schema:name ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A column MUST have exactly one name (the Parquet column name)" ] ;
+    sh:property [ sh:path schema:position ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ;
+                  sh:message "A column MUST have exactly one integer position" ] ;
+    sh:property [ sh:path schema:propertyID ; sh:minCount 1 ; sh:nodeKind sh:IRI ;
+                  sh:message "A column MUST have a propertyID IRI (the MAVA row-level property)" ] ;
+    sh:property [ sh:path csvw:datatype ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+                  sh:message "A column MUST have exactly one csvw:datatype IRI" ] .
+
+# Required columns per series type --------------------------------------------
+mp:IntervalSeries a sh:NodeShape ;
+    sh:name "MAVA interval series columns" ;
+    sh:targetClass mava:AnnotationSeries, mava:AnnotationListSeries ;
+    sh:property [
+        sh:name "end_seconds column" ; sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:path schema:name ; sh:hasValue "end_seconds" ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "An AnnotationSeries / AnnotationListSeries MUST declare an end_seconds column" ;
+    ] ;
+    sh:property [
+        sh:name "annotations column" ; sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:path schema:name ; sh:hasValue "annotations" ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "An AnnotationSeries / AnnotationListSeries MUST declare an annotations column" ;
+    ] .
+
+mp:DimensionalSeries a sh:NodeShape ;
+    sh:name "MAVA dimensional series columns" ;
+    sh:targetClass mava:ObservationSeries, mava:RegionSeries ;
+    sh:property [
+        sh:name "dimension columns" ; sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:class mava:Dimension ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "An ObservationSeries / RegionSeries MUST declare at least one Dimension column" ;
+    ] .
+
+mp:RegionColumns a sh:NodeShape ;
+    sh:name "MAVA region series columns" ;
+    sh:targetClass mava:RegionSeries ;
+    sh:property [
+        sh:name "cluster_id column" ; sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:path schema:name ; sh:hasValue "cluster_id" ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "A RegionSeries MUST declare a cluster_id column" ;
+    ] ;
+    sh:property [
+        sh:name "label column" ; sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:path schema:name ; sh:hasValue "label" ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "A RegionSeries MUST declare a label column" ;
+    ] .
+
+mp:Dimension a sh:NodeShape ;
+    sh:name "MAVA dimension" ;
+    sh:targetClass mava:Dimension ;
+    sh:property [ sh:path schema:minValue ; sh:maxCount 1 ; sh:datatype xsd:double ;
+                  sh:message "minValue MUST be a single xsd:double" ] ;
+    sh:property [ sh:path schema:maxValue ; sh:maxCount 1 ; sh:datatype xsd:double ;
+                  sh:message "maxValue MUST be a single xsd:double" ] .
+
+# ── Provenance / tools ──────────────────────────────────────────────────────
+mp:Action a sh:NodeShape ;
+    sh:name "MAVA CreateAction" ;
+    sh:targetClass schema:CreateAction ;
+    sh:property [
+        sh:name "action result" ; sh:path schema:result ;
+        sh:minCount 1 ; sh:class schema:MediaObject ;
+        sh:message "A CreateAction MUST have a series File as result" ;
+    ] ;
+    sh:property [
+        sh:name "action object" ; sh:path schema:object ;
+        sh:minCount 1 ;
+        sh:or ( [ sh:class schema:MediaObject ] [ sh:class schema:VideoObject ] ) ;
+        sh:message "A CreateAction object MUST be the video or source series Files in this crate" ;
+    ] ;
+    sh:property [
+        sh:name "action instrument" ; sh:path schema:instrument ;
+        sh:maxCount 1 ; sh:class schema:SoftwareApplication ;
+        sh:message "instrument MUST reference one SoftwareApplication" ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message "A CreateAction deriving from series Files MUST state mava:derivationMethod" ;
+        sh:select """
+            SELECT $this WHERE {
+                $this schema:object ?o . ?o schema:variableMeasured ?c .
+                FILTER NOT EXISTS { $this mava:derivationMethod ?m }
+            }"""
+    ] .

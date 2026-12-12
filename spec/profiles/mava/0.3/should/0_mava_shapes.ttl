@@ -1,0 +1,20 @@
+@prefix mava: <https://w3id.org/mava/ontology#> .
+@prefix mp: <https://w3id.org/mava/profile/0.3/shapes#> .
+@prefix schema: <http://schema.org/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+mp:SampledSeriesShould a sh:NodeShape ;
+    sh:name "MAVA sampled series" ;
+    sh:targetClass mava:ObservationSeries, mava:RegionSeries ;
+    sh:property [
+        sh:name "samplingInterval" ; sh:path mava:samplingInterval ; sh:minCount 1 ;
+        sh:message "An ObservationSeries / RegionSeries SHOULD declare samplingInterval" ;
+    ] .
+
+mp:DimensionShould a sh:NodeShape ;
+    sh:name "MAVA dimension description" ;
+    sh:targetClass mava:Dimension ;
+    sh:property [
+        sh:name "dimension description" ; sh:path schema:description ; sh:minCount 1 ;
+        sh:message "A Dimension SHOULD have a description" ;
+    ] .
