@@ -19,7 +19,7 @@ import pyarrow.parquet as pq
 
 from .tracks import Track
 
-MAVA        = "http://example.org/mava/ontology#"
+MAVA        = "https://w3id.org/mava/ontology#"
 FORMAT_VERSION = "0.2"
 
 JSONLD_CONTEXT = {

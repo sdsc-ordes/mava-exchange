@@ -187,7 +187,7 @@ def export_manifest_as_rdf(
     str
         RDF serialization
     """
-    MAVA = Namespace(manifest.get("ontology", "http://example.org/mava/ontology#"))
+    MAVA = Namespace(manifest.get("ontology", "https://w3id.org/mava/ontology#"))
     EX = Namespace(base_uri)
 
     pkg_uri = EX["package"]

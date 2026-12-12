@@ -28,6 +28,11 @@ and this project adheres to
 
 ### Changed
 
+- **Breaking for RDF consumers:** the ontology namespace moved from the
+  placeholder `http://example.org/mava/ontology#` to
+  `https://w3id.org/mava/ontology#`, which resolves to the ontology. Packages
+  written earlier keep the old namespace: they still validate and read, but
+  their RDF export keeps the old IRIs.
 - Example pipeline: every curation decision (excerpts, included tracks, titles,
   derivations) moved into `examples/sources.yml`, and the extraction scripts
   moved to `examples/scripts/`. The raw TIBAVA exports and video clips live in

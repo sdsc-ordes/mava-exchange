@@ -1,4 +1,4 @@
-@prefix mava:    <http://example.org/mava/ontology#> .
+@prefix mava:    <https://w3id.org/mava/ontology#> .
 @prefix owl:     <http://www.w3.org/2002/07/owl#> .
 @prefix sh:      <http://www.w3.org/ns/shacl#> .
 @prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -195,7 +195,7 @@ mava:RegionSeriesShape a sh:NodeShape ;
 mava:ShapesPrefixes a owl:Ontology ;
     sh:declare [
         sh:prefix    "mava" ;
-        sh:namespace "http://example.org/mava/ontology#"^^xsd:anyURI ;
+        sh:namespace "https://w3id.org/mava/ontology#"^^xsd:anyURI ;
     ] .
 
 mava:SeriesToolDataModelShape a sh:NodeShape ;

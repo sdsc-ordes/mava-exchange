@@ -1,8 +1,8 @@
 # MediaPkg Format Specification
 
 **Version:** 0.2 (Draft) **Repository:**
-https://github.com/smaennel/mava-exchange **Ontology:**
-http://example.org/mava/ontology# **License:** Apache 2.0
+https://github.com/sdsc-ordes/mava-exchange **Ontology:**
+https://w3id.org/mava/ontology# **License:** Apache 2.0
 
 ## Status
 
@@ -223,11 +223,11 @@ valid JSON and MUST be located at the root of the ZIP archive.
   "version": "0.2",
   "created": "2025-08-12T10:00:00+00:00",
   "description": "Emotion and transcript annotations for talk recordings",
-  "ontology": "http://example.org/mava/ontology#",
+  "ontology": "https://w3id.org/mava/ontology#",
   "context": {
     "@context": {
       "xsd": "http://www.w3.org/2001/XMLSchema#",
-      "mava": "http://example.org/mava/ontology#",
+      "mava": "https://w3id.org/mava/ontology#",
       "start_seconds": { "@id": "mava:atTime", "@type": "xsd:decimal" },
       "end_seconds": { "@id": "mava:endTime", "@type": "xsd:decimal" },
       "annotations": { "@id": "mava:stringValue", "@type": "xsd:string" }
@@ -618,7 +618,7 @@ detections at the same time on consecutive rows.
 ### MAVA Ontology
 
 All semantic terms used in MediaPkg are defined in the MAVA ontology at
-`http://example.org/mava/ontology#`. The ontology is provided in Turtle (`.ttl`)
+`https://w3id.org/mava/ontology#`. The ontology is provided in Turtle (`.ttl`)
 format in the `spec/` directory of this repository.
 
 The ontology defines:
@@ -659,7 +659,7 @@ full URIs before serialising.
 
 | Prefix     | Namespace                           | Used for                  |
 | ---------- | ----------------------------------- | ------------------------- |
-| `mava:`    | `http://example.org/mava/ontology#` | All domain-specific terms |
+| `mava:`    | `https://w3id.org/mava/ontology#`   | All domain-specific terms |
 | `xsd:`     | `http://www.w3.org/2001/XMLSchema#` | Datatype declarations     |
 | `dcterms:` | `http://purl.org/dc/terms/`         | Ontology metadata         |
 
