@@ -11,7 +11,8 @@ A simple web-based viewer for `.mediapkg` video annotation packages.
 - 🟦 Render RegionSeries as bounding boxes per timestamp (colored by cluster)
 - 🎬 Load the source video from a video's header (local file) to overlay boxes
   on the footage and sync a playhead/segment-highlight across all its open
-  panels (the package never embeds the video)
+  panels (a video file included in the package is not used yet; load it as a
+  local file)
 - 🪟 Open multiple tracks at once as stacked, individually closable panels
 - 🌐 Works entirely client-side (no data leaves the browser)
 
@@ -37,7 +38,8 @@ Visit: https://sdsc-ordes.github.io/mava-exchange/viewer/
 
 1. Drop a `.mediapkg` file into the viewer
 2. The viewer unzips it using JSZip
-3. Reads the `manifest.json` to understand the structure
+3. Reads `ro-crate-metadata.json` (format 0.3) or `manifest.json` (format 0.2).
+   `adapter.js` turns either into the same internal track definitions
 4. Parses Parquet files using hyparquet
 5. Renders visualizations using Chart.js (and a canvas for RegionSeries)
 

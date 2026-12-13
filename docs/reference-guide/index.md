@@ -8,6 +8,9 @@ Complete reference for the `mava-exchange` Python package.
 - **[Reading Packages](reader)** - Load and inspect packages
 - **[Track Types](tracks)** - Define annotation tracks
 - **[Validation](validate)** - Validate package structure
+- **[Profile Rules](profile-rules)** - The MAVA profile rules the validator
+  checks
+- **[Command Line Tools](cli)** - Inspect and validate from the shell
 
 ## By Class
 

@@ -8,8 +8,9 @@ MediaPkg (`.mediapkg`) packages video annotation data in a portable format. It
 uses:
 
 - **Parquet** for efficient columnar storage
-- **JSON-LD** for semantic metadata
-- **ZIP** for compression and bundling
+- **[RO-Crate 1.2](https://w3id.org/ro/crate/1.2)** for the metadata: a JSON-LD
+  file `ro-crate-metadata.json` that follows the MAVA profile
+- **ZIP** for bundling (optionally with the video file itself)
 
 ## Quick Example
 
@@ -24,8 +25,8 @@ emotions = ObservationSeries(
     dimensions=[DimensionSpec("happy", "Happiness", "[0,1]")]
 )
 
-# Write package
-with MediaPackageWriter("output.mediapkg") as w:
+# Write package (a license, URL or terms of use, is required)
+with MediaPackageWriter("output.mediapkg", license="Internal research use") as w:
     w.add_video("v001", "video.mp4")
     w.add_track("v001", emotions, df)
 ```
@@ -39,6 +40,7 @@ with MediaPackageWriter("output.mediapkg") as w:
 :caption: Getting Started
 
 tutorial/getting-started
+tutorial/sharing
 ```
 
 ```{toctree}
@@ -49,6 +51,7 @@ reference-guide/writer
 reference-guide/reader
 reference-guide/tracks
 reference-guide/validate
+reference-guide/profile-rules
 reference-guide/cli
 ```
 

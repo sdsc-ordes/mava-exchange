@@ -13,91 +13,127 @@ Inspect package contents and display track data.
 mediapkg-inspect corpus.mediapkg
 ```
 
-Output:
+Output (for the example corpus, shortened):
 
 ```
 ════════════════════════════════════════════════════════════
   corpus.mediapkg
 ════════════════════════════════════════════════════════════
 
-Version:     0.1
-Created:     2025-08-12T10:00:00+00:00
-Ontology:    http://example.org/mava/ontology#
-Description: My annotation corpus
+Package:     urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41
+Published:   2025-01-01T00:00:00+00:00
+Name:        MAVA example corpus
+Description: Example corpus: real segments (tagesschau hierarchy, silent_child face regions).
 Videos:      2
 
-Tracks:
-  emotions               mava:ObservationSeries  @0.5s  [angry, happy, neutral]
-  transcript             mava:AnnotationSeries
-
 Videos:
-  video_001
-    src:    https://example.org/video.mp4
-    tracks: emotions, transcript
+  silent_child  (silent_child.mp4)
+    shots                  mava:AnnotationSeries
+    person_identification  mava:AnnotationSeries
+    joanne                 mava:ObservationSeries  @0.5s  [score]
+    paul                   mava:ObservationSeries  @0.5s  [score]
+    face_regions           mava:RegionSeries  @0.5s  [x, y, w, h, det_score]
+  tagesschau  (tagesschau.mp4)
+    shots                  mava:AnnotationSeries
+    shot_density           mava:ObservationSeries  @0.1s  [density]
+    dominant_colors        mava:ObservationSeries  @0.5s  [r, g, b]
+    ...
 
 Files:
-  Path                                          Rows     Raw   Compressed  Saved
-  -------------------------------------------- ------  ------  ----------  -----
-  video_001/emotions.parquet                      100   8.2KB      3.1KB    62%
-  video_001/transcript.parquet                      3   2.1KB      1.4KB    33%
+  Path                                            Rows         Raw  Compressed   Saved
+  --------------------------------------------- ------  ----------  ----------  ------
+  silent_child/shots.parquet                         7       2.4KB       1.2KB     51%
+  silent_child/person_identification.parquet         7       2.4KB       1.2KB     51%
+  ...
+  tagesschau/shots_modified.parquet                 11       2.4KB       1.2KB     50%
+
+  TOTAL                                                    114.0KB      72.7KB     36%
 ```
+
+If a video file is inside the package, its video line is followed by
+`video file in package: <path>  sha256 <first 12 characters>…`. The `Files`
+table lists Parquet files only.
 
 ### Inspect a Specific Track
 
 ```bash
 # Show track definition and first 5 rows (default)
-mediapkg-inspect corpus.mediapkg --track emotions
+mediapkg-inspect corpus.mediapkg --track dominant_colors
 
 # Show more rows
-mediapkg-inspect corpus.mediapkg --track emotions --head 20
+mediapkg-inspect corpus.mediapkg --track dominant_colors --head 20
 
 # Specify which video (for multi-video packages)
-mediapkg-inspect corpus.mediapkg --track emotions --video video_001
+mediapkg-inspect corpus.mediapkg --track dominant_colors --video tagesschau
 ```
 
 Output:
 
 ```
-Track:   emotions  (mava:ObservationSeries)
-Video:   video_001
-Desc:    Face emotion scores from DeepFace model
-Rows:    100
+Track:   dominant_colors  (mava:ObservationSeries)
+Video:   tagesschau
+Desc:    Dominant Color(s)
+Rows:    181
 
 Columns:
   start_seconds          float64
-  angry                  float64
-  happy                  float64
-  neutral                float64
+  r                      float64
+  g                      float64
+  b                      float64
 
-First 5 rows:
-  start_seconds     angry     happy   neutral
-            0.0  0.124510  0.642310  0.233180
-            0.5  0.087340  0.712040  0.200620
-            1.0  0.210030  0.558910  0.231060
-            1.5  0.156780  0.623450  0.219770
-            2.0  0.198230  0.589120  0.212650
+First 3 rows:
+ start_seconds        r        g        b
+           0.0 0.070001 0.121187 0.178580
+           0.5 0.069677 0.118246 0.171448
+           1.0 0.070119 0.118845 0.172824
 
 Dimensions:
-  angry                Anger probability    [0,1]
-  happy                Happiness probability  [0,1]
-  neutral              Neutral expression   [0,1]
+  r                    Component r  [0,1]
+  g                    Component g  [0,1]
+  b                    Component b  [0,1]
 ```
 
 ### Export as RDF
 
 ```bash
-# Export manifest as Turtle
-mediapkg-inspect corpus.mediapkg --format turtle > manifest.ttl
+# Export the metadata as Turtle
+mediapkg-inspect corpus.mediapkg --format turtle > metadata.ttl
 
-# Export as JSON-LD
-mediapkg-inspect corpus.mediapkg --format json-ld > manifest.jsonld
+# Export as (expanded) JSON-LD
+mediapkg-inspect corpus.mediapkg --format json-ld > metadata.jsonld
 ```
 
-Requires the `rdf` extra:
+The export reads `ro-crate-metadata.json` as standard JSON-LD, offline. Ids are
+resolved against `https://w3id.org/mava/package/<package uuid>/`. An excerpt for
+one series of the example corpus (prefix `<…/>` stands for
+`https://w3id.org/mava/package/6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41/`):
 
-```bash
-pip install mava-exchange[rdf]
+```text
+<…/silent_child/joanne.parquet> a schema1:MediaObject,
+        mava:ObservationSeries ;
+    schema1:about <…/#silent_child> ;
+    schema1:contentSize "2365" ;
+    schema1:description "Joanne" ;
+    schema1:encodingFormat "application/vnd.apache.parquet" ;
+    schema1:name "joanne" ;
+    schema1:variableMeasured <…/#silent_child/joanne/score>,
+        <…/#silent_child/joanne/start_seconds> ;
+    mava:hasParent <…/silent_child/person_identification.parquet> ;
+    mava:samplingInterval 5e-01 ;
+    mava:toolDataModelMetadata "{\"tibava\": {\"model\": \"SCALAR\"}}" .
+
+<…/#silent_child/joanne/score> a schema1:PropertyValue,
+        mava:Dimension ;
+    schema1:description "Joanne" ;
+    schema1:maxValue 1e+00 ;
+    schema1:minValue 0e+00 ;
+    schema1:name "score" ;
+    schema1:position 1 ;
+    schema1:propertyID mava:numericValue ;
+    csvw:datatype xsd:double .
 ```
+
+`rdflib` is a core dependency, so no extra install is needed.
 
 ### Options
 
@@ -112,7 +148,7 @@ pip install mava-exchange[rdf]
 
 ## mediapkg-validate
 
-Validate package structure and data integrity.
+Validate the package against the MAVA profile, and check its files.
 
 ### Basic Usage
 
@@ -127,16 +163,15 @@ mediapkg-validate corpus.mediapkg
   Validating: corpus.mediapkg
 ════════════════════════════════════════════════════════════
 
-Manifest:
-  Top-level fields...
-  Tracks...
-  Videos...
+Metadata (mava-0.3 profile, pyshacl)...
 
 Parquet files:
-  video_001/emotions.parquet...
-  video_001/transcript.parquet...
+  silent_child/shots.parquet...
+  silent_child/person_identification.parquet...
+  ...
+  tagesschau/shots_modified.parquet...
 
-✓ VALID  —  45 checks, 0 errors, 0 warnings
+✓ VALID  —  142 checks, 0 errors, 0 warnings
 ```
 
 Exit code: `0`
@@ -145,39 +180,51 @@ Exit code: `0`
 
 ```
 ════════════════════════════════════════════════════════════
-  Validating: corpus.mediapkg
+  Validating: bad.mediapkg
 ════════════════════════════════════════════════════════════
 
-Manifest:
-  Top-level fields...
-  Tracks...
-  Videos...
+Metadata (mava-0.3 profile, pyshacl)...
 
 Parquet files:
-  video_001/emotions.parquet...
+  v001/shots.parquet...
+  v001/emotions.parquet...
 
 Errors:
-  ✗ video_001/emotions.parquet: start_seconds has negative values
-  ✗ video_001/transcript.parquet: 3 row(s) where end_seconds <= start_seconds
+  ✗ ./: The root data entity MUST have a license (a license URL or a CreativeWork describing the terms of use)  [mava-0.3]
+  ✗ v001/emotions.parquet: 'start_seconds' has negative values
+  ✗ v001/emotions.parquet: 'happy' has values outside [0.0, 1.0]
 
-✗ INVALID  —  42 checks, 2 errors, 0 warnings
+✗ INVALID  —  47 checks, 3 errors, 0 warnings
 ```
 
 Exit code: `1`
 
 ### Strict Mode
 
-Warns about recommended but optional fields:
+Also reports SHOULD-level rules as warnings:
 
 ```bash
 mediapkg-validate corpus.mediapkg --strict
 ```
 
-Additional warnings for:
+From the MAVA profile: a missing `samplingInterval` on an ObservationSeries or
+RegionSeries, and a Dimension without a description. Unexpected extra Parquet
+columns are always a warning.
 
-- Missing track descriptions
-- Missing `sampling_interval_seconds` for ObservationSeries
-- Unexpected extra columns in Parquet files
+### RO-Crate Check
+
+```bash
+pip install 'mava-exchange[rocrate]'
+mediapkg-validate corpus.mediapkg --rocrate
+```
+
+Also runs roc-validator with the general RO-Crate 1.2 rules. It is slower (a few
+seconds per package). With `--strict` it also lists RO-Crate recommendations,
+for example:
+
+```
+  ⚠ https://www.datascience.ch/: The organization SHOULD have a URL.  [ro-crate-1.2: Organization: RECOMMENDED url property]
+```
 
 ### Use in CI/CD
 
@@ -192,9 +239,10 @@ mediapkg-validate corpus.mediapkg || exit 1
 
 ### Options
 
-| Option     | Description                         |
-| ---------- | ----------------------------------- |
-| `--strict` | Enable warnings for optional fields |
+| Option      | Description                                                   |
+| ----------- | ------------------------------------------------------------- |
+| `--strict`  | Also report SHOULD-level rules as warnings                    |
+| `--rocrate` | Also check the RO-Crate 1.2 rules (needs the `rocrate` extra) |
 
 ### Exit Codes
 
@@ -230,7 +278,7 @@ mediapkg-validate corpus.mediapkg --strict
 mediapkg-inspect corpus.mediapkg
 
 # Drill into suspicious track
-mediapkg-inspect corpus.mediapkg --track emotions --head 20
+mediapkg-inspect corpus.mediapkg --track dominant_colors --head 20
 ```
 
 ### Export metadata for archiving
@@ -240,5 +288,5 @@ mediapkg-inspect corpus.mediapkg --track emotions --head 20
 mediapkg-inspect corpus.mediapkg > corpus_summary.txt
 
 # Create machine-readable RDF
-mediapkg-inspect corpus.mediapkg --format turtle > corpus_manifest.ttl
+mediapkg-inspect corpus.mediapkg --format turtle > corpus_metadata.ttl
 ```

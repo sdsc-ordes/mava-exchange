@@ -42,6 +42,7 @@ autodoc_default_options = {
 
 # Enable Markdown features like tables and task lists
 myst_enable_extensions = ["colon_fence", "html_image", "attrs_inline"]
+myst_heading_anchors = 3          # #section links between pages
 
 templates_path = ['_templates']
 exclude_patterns = []
@@ -71,7 +72,6 @@ html_theme_options = {
 html_extra_path = [
     '.nojekyll',
     '../spec/mava.ttl',
-    '../spec/mava.shacl.ttl',
 ]
 
 html_css_files = [

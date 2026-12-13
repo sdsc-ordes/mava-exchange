@@ -23,6 +23,8 @@
 - 🏷️ View AnnotationListSeries with multi-label tags
 - 🎯 View RegionSeries bounding boxes over the video, with the track hierarchy
 - 🔍 Inspect package metadata and structure
+- 📂 Opens both RO-Crate packages (format 0.3, `ro-crate-metadata.json`) and
+  older 0.2 packages (`manifest.json`)
 
 ## Technologies
 

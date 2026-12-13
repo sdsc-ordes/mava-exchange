@@ -18,6 +18,13 @@ A `.mediapkg` file is a ZIP archive containing annotation data for one or more
 videos. Each video has one or more **tracks** — Parquet files containing the
 actual data.
 
+The archive is an [RO-Crate 1.2](https://w3id.org/ro/crate/1.2): a file
+`ro-crate-metadata.json` at the root describes the package, its videos and every
+track in JSON-LD, and follows the MAVA profile
+(`https://w3id.org/mava/profile/0.3`). Every package states its terms of use (a
+license). The video file itself usually stays outside the package, but can be
+included.
+
 There are four kinds of tracks:
 
 - **ObservationSeries** — a dense time-series of numeric values sampled at
@@ -197,10 +204,16 @@ scene_tags_df = pd.DataFrame({
 Use `MediaPackageWriter` as a context manager. Call `add_video()` first, then
 `add_track()` for each track. The file is written when the `with` block exits.
 
+`license` is required: a license URL, or a short text with your terms of use.
+
 ```python
 from mava_exchange import MediaPackageWriter
 
-with MediaPackageWriter("corpus.mediapkg", description="My annotation corpus") as writer:
+with MediaPackageWriter(
+    "corpus.mediapkg",
+    description="My annotation corpus",
+    license="Internal research use, departments X and Y, no redistribution",
+) as writer:
     writer.add_video(
         video_id="video_001",
         src="https://example.org/videos/talk.mp4",
@@ -228,7 +241,8 @@ rms_df = pd.DataFrame({
     "rms":           np.abs(np.random.normal(0.1, 0.02, 200)),
 })
 
-with MediaPackageWriter("corpus.mediapkg", description="Two-video corpus") as writer:
+with MediaPackageWriter("corpus.mediapkg", description="Two-video corpus",
+                        license="Internal research use") as writer:
     # video_001: emotions + transcript
     writer.add_video("video_001", "https://example.org/videos/talk_001.mp4")
     writer.add_track("video_001", emotion_track,    emotions_df)
@@ -276,7 +290,7 @@ faces_df = pd.DataFrame({
     "label":      ["Alice", None, "Alice"],
 })
 
-with MediaPackageWriter("faces.mediapkg") as writer:
+with MediaPackageWriter("faces.mediapkg", license="Internal research use") as writer:
     writer.add_video("video_001", "https://example.org/videos/talk.mp4",
                      width=3840, height=2160, fps=25.0)
     writer.add_track("video_001", faces, faces_df)
@@ -327,10 +341,18 @@ person_alice = ObservationSeries(
 )
 ```
 
-These edges are written into `manifest.json` (and exported to RDF as
-`mava:hasParent` / `mava:derivedFrom` / `mava:derivationMethod`). The validator
-checks that every referenced track exists, that `method` is present whenever
-`derived_from` is, and that the `parent` graph is acyclic.
+In `ro-crate-metadata.json`, `parent` becomes `hasParent` on the series. A
+`derived_from` edge becomes a `CreateAction` whose `object` is the source series
+and whose `result` is this series, with `method` as `derivationMethod`. The
+validator checks that every referenced track exists in the same video, that
+`method` is present whenever `derived_from` is, and that the `parent` graph is
+acyclic.
+
+### 1.8 Sharing with another group
+
+To share with another department, state your terms of use as the license, and
+decide whether to include the video file (`add_video(..., file=...)`). See
+[Sharing packages: license and video](sharing.md).
 
 ---
 
@@ -346,6 +368,7 @@ from mava_exchange import MediaPackageReader
 with MediaPackageReader("corpus.mediapkg") as reader:
 
     # What's in this package?
+    print(reader.package_id)      # '6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41'
     print(reader.video_ids)       # ['silent_child', 'tagesschau']
     print(reader.track_names)     # ['shots', 'person_identification', ... ]
 
@@ -365,9 +388,11 @@ with MediaPackageReader("corpus.mediapkg") as reader:
 
     # Read all tracks for a video at once
     tracks = reader.read_video("tagesschau")
-    # tracks == {"emotions": df, "transcript": df}
+    # tracks == {"shots": df, "shot_density": df, ...}
 
-    # Get track definition (reconstructed as a typed object)
+    # Get track definition (reconstructed as a typed object).
+    # Pass a video id if the same track name exists in several videos:
+    # reader.track_def("shots", "tagesschau")
     track = reader.track_def("dominant_colors")
     print(track.sampling_interval)        # 0.5
     print([d.name for d in track.dimensions])  # ['r', 'g', 'b']
@@ -378,13 +403,18 @@ with MediaPackageReader("corpus.mediapkg") as reader:
     print(meta["src"])  # "tagesschau.mp4"
 ```
 
+If the video file is inside the package, `video_meta()` also returns `file`,
+`sha256` and `size_bytes`, and `reader.open_video(video_id)` streams it. See
+[Reading Packages](../reference-guide/reader.md#read-a-video-file-inside-the-package).
+
 ### Quick file stats without loading data
 
 ```python
-with MediaPackageReader("corpus.mediapkg") as reader:
-    for stat in reader.file_stats():
-        ratio = (1 - stat["compressed_bytes"] / stat["size_bytes"]) * 100
-        print(f"{stat['path']:<40} {stat['rows']:>6} rows  {ratio:.0f}% compressed")
+from mava_exchange import file_stats
+
+for stat in file_stats("corpus.mediapkg"):
+    ratio = (1 - stat["compressed_bytes"] / stat["size_bytes"]) * 100
+    print(f"{stat['path']:<45} {stat['rows']:>6} rows  {ratio:.0f}% compressed")
 ```
 
 ---
@@ -406,13 +436,15 @@ else:
 
 The validator checks:
 
-- manifest structure and required fields
-- every file referenced in the manifest exists in the archive
-- every referenced track is defined
+- the MAVA profile rules on `ro-crate-metadata.json` (SHACL shapes, run with
+  pyshacl): license, package id, videos, series and their columns, track
+  relationships — see [Profile rules](../reference-guide/profile-rules.md)
+- every file listed in the metadata exists in the archive
 - `start_seconds` is non-null, non-negative, and ordered
 - `end_seconds > start_seconds` for all `AnnotationSeries` rows
-- no track runs past the video's `duration_seconds` (a warning, not an error)
-- dimension columns are numeric and non-null for `ObservationSeries`
+- no track runs past the video's duration (a warning, not an error)
+- dimension columns are numeric and within their declared range
+- an included video file matches its `sha256`
 
 Pass `strict=True` to also warn about recommended but optional fields:
 
@@ -421,11 +453,16 @@ result = validate_mediapkg("corpus.mediapkg", strict=True)
 print(result.summary())
 ```
 
+Pass `rocrate=True` to also check the general RO-Crate 1.2 rules with
+roc-validator. This needs the `rocrate` extra
+(`pip install 'mava-exchange[rocrate]'`) and is slower.
+
 ### From the command line
 
 ```bash
 mediapkg-validate corpus.mediapkg
 mediapkg-validate corpus.mediapkg --strict
+mediapkg-validate corpus.mediapkg --rocrate
 ```
 
 Exit code is `0` for valid and `1` for invalid — works in CI pipelines:
@@ -448,55 +485,49 @@ mediapkg-inspect corpus.mediapkg
 ```
 
 ```
-
 ════════════════════════════════════════════════════════════
   corpus.mediapkg
 ════════════════════════════════════════════════════════════
 
-Version:     0.2
-Created:     2025-01-01T00:00:00+00:00
-Ontology:    http://example.org/mava/ontology#
+Package:     urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41
+Published:   2025-01-01T00:00:00+00:00
+Name:        MAVA example corpus
 Description: Example corpus: real segments (tagesschau hierarchy, silent_child face regions).
 Videos:      2
 
-Tracks:
-  shots                  mava:AnnotationSeries
-  person_identification  mava:AnnotationSeries
-  joanne                 mava:ObservationSeries  @0.5s  [score]
-  paul                   mava:ObservationSeries  @0.5s  [score]
-  face_regions           mava:RegionSeries  @0.5s  [x, y, w, h, det_score]
-  shot_density           mava:ObservationSeries  @0.1s  [density]
-  dominant_colors        mava:ObservationSeries  @0.5s  [r, g, b]
-  shot_sizes             mava:AnnotationSeries
-  close_up               mava:ObservationSeries  @0.2s  [score]
-  medium_shot            mava:ObservationSeries  @0.2s  [score]
-  long_shot              mava:ObservationSeries  @0.2s  [score]
-  whisper_transcript     mava:AnnotationSeries
-  rms_volume             mava:ObservationSeries  @0.064s  [rms]
-  face_emotions          mava:AnnotationSeries
-  happy                  mava:ObservationSeries  @0.5s  [score]
-  sad                    mava:ObservationSeries  @0.5s  [score]
-  neutral                mava:ObservationSeries  @0.5s  [score]
-  anchor_daubner         mava:ObservationSeries  @0.5s  [score]
-  shots_modified         mava:AnnotationSeries
-
 Videos:
-  silent_child
-    src:    silent_child.mp4
-    tracks: shots, person_identification, joanne, paul, face_regions
-  tagesschau
-    src:    tagesschau.mp4
-    tracks: shots, shot_density, dominant_colors, shot_sizes, close_up, medium_shot, long_shot, whisper_transcript, rms_volume, face_emotions, happy, sad, neutral, anchor_daubner, shots_modified
+  silent_child  (silent_child.mp4)
+    shots                  mava:AnnotationSeries
+    person_identification  mava:AnnotationSeries
+    joanne                 mava:ObservationSeries  @0.5s  [score]
+    paul                   mava:ObservationSeries  @0.5s  [score]
+    face_regions           mava:RegionSeries  @0.5s  [x, y, w, h, det_score]
+  tagesschau  (tagesschau.mp4)
+    shots                  mava:AnnotationSeries
+    shot_density           mava:ObservationSeries  @0.1s  [density]
+    dominant_colors        mava:ObservationSeries  @0.5s  [r, g, b]
+    shot_sizes             mava:AnnotationSeries
+    close_up               mava:ObservationSeries  @0.2s  [score]
+    medium_shot            mava:ObservationSeries  @0.2s  [score]
+    long_shot              mava:ObservationSeries  @0.2s  [score]
+    whisper_transcript     mava:AnnotationSeries
+    rms_volume             mava:ObservationSeries  @0.064s  [rms]
+    face_emotions          mava:AnnotationSeries
+    happy                  mava:ObservationSeries  @0.5s  [score]
+    sad                    mava:ObservationSeries  @0.5s  [score]
+    neutral                mava:ObservationSeries  @0.5s  [score]
+    anchor_daubner         mava:ObservationSeries  @0.5s  [score]
+    shots_modified         mava:AnnotationSeries
 
 Files:
   Path                                            Rows         Raw  Compressed   Saved
   --------------------------------------------- ------  ----------  ----------  ------
-  silent_child/shots.parquet                         6       2.4KB       1.2KB     51%
-  silent_child/person_identification.parquet         6       2.4KB       1.2KB     51%
+  silent_child/shots.parquet                         7       2.4KB       1.2KB     51%
+  silent_child/person_identification.parquet         7       2.4KB       1.2KB     51%
   silent_child/joanne.parquet                       41       2.3KB       1.4KB     40%
   silent_child/paul.parquet                         41       2.3KB       1.4KB     40%
   silent_child/face_regions.parquet                 46       6.8KB       3.4KB     50%
-  tagesschau/shots.parquet                          11       2.4KB       1.2KB     49%
+  tagesschau/shots.parquet                          11       2.4KB       1.2KB     50%
   tagesschau/shot_density.parquet                  901      15.6KB      11.6KB     25%
   tagesschau/dominant_colors.parquet               181       8.2KB       5.6KB     32%
   tagesschau/shot_sizes.parquet                     10       2.6KB       1.3KB     50%
@@ -510,15 +541,15 @@ Files:
   tagesschau/sad.parquet                           155       3.8KB       2.5KB     36%
   tagesschau/neutral.parquet                       155       3.8KB       2.5KB     36%
   tagesschau/anchor_daubner.parquet                155       3.9KB       2.5KB     36%
-  tagesschau/shots_modified.parquet                 11       2.4KB       1.2KB     49%
+  tagesschau/shots_modified.parquet                 11       2.4KB       1.2KB     50%
 
-  TOTAL                                                    114.0KB      72.8KB     36%
+  TOTAL                                                    114.0KB      72.7KB     36%
 ```
 
 **Drill into a specific track:**
 
 ```bash
-mediapkg-inspect corpus.mediapkg --track face_emotions --video tagesschau --head 3
+mediapkg-inspect corpus.mediapkg --track dominant_colors --video tagesschau --head 3
 ```
 
 ```
@@ -550,9 +581,9 @@ Dimensions:
   b                    Component b  [0,1]
 ```
 
-> ℹ️ **NOTE**: The `tool_data_model` field is not shown in the
-> `mediapkg-inspect` because of its specificity. In order to check it, you
-> should use the `manifest` described in the next section.
+> ℹ️ **NOTE**: The `tool_data_model` field is not shown by `mediapkg-inspect`
+> because of its specificity. To check it, use `track_def()` in Python or look
+> at `toolDataModel` in `ro-crate-metadata.json` (next section).
 
 ---
 
@@ -564,12 +595,57 @@ A `.mediapkg` is a ZIP archive. You can always unzip it manually to inspect:
 unzip -l corpus.mediapkg
 # or
 unzip corpus.mediapkg -d corpus_contents/
-cat corpus_contents/manifest.json
+cat corpus_contents/ro-crate-metadata.json
 ```
 
-The `manifest.json` is human-readable JSON containing all metadata, the JSON-LD
-context mapping column names to the MAVA ontology, and the file inventory. See
-`spec/SPEC.md` for the full format specification.
+`ro-crate-metadata.json` is an [RO-Crate 1.2](https://w3id.org/ro/crate/1.2)
+metadata file: JSON-LD with a `@context` (the RO-Crate context plus a few MAVA
+terms) and a flat `@graph` list of entities. Each entity has an `@id`; entities
+point to each other with `{"@id": ...}`. Most property names come from
+[schema.org](https://schema.org) (`name`, `about`, `hasPart`,
+`variableMeasured`, ...); MAVA adds the series types and a few terms such as
+`samplingInterval`, `hasParent` and `toolDataModel`.
+
+An excerpt from the example corpus (lists shortened):
+
+```json
+{ "@id": "./", "@type": "Dataset",
+  "conformsTo": { "@id": "https://w3id.org/mava/profile/0.3" },
+  "identifier": { "@id": "#package-id" },
+  "name": "MAVA example corpus",
+  "datePublished": "2025-01-01T00:00:00+00:00",
+  "license": { "@id": "https://creativecommons.org/licenses/by/4.0/" },
+  "about": [ { "@id": "#silent_child" }, { "@id": "#tagesschau" } ],
+  "hasPart": [ { "@id": "silent_child/shots.parquet" }, "..." ] },
+
+{ "@id": "#silent_child", "@type": "VideoObject",
+  "name": "The Silent Child (segment)", "contentUrl": "silent_child.mp4",
+  "width": "1280", "height": "720", "duration": "PT20.2S", "frameRate": 25.0 },
+
+{ "@id": "silent_child/joanne.parquet", "@type": ["File", "ObservationSeries"],
+  "name": "joanne", "description": "Joanne",
+  "encodingFormat": "application/vnd.apache.parquet",
+  "about": { "@id": "#silent_child" },
+  "variableMeasured": [ { "@id": "#silent_child/joanne/start_seconds" },
+                        { "@id": "#silent_child/joanne/score" } ],
+  "samplingInterval": 0.5,
+  "hasParent": "silent_child/person_identification.parquet",
+  "toolDataModel": "{\"tibava\": {\"model\": \"SCALAR\"}}" },
+
+{ "@id": "#silent_child/joanne/score", "@type": ["PropertyValue", "Dimension"],
+  "name": "score", "position": 1,
+  "propertyID": { "@id": "mava:numericValue" }, "datatype": "xsd:double",
+  "description": "Joanne", "minValue": 0.0, "maxValue": 1.0 },
+
+{ "@id": "#create/silent_child/joanne", "@type": "CreateAction",
+  "object": { "@id": "silent_child/face_regions.parquet" },
+  "result": { "@id": "silent_child/joanne.parquet" },
+  "derivationMethod": "cluster_to_scalar" }
+```
+
+Because it is a plain RO-Crate, general RO-Crate tools can open it too. See
+`spec/SPEC.md` (the [Specification](../specification.md) page) for the MAVA
+profile.
 
 ---
 
@@ -577,5 +653,6 @@ context mapping column names to the MAVA ontology, and the file inventory. See
 
 - See `examples/README.md` for the real-data example corpus and the pipeline
   that builds it (`examples/scripts/build_mediapkg.py`).
-- See `spec/SPEC.md` for the full format specification.
-- See `spec/mava.ttl` for the MAVA ontology and SHACL validation shapes.
+- See `spec/SPEC.md` for the MAVA profile of RO-Crate.
+- See `spec/mava.ttl` for the MAVA ontology and `spec/profiles/mava/0.3/` for
+  the SHACL shapes the validator runs.
