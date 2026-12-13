@@ -108,7 +108,7 @@ ex:dim_shot_density_density a mava:Dimension ;
 ex:series_anchor_daubner a mava:ObservationSeries ;
     mava:hasDimension ex:dim_anchor_daubner_score ;
     mava:hasToolDataModel <http://example.org/data/series_anchor_daubner/tool-data-model/tibava> ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval 5e-01 ;
     mava:seriesDescription "Anchor: Daubner" .
 
 <http://example.org/data/series_anchor_daubner/tool-data-model/tibava> a mava:ToolDataModel ;
@@ -125,7 +125,7 @@ ex:series_dominant_colors a mava:ObservationSeries ;
         ex:dim_dominant_colors_r ;
     mava:hasParent ex:series_shots ;
     mava:hasToolDataModel <http://example.org/data/series_dominant_colors/tool-data-model/tibava> ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval 5e-01 ;
     mava:seriesDescription "Dominant Color(s)" .
 
 <http://example.org/data/series_dominant_colors/tool-data-model/tibava> a mava:ToolDataModel ;
@@ -142,7 +142,7 @@ ex:series_joanne a mava:ObservationSeries ;
     mava:hasDimension ex:dim_joanne_score ;
     mava:hasParent ex:series_person_identification ;
     mava:hasToolDataModel <http://example.org/data/series_joanne/tool-data-model/tibava> ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval 5e-01 ;
     mava:seriesDescription "Joanne" .
 
 <http://example.org/data/series_joanne/tool-data-model/tibava> a mava:ToolDataModel ;
@@ -167,7 +167,7 @@ ex:series_paul a mava:ObservationSeries ;
     mava:hasDimension ex:dim_paul_score ;
     mava:hasParent ex:series_person_identification ;
     mava:hasToolDataModel <http://example.org/data/series_paul/tool-data-model/tibava> ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval 5e-01 ;
     mava:seriesDescription "Paul" .
 
 <http://example.org/data/series_paul/tool-data-model/tibava> a mava:ToolDataModel ;
@@ -178,7 +178,7 @@ ex:series_rms_volume a mava:ObservationSeries ;
     mava:hasDimension ex:dim_rms_volume_rms ;
     mava:hasParent ex:series_whisper_transcript ;
     mava:hasToolDataModel <http://example.org/data/series_rms_volume/tool-data-model/tibava> ;
-    mava:samplingInterval 0.064 ;
+    mava:samplingInterval 6.4e-02 ;
     mava:seriesDescription "RMS Volume" .
 
 <http://example.org/data/series_rms_volume/tool-data-model/tibava> a mava:ToolDataModel ;
@@ -193,7 +193,7 @@ ex:series_shot_density a mava:ObservationSeries ;
     mava:hasDimension ex:dim_shot_density_density ;
     mava:hasParent ex:series_shots ;
     mava:hasToolDataModel <http://example.org/data/series_shot_density/tool-data-model/tibava> ;
-    mava:samplingInterval 0.1 ;
+    mava:samplingInterval 1e-01 ;
     mava:seriesDescription "Shot Density" .
 
 <http://example.org/data/series_shot_density/tool-data-model/tibava> a mava:ToolDataModel ;
@@ -235,42 +235,42 @@ ex:series_close_up a mava:ObservationSeries ;
     mava:hasDimension ex:dim_close_up_score ;
     mava:hasParent ex:series_shot_sizes ;
     mava:hasToolDataModel <http://example.org/data/series_close_up/tool-data-model/tibava> ;
-    mava:samplingInterval 0.2 ;
+    mava:samplingInterval 2e-01 ;
     mava:seriesDescription "Close-Up" .
 
 ex:series_happy a mava:ObservationSeries ;
     mava:hasDimension ex:dim_happy_score ;
     mava:hasParent ex:series_face_emotions ;
     mava:hasToolDataModel <http://example.org/data/series_happy/tool-data-model/tibava> ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval 5e-01 ;
     mava:seriesDescription "Happy" .
 
 ex:series_long_shot a mava:ObservationSeries ;
     mava:hasDimension ex:dim_long_shot_score ;
     mava:hasParent ex:series_shot_sizes ;
     mava:hasToolDataModel <http://example.org/data/series_long_shot/tool-data-model/tibava> ;
-    mava:samplingInterval 0.2 ;
+    mava:samplingInterval 2e-01 ;
     mava:seriesDescription "Long Shot" .
 
 ex:series_medium_shot a mava:ObservationSeries ;
     mava:hasDimension ex:dim_medium_shot_score ;
     mava:hasParent ex:series_shot_sizes ;
     mava:hasToolDataModel <http://example.org/data/series_medium_shot/tool-data-model/tibava> ;
-    mava:samplingInterval 0.2 ;
+    mava:samplingInterval 2e-01 ;
     mava:seriesDescription "Medium Shot" .
 
 ex:series_neutral a mava:ObservationSeries ;
     mava:hasDimension ex:dim_neutral_score ;
     mava:hasParent ex:series_face_emotions ;
     mava:hasToolDataModel <http://example.org/data/series_neutral/tool-data-model/tibava> ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval 5e-01 ;
     mava:seriesDescription "Neutral" .
 
 ex:series_sad a mava:ObservationSeries ;
     mava:hasDimension ex:dim_sad_score ;
     mava:hasParent ex:series_face_emotions ;
     mava:hasToolDataModel <http://example.org/data/series_sad/tool-data-model/tibava> ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval 5e-01 ;
     mava:seriesDescription "Sad" .
 
 ex:series_whisper_transcript a mava:AnnotationSeries ;
@@ -282,7 +282,7 @@ ex:series_face_regions a mava:RegionSeries ;
         ex:dim_face_regions_w,
         ex:dim_face_regions_x,
         ex:dim_face_regions_y ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval 5e-01 ;
     mava:seriesDescription "Per-frame face bounding boxes, normalized to [0,1] of the frame, top-left origin. One row per detection." .
 
 ex:series_person_identification a mava:AnnotationSeries ;

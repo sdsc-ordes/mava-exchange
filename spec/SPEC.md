@@ -228,8 +228,8 @@ valid JSON and MUST be located at the root of the ZIP archive.
     "@context": {
       "xsd": "http://www.w3.org/2001/XMLSchema#",
       "mava": "https://w3id.org/mava/ontology#",
-      "start_seconds": { "@id": "mava:atTime", "@type": "xsd:decimal" },
-      "end_seconds": { "@id": "mava:endTime", "@type": "xsd:decimal" },
+      "start_seconds": { "@id": "mava:atTime", "@type": "xsd:double" },
+      "end_seconds": { "@id": "mava:endTime", "@type": "xsd:double" },
       "annotations": { "@id": "mava:stringValue", "@type": "xsd:string" }
     }
   },
@@ -393,7 +393,7 @@ values. Each row is a `mava:ObservationPoint`.
 
 **Dimension columns:** One column per declared dimension. Column names MUST
 match the keys in the track's `dimensions` object in the manifest. Values MUST
-be numeric (`xsd:decimal`).
+be numeric (`xsd:double`).
 
 **Examples of ObservationSeries tracks:** emotion scores, explosion detection
 scores, interior/exterior classification scores, any dense ML model output.
