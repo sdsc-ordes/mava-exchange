@@ -15,6 +15,7 @@ from mava_exchange import (
     MediaPackageWriter,
     ObservationSeries,
 )
+from mava_exchange.namespaces import MAVA_NS
 from mava_exchange.rdf import export_manifest_as_rdf
 
 
@@ -140,7 +141,7 @@ class TestRDFExport:
 # tool_data_model
 # ─────────────────────────────────────────────
 
-MAVA = rdflib.Namespace("https://w3id.org/mava/ontology#")
+MAVA = rdflib.Namespace(MAVA_NS)
 
 TOOL_DATA_MODEL = {
     "tibava": {"model": "EmotionDataModel", "labels": ["angry", "happy"]},

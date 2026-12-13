@@ -21,6 +21,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from mava_exchange.namespaces import MAVA_NS
 from mava_exchange.validate import (
     ValidationResult,
     _check_annotation_series,
@@ -46,8 +47,8 @@ def _make_minimal_manifest(extra_tracks=None, extra_videos=None) -> dict:
     return {
         "version": "0.1",
         "created": "2025-08-12T10:00:00+00:00",
-        "ontology": "https://w3id.org/mava/ontology#",
-        "context": {"@context": {"mava": "https://w3id.org/mava/ontology#"}},
+        "ontology": MAVA_NS,
+        "context": {"@context": {"mava": MAVA_NS}},
         "tracks": {
             "emotions": {
                 "type": "mava:ObservationSeries",

@@ -7,6 +7,8 @@ from urllib.parse import quote
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS, RDF, XSD
 
+from .namespaces import MAVA_NS
+
 
 def _value_key(x: object) -> str:
     """Stable sort key for a JSON-LD property value."""
@@ -187,7 +189,7 @@ def export_manifest_as_rdf(
     str
         RDF serialization
     """
-    MAVA = Namespace(manifest.get("ontology", "https://w3id.org/mava/ontology#"))
+    MAVA = Namespace(manifest.get("ontology", MAVA_NS))
     EX = Namespace(base_uri)
 
     pkg_uri = EX["package"]

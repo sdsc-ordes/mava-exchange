@@ -17,15 +17,15 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from .namespaces import MAVA_NS
 from .tracks import Track
 
-MAVA        = "https://w3id.org/mava/ontology#"
 FORMAT_VERSION = "0.2"
 
 JSONLD_CONTEXT = {
     "@context": {
         "xsd":  "http://www.w3.org/2001/XMLSchema#",
-        "mava": MAVA,
+        "mava": MAVA_NS,
         "start_seconds": {"@id": "mava:atTime",       "@type": "xsd:decimal"},
         "end_seconds":   {"@id": "mava:endTime",      "@type": "xsd:decimal"},
         "annotations":   {"@id": "mava:stringValue",  "@type": "xsd:string"},
@@ -229,7 +229,7 @@ class MediaPackageWriter:
             "version":     FORMAT_VERSION,
             "created":     created.isoformat(),
             "description": self.description,
-            "ontology":    MAVA,
+            "ontology":    MAVA_NS,
             "context":     JSONLD_CONTEXT,
             "tracks":      {
                 name: track.to_dict()
