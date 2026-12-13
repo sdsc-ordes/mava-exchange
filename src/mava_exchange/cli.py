@@ -35,7 +35,10 @@ def _print_summary(reader: MediaPackageReader):
 
     print("\nVideos:")
     for video_id in reader.video_ids:
-        print(f"  {video_id}  ({reader.video_meta(video_id).get('src')})")
+        meta = reader.video_meta(video_id)
+        print(f"  {video_id}  ({meta.get('src')})")
+        if meta.get("file"):
+            print(f"    video file in package: {meta['file']}  sha256 {meta['sha256'][:12]}…")
         for name in reader.tracks_for_video(video_id):
             track = reader.track_def(name, video_id)
             dims = getattr(track, "dimensions", [])

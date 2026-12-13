@@ -65,10 +65,32 @@ mp:Video a sh:NodeShape ;
         sh:message "A VideoObject MUST have exactly one contentUrl" ;
     ] ;
     sh:property [
+        sh:name "video file in package" ;
+        sh:path schema:encoding ;
+        sh:maxCount 1 ; sh:node mp:VideoFile ;
+        sh:message "A VideoObject MAY have one encoding: the video File inside the package, with sha256" ;
+    ] ;
+    sh:property [
         sh:name "video frameRate" ;
         sh:path mava:frameRate ;
         sh:maxCount 1 ; sh:datatype xsd:double ;
         sh:message "frameRate MUST be a single xsd:double" ;
+    ] .
+
+mp:VideoFile a sh:NodeShape ;
+    sh:name "MAVA video file" ;
+    sh:description "A video file included in the package" ;
+    sh:property [
+        sh:name "video file is a File" ;
+        sh:path rdf:type ; sh:hasValue schema:MediaObject ;
+        sh:message "An included video file MUST be typed File" ;
+    ] ;
+    sh:property [
+        sh:name "video file sha256" ;
+        sh:path schema:sha256 ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:pattern "^[0-9a-f]{64}$" ;
+        sh:message "An included video file MUST have exactly one sha256 (64 lowercase hex characters)" ;
     ] .
 
 # ── Series (one Parquet File each) ──────────────────────────────────────────

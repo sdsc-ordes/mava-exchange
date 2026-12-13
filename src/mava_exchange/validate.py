@@ -24,7 +24,7 @@ import pyarrow.parquet as pq
 import requests
 
 from .reader import CrateIndex, parse_duration
-from .writer import FORMAT_VERSION, METADATA_FILE, RO_CRATE_CONTEXT
+from .writer import FORMAT_VERSION, METADATA_FILE, RO_CRATE_CONTEXT, sha256_of
 
 KNOWN_VERSIONS = {FORMAT_VERSION}
 PROFILE_TOKEN = f"mava-{FORMAT_VERSION}"
@@ -333,4 +333,25 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
         index = CrateIndex(metadata)
         for series in index.series():
             _validate_series(zf, index, series, result)
+
+        _check_video_files(zf, index, result)
     return result
+
+
+def _check_video_files(zf: zipfile.ZipFile, index: CrateIndex, result: ValidationResult) -> None:
+    """Included video files exist and match their sha256 (read in chunks)."""
+    for video in index.videos():
+        vf = index.get(video.get("encoding"))
+        if not vf:
+            continue
+        path = unquote(vf["@id"])
+        print(f"\nVideo file: {path}...")
+        if path not in zf.namelist():
+            result.error(f"{path}: video file listed in the metadata is not in the package")
+            continue
+        with zf.open(path) as f:
+            actual = sha256_of(f)
+        if vf.get("sha256") and actual != vf["sha256"]:
+            result.error(f"{path}: sha256 does not match the file (metadata {vf['sha256']}, file {actual})")
+        else:
+            result.ok()

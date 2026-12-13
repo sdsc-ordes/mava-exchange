@@ -6,14 +6,18 @@ A .mediapkg is an attached RO-Crate 1.2 (ZIP) conforming to the MAVA profile:
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
+import mimetypes
+import shutil
 import uuid
 import zipfile
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Self
+from typing import IO, Any, Self
 from urllib.parse import quote, unquote
 
 import pandas as pd
@@ -179,13 +183,29 @@ class MediaPackageWriter:
         width:            int | None = None,
         height:           int | None = None,
         fps:              float | None = None,
+        *,
+        file:             str | Path | None = None,
+        file_license:     str | None = None,
     ) -> MediaPackageWriter:
-        """Register a video. Must be called before add_track for this video."""
+        """Register a video. Must be called before add_track for this video.
+
+        By default the video file stays outside the package and ``src`` says
+        where it is. Pass ``file`` to put the video file inside the package
+        (stored uncompressed, with its sha256). ``file_license`` gives the
+        video file its own terms of use (a URL or free text), separate from
+        the package license; without it the package license applies.
+        """
         if video_id in self._videos:
             raise ValueError(f"Video '{video_id}' already added")
+        if file_license is not None and file is None:
+            raise ValueError("file_license needs file: it applies to the included video file")
+        if file is not None and not Path(file).is_file():
+            raise FileNotFoundError(f"Video file not found: {file}")
         self._videos[video_id] = {
             "src": src, "title": title, "duration_seconds": duration_seconds,
             "width": width, "height": height, "fps": fps,
+            "file": Path(file) if file is not None else None,
+            "file_license": file_license,
         }
         self._data[video_id] = {}
         return self
@@ -225,8 +245,12 @@ class MediaPackageWriter:
     # ── metadata ─────────────────────────────────────────────────────────
 
     def _build_metadata(  # noqa: PLR0912, PLR0915
-        self, sizes: dict[str, int], created: datetime
+        self,
+        sizes: dict[str, int],
+        created: datetime,
+        video_files: dict[str, _VideoFile] | None = None,
     ) -> dict:
+        video_files = video_files or {}
         graph: list[dict[str, Any]] = [{
             "@id": METADATA_FILE, "@type": "CreativeWork",
             "conformsTo": _ref("https://w3id.org/ro/crate/1.2"), "about": _ref("./"),
@@ -271,6 +295,25 @@ class MediaPackageWriter:
                 video["frameRate"] = float(meta["fps"])
             graph.append(video)
             root["about"].append(_ref(vid))
+
+            if video_id in video_files:
+                # The video file is inside the package: a File data entity
+                # that encodes the VideoObject (the work stays #<video_id>).
+                vf = video_files[video_id]
+                video["encoding"] = _ref(vf.file_id)
+                file_entity: dict[str, Any] = {
+                    "@id": vf.file_id, "@type": "File", "name": vf.name,
+                    "encodingFormat": vf.media_type,
+                    "contentSize": str(vf.size), "sha256": vf.sha256,
+                }
+                if meta["file_license"] is not None:
+                    lic_ref, lic_entity = _license_entity(
+                        meta["file_license"], f"#license/{quote(video_id, safe='')}")
+                    file_entity["license"] = lic_ref
+                    if lic_entity["@id"] not in {e.get("@id") for e in graph}:
+                        graph.append(lic_entity)
+                graph.append(file_entity)
+                root["hasPart"].append(_ref(vf.file_id))
 
             for name in self._data[video_id]:
                 track = self._tracks[name]
@@ -361,7 +404,15 @@ class MediaPackageWriter:
             for name, df in tracks.items()
         }
         sizes = {fid: len(data) for fid, data in payload.items()}
-        metadata = self._build_metadata(sizes, created)
+        video_files = {
+            video_id: _VideoFile.from_path(video_id, meta["file"])
+            for video_id, meta in self._videos.items()
+            if meta["file"] is not None
+        }
+        clash = {vf.file_id for vf in video_files.values()} & set(payload)
+        if clash:
+            raise ValueError(f"Video file name clashes with a track file: {', '.join(clash)}")
+        metadata = self._build_metadata(sizes, created, video_files)
         try:
             metadata_json = json.dumps(metadata, indent=2, ensure_ascii=False,
                                        allow_nan=False) + "\n"
@@ -377,6 +428,16 @@ class MediaPackageWriter:
             for fid, data in payload.items():
                 # @ids are URL-encoded paths; ZIP entries are the decoded path.
                 _writestr(zf, unquote(fid), data)
+            for vf in video_files.values():
+                # Videos are already compressed: store them as they are, and
+                # stream them so a large file never sits in memory. zipfile
+                # switches to ZIP64 on its own because file_size is known.
+                info = zipfile.ZipInfo(unquote(vf.file_id), date_time=zip_date_time)
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = 0o600 << 16
+                info.file_size = vf.size
+                with vf.path.open("rb") as src, zf.open(info, "w") as dst:
+                    shutil.copyfileobj(src, dst, _CHUNK)
 
     def __enter__(self) -> Self:
         return self
@@ -385,6 +446,42 @@ class MediaPackageWriter:
         if exc_type is None:
             self.write()
         return False
+
+
+_CHUNK = 1024 * 1024
+
+
+def sha256_of(stream: IO[bytes]) -> str:
+    """sha256 of a binary stream, read in chunks (lowercase hex)."""
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(_CHUNK), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+@dataclass(frozen=True)
+class _VideoFile:
+    """A video file that goes inside the package."""
+    path: Path
+    file_id: str
+    name: str
+    media_type: str
+    size: int
+    sha256: str
+
+    @classmethod
+    def from_path(cls, video_id: str, path: Path) -> _VideoFile:
+        with path.open("rb") as f:
+            digest = sha256_of(f)
+        media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        return cls(
+            path=path,
+            file_id=f"{quote(video_id, safe='')}/{quote(path.name, safe='')}",
+            name=path.name,
+            media_type=media_type,
+            size=path.stat().st_size,
+            sha256=digest,
+        )
 
 
 def _df_to_parquet_bytes(df: pd.DataFrame) -> bytes:

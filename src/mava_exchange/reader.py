@@ -6,7 +6,7 @@ import json
 import re
 import zipfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any
 from urllib.parse import unquote
 
 import pandas as pd
@@ -34,8 +34,8 @@ def file_stats(pkg_path: str | Path) -> list[dict]:
     stats = []
     with zipfile.ZipFile(Path(pkg_path), "r") as zf:
         for info in zf.infolist():
-            if info.filename == METADATA_FILE:
-                continue
+            if not info.filename.endswith(".parquet"):
+                continue  # the metadata file and included video files
             meta = pq.read_metadata(io.BytesIO(zf.read(info.filename)))
             stats.append({
                 "path": info.filename,
@@ -221,9 +221,18 @@ class MediaPackageReader:
         return list(dict.fromkeys(s["name"] for s in self.index.series()))
 
     def video_meta(self, video_id: str) -> dict:
-        """Video metadata: id, src, title, width, height, fps, duration_seconds."""
+        """Video metadata: id, src, title, width, height, fps, duration_seconds.
+
+        If the video file is inside the package, also ``file`` (its path in
+        the package), ``sha256`` and ``size_bytes``.
+        """
         v = self._find_video(video_id)
         meta: dict[str, Any] = {"id": video_id, "src": v.get("contentUrl")}
+        vf = self.index.get(v.get("encoding"))
+        if vf:
+            meta["file"] = unquote(vf["@id"])
+            meta["sha256"] = vf.get("sha256")
+            meta["size_bytes"] = int(vf["contentSize"]) if "contentSize" in vf else None
         if "name" in v:
             meta["title"] = v["name"]
         for key in ("width", "height"):
@@ -259,6 +268,20 @@ class MediaPackageReader:
             f"Track '{track_name}' not available for video '{video_id}'. "
             f"Available: {', '.join(self.tracks_for_video(video_id))}"
         )
+
+    def open_video(self, video_id: str) -> IO[bytes]:
+        """Open the video file inside the package as a binary stream.
+
+        The stream reads from the archive in chunks, so large videos are not
+        loaded into memory. Raises ``KeyError`` if the video file is not in
+        the package (then ``video_meta(video_id)["src"]`` says where it is).
+        """
+        self._require_open()
+        assert self._zf is not None
+        path = self.video_meta(video_id).get("file")
+        if path is None:
+            raise KeyError(f"The file of video '{video_id}' is not in the package")
+        return self._zf.open(path)
 
     def read_video(self, video_id: str) -> dict[str, pd.DataFrame]:
         return {n: self.read_track(video_id, n) for n in self.tracks_for_video(video_id)}
