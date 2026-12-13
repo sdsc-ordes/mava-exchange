@@ -26,8 +26,8 @@ classifiers = [
 dependencies = [
     "pandas>=3.0.0",
     "pyarrow>=23.0.1",
+    "pyshacl>=0.40",
     "rdflib>=7.0",
-    "roc-validator>=0.14.0",
 ]
 
 [project.scripts]
@@ -39,6 +39,9 @@ docs = [
     "furo>=2025.12.19",
     "myst-parser>=5.0.0",
     "sphinx>=9.1.0",
+]
+rocrate = [
+    "roc-validator>=0.14.0",
 ]
 
 [project.urls]
@@ -59,6 +62,7 @@ dev = [
     "pip-audit>=2.0",
     "pylode>=3.6.1",
     "sphinx-autodoc-typehints>=3.9.8",
+    "roc-validator>=0.14.0",
 ]
 
 [build-system]

@@ -44,9 +44,9 @@ _DEFAULT_SETTINGS = {
     # each example overwrites test.mediapkg before reading it back.
     "suppress_health_check": [HealthCheck.too_slow, HealthCheck.function_scoped_fixture],
 }
-# roc-validator costs ~2 s per package, so the validator-oracle properties run
-# far fewer examples than the pure read/write fidelity properties.
-_VALIDATE_SETTINGS = {**_DEFAULT_SETTINGS, "max_examples": 5}
+# The validator oracle (pyshacl) is fast enough for the same number of
+# examples as the read/write fidelity properties.
+_VALIDATE_SETTINGS = _DEFAULT_SETTINGS
 
 
 # ─────────────────────────────────────────────
@@ -274,7 +274,7 @@ def test_region_series_roundtrip_fidelity(tmp_path, track_and_df):
 
 
 @given(track_and_df=observation_series_with_data())
-@settings(**{**_VALIDATE_SETTINGS, "max_examples": 3})
+@settings(**{**_VALIDATE_SETTINGS, "max_examples": 20})
 def test_multi_video_corpus_roundtrip_clean(tmp_path, track_and_df):
     """Same track type across multiple videos produces a valid corpus package."""
     track, df = track_and_df

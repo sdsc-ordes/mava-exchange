@@ -1782,8 +1782,8 @@ source = { editable = "." }
 dependencies = [
     { name = "pandas" },
     { name = "pyarrow" },
+    { name = "pyshacl" },
     { name = "rdflib" },
-    { name = "roc-validator" },
 ]
 
 [package.optional-dependencies]
@@ -1792,6 +1792,9 @@ docs = [
     { name = "myst-parser" },
     { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
     { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+]
+rocrate = [
+    { name = "roc-validator" },
 ]
 
 [package.dev-dependencies]
@@ -1803,6 +1806,7 @@ dev = [
     { name = "pylode" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "roc-validator" },
     { name = "ruff" },
     { name = "sphinx-autodoc-typehints" },
 ]
@@ -1813,11 +1817,12 @@ requires-dist = [
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=5.0.0" },
     { name = "pandas", specifier = ">=3.0.0" },
     { name = "pyarrow", specifier = ">=23.0.1" },
+    { name = "pyshacl", specifier = ">=0.40" },
     { name = "rdflib", specifier = ">=7.0" },
-    { name = "roc-validator", specifier = ">=0.14.0" },
+    { name = "roc-validator", marker = "extra == 'rocrate'", specifier = ">=0.14.0" },
     { name = "sphinx", marker = "extra == 'docs'", specifier = ">=9.1.0" },
 ]
-provides-extras = ["docs"]
+provides-extras = ["docs", "rocrate"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1828,6 +1833,7 @@ dev = [
     { name = "pylode", specifier = ">=3.6.1" },
     { name = "pytest", specifier = ">=8.4.2" },
     { name = "pytest-cov", specifier = ">=6.0" },
+    { name = "roc-validator", specifier = ">=0.14.0" },
     { name = "ruff", specifier = ">=0.15.1" },
     { name = "sphinx-autodoc-typehints", specifier = ">=3.9.8" },
 ]

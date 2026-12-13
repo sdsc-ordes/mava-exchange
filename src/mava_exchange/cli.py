@@ -167,8 +167,9 @@ def validate_cmd():
     """
     Validate a .mediapkg archive against the MAVA specification.
 
-    Checks package structure, manifest completeness, and Parquet data integrity.
-    Exits with code 0 if valid, 1 if invalid.
+    Checks the MAVA profile (SHACL), Parquet data and included video files.
+    With --rocrate, also checks the general RO-Crate 1.2 rules (needs the
+    ``rocrate`` extra). Exits with code 0 if valid, 1 if invalid.
 
     Examples
     --------
@@ -179,6 +180,10 @@ def validate_cmd():
     Strict validation (warns about optional fields)::
 
         mediapkg-validate corpus.mediapkg --strict
+
+    Also check the general RO-Crate 1.2 rules (slower)::
+
+        mediapkg-validate corpus.mediapkg --rocrate
 
     Use in CI/CD pipelines::
 
@@ -191,8 +196,11 @@ def validate_cmd():
     parser.add_argument("package", type=Path)
     parser.add_argument("--strict", action="store_true",
                         help="Warn about recommended but optional fields.")
+    parser.add_argument("--rocrate", action="store_true",
+                        help="Also check the RO-Crate 1.2 rules with roc-validator "
+                             "(pip install 'mava-exchange[rocrate]').")
     args = parser.parse_args()
 
-    result = validate_mediapkg(args.package, strict=args.strict)
+    result = validate_mediapkg(args.package, strict=args.strict, rocrate=args.rocrate)
     print(result.summary())
     sys.exit(0 if result.valid else 1)

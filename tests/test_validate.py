@@ -1,12 +1,14 @@
 """
 Tests for validate_mediapkg (validate.py).
 
-Metadata rules come from roc-validator (RO-Crate 1.2 + MAVA profile in
-spec/profiles); Parquet row checks are Python helpers tested directly.
+MAVA profile rules: SHACL shapes in spec/profiles, run with pyshacl.
+General RO-Crate 1.2 rules: roc-validator, only with rocrate=True.
+Parquet row checks: Python helpers, tested directly.
 """
 
 import io
 import json
+import socket
 import zipfile
 
 import pandas as pd
@@ -165,7 +167,7 @@ class TestPackages:
 
 
 class TestProfileRules:
-    """Each MAVA-profile MUST rule fires (via roc-validator)."""
+    """Each MAVA-profile MUST rule fires (via pyshacl)."""
 
     def _check(self, tmp_path, edit, needle):
         result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
@@ -256,3 +258,40 @@ class TestWithinDuration:
         result = validate_mediapkg(_valid_pkg(tmp_path, duration=1.5, shots_end=1.0))
         assert result.valid
         assert any("past the video's duration" in w for w in result.warnings)
+
+
+class TestRoCrateCheck:
+    """General RO-Crate 1.2 rules run only with rocrate=True (roc-validator)."""
+
+    def test_valid_package_passes_rocrate(self, tmp_path):
+        result = validate_mediapkg(_valid_pkg(tmp_path), rocrate=True)
+        assert result.valid, result.summary()
+
+    def test_rocrate_rule_only_with_flag(self, tmp_path):
+        def edit(md, by_id):
+            del by_id["./"]["datePublished"]
+        pkg = _mutate(_valid_pkg(tmp_path), edit)
+        assert validate_mediapkg(pkg).valid
+        result = validate_mediapkg(pkg, rocrate=True)
+        assert _errors(result, "datePublished"), result.summary()
+
+
+class TestFilesAndOffline:
+
+    def test_missing_series_file(self, tmp_path):
+        pkg = _valid_pkg(tmp_path)
+        out = tmp_path / "missing.mediapkg"
+        with zipfile.ZipFile(pkg) as zin, zipfile.ZipFile(out, "w") as zout:
+            for info in zin.infolist():
+                if info.filename != "v1/shots.parquet":
+                    zout.writestr(info.filename, zin.read(info))
+        assert _errors(validate_mediapkg(out), "v1/shots.parquet: series file listed")
+
+    def test_no_network(self, tmp_path, monkeypatch):
+        pkg = _valid_pkg(tmp_path)
+
+        def refuse(*args, **kwargs):
+            raise AssertionError("network access attempted")
+        monkeypatch.setattr(socket, "getaddrinfo", refuse)
+        assert validate_mediapkg(pkg).valid
+        assert validate_mediapkg(pkg, rocrate=True).valid

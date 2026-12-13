@@ -8,14 +8,24 @@ rdflib drop most triples). Override with ``base_uri``.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 from rdflib import Graph
 
 from .reader import CrateIndex
-from .validate import BUNDLED_DOCUMENTS
+from .writer import RO_CRATE_CONTEXT
 
 PACKAGE_BASE = "https://w3id.org/mava/package/"
+#: Remote JSON-LD documents served from the package instead of the network.
+BUNDLED_DOCUMENTS = {
+    RO_CRATE_CONTEXT: Path(__file__).resolve().parent / "contexts" / "ro-crate-1.2-context.jsonld",
+}
+
+
+def package_base(metadata: dict) -> str:
+    """Default base IRI of a package: ``https://w3id.org/mava/package/<uuid>/``."""
+    return f"{PACKAGE_BASE}{CrateIndex(metadata).package_id}/"
 
 
 def _inline_contexts(context: Any) -> Any:
@@ -30,7 +40,7 @@ def _inline_contexts(context: Any) -> Any:
 def metadata_graph(metadata: dict, base_uri: str | None = None) -> Graph:
     """Parse the crate metadata into an rdflib Graph."""
     if base_uri is None:
-        base_uri = f"{PACKAGE_BASE}{CrateIndex(metadata).package_id}/"
+        base_uri = package_base(metadata)
     doc = {**metadata, "@context": _inline_contexts(metadata.get("@context", []))}
     g = Graph()
     g.parse(data=json.dumps(doc), format="json-ld", base=base_uri)

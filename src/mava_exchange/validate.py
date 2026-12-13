@@ -1,11 +1,17 @@
 """
 Validate .mediapkg archives.
 
-Metadata: roc-validator with the RO-Crate 1.2 profile plus the MAVA profile
-(spec/profiles/mava/0.3, SHACL + one Python check). Runs offline: remote JSON-LD
-contexts are served from the bundled copy, every other HTTP request is refused.
+Three layers, all offline:
 
-Data: Parquet row checks stay in Python (roc-validator does not read files).
+1. MAVA profile (always): the SHACL shapes in ``spec/profiles/mava/0.3`` run
+   with pyshacl on the metadata graph, plus one Python check that SHACL
+   cannot express (toolDataModel holds a JSON object).
+2. Files (always): Parquet rows, and included video files against their
+   sha256 (Python).
+3. RO-Crate 1.2 (optional, ``rocrate=True``): roc-validator checks the
+   general RO-Crate rules. Needs the ``rocrate`` extra
+   (``pip install mava-exchange[rocrate]``). It only runs offline because
+   its HTTP session is replaced by one that serves the bundled context.
 """
 from __future__ import annotations
 
@@ -21,17 +27,19 @@ from urllib.parse import unquote
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-import requests
+from rdflib import Graph
+from rdflib.namespace import SH
 
+from .rdf import BUNDLED_DOCUMENTS, metadata_graph, package_base
 from .reader import CrateIndex, parse_duration
-from .writer import FORMAT_VERSION, METADATA_FILE, RO_CRATE_CONTEXT, sha256_of
+from .writer import FORMAT_VERSION, METADATA_FILE, sha256_of
 
 KNOWN_VERSIONS = {FORMAT_VERSION}
 PROFILE_TOKEN = f"mava-{FORMAT_VERSION}"
+RO_CRATE_PROFILE_TOKEN = "ro-crate-1.2"  # noqa: S105  (a profile name, not a secret)
 REGION_GEOMETRY_COLS = ("x", "y", "w", "h")
 
 _HERE = Path(__file__).resolve().parent
-BUNDLED_DOCUMENTS = {RO_CRATE_CONTEXT: _HERE / "contexts" / "ro-crate-1.2-context.jsonld"}
 #: URLs roc-validator asked for during the last validation (served or refused).
 REQUESTED_URLS: list[str] = []
 
@@ -83,27 +91,91 @@ class ValidationResult:
 
 
 # ─────────────────────────────────────────────
-# roc-validator (RO-Crate 1.2 + MAVA profile), offline
+# MAVA profile: pyshacl (always)
+# ─────────────────────────────────────────────
+
+_SHAPES_CACHE: dict[str, Graph] = {}
+
+
+def _shapes(level: str) -> Graph:
+    """The MAVA shapes of one level ("must" or "should"), parsed once."""
+    if level not in _SHAPES_CACHE:
+        g = Graph()
+        for ttl in sorted((profiles_path() / "mava" / FORMAT_VERSION / level).glob("*.ttl")):
+            g.parse(ttl, format="turtle")
+        _SHAPES_CACHE[level] = g
+    return _SHAPES_CACHE[level]
+
+
+def _short_node(node: Any, base: str) -> str:
+    text = unquote(str(node).removeprefix(base))
+    return text or "./"
+
+
+def _check_mava_profile(metadata: dict, result: ValidationResult, strict: bool) -> None:
+    from pyshacl import validate as shacl_validate  # noqa: PLC0415  (slow import)
+
+    data = metadata_graph(metadata)
+    base = package_base(metadata)
+    levels = [("must", result.error)] + ([("should", result.warning)] if strict else [])
+    for level, report in levels:
+        shapes = _shapes(level)
+        _, report_graph, _ = shacl_validate(
+            data, shacl_graph=shapes, advanced=True, allow_warnings=True)
+        messages = sorted({
+            f"{_short_node(report_graph.value(r, SH.focusNode), base)}: "
+            f"{report_graph.value(r, SH.resultMessage)}"
+            for r in report_graph.subjects(SH.resultSeverity, None)
+        })
+        for msg in messages:
+            report(f"{msg}  [{PROFILE_TOKEN}]")
+        result.checks += len(set(shapes.subjects(SH.path, None))) - len(messages)
+    _check_tool_data_model(metadata, result)
+
+
+def _check_tool_data_model(metadata: dict, result: ValidationResult) -> None:
+    """toolDataModel MUST be a string holding a JSON object (SHACL cannot parse JSON)."""
+    for entity in metadata.get("@graph", []):
+        value = entity.get("toolDataModel")
+        if value is None:
+            continue
+        try:
+            parsed = json.loads(value) if isinstance(value, str) else None
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            result.ok()
+        else:
+            result.error(f"{unquote(entity['@id'])}: toolDataModel MUST be a string "
+                         f"holding a JSON object  [{PROFILE_TOKEN}]")
+
+
+# ─────────────────────────────────────────────
+# RO-Crate 1.2: roc-validator (optional extra), offline
 # ─────────────────────────────────────────────
 
 
-class _BundledOnlySession(requests.Session):
-    """A requests session that never touches the network."""
+def _bundled_only_session() -> Any:
+    """A requests session that serves bundled documents and never goes online."""
+    import requests  # noqa: PLC0415  (comes with the rocrate extra)
 
-    def request(self, method, url, *args, **kwargs):
-        REQUESTED_URLS.append(url)
-        resp = requests.Response()
-        resp.url = url
-        resp.request = requests.Request(method, url).prepare()
-        path = BUNDLED_DOCUMENTS.get(url)
-        if path is not None:
-            resp.status_code = 200
-            resp._content = path.read_bytes()
-            resp.headers["Content-Type"] = "application/ld+json"
-        else:
-            resp.status_code = 504  # roc-validator's "offline cache miss"
-            resp._content = b""
-        return resp
+    class _BundledOnlySession(requests.Session):
+        def request(self, method, url, *args, **kwargs):  # type: ignore[override]
+            REQUESTED_URLS.append(url)
+            resp = requests.Response()
+            resp.url = url
+            resp.request = requests.Request(method, url).prepare()
+            path = BUNDLED_DOCUMENTS.get(url)
+            if path is not None:
+                resp.status_code = 200
+                resp._content = path.read_bytes()
+                resp.headers["Content-Type"] = "application/ld+json"
+            else:
+                resp.status_code = 504  # roc-validator's "offline cache miss"
+                resp._content = b""
+            return resp
+
+    return _BundledOnlySession()
 
 
 def _run_roc_validator(crate_dir: Path, strict: bool) -> tuple[list[Any], int]:
@@ -113,8 +185,7 @@ def _run_roc_validator(crate_dir: Path, strict: bool) -> tuple[list[Any], int]:
 
     settings = ValidationSettings(
         rocrate_uri=str(crate_dir),
-        profile_identifier=PROFILE_TOKEN,
-        extra_profiles_path=profiles_path(),
+        profile_identifier=RO_CRATE_PROFILE_TOKEN,  # MAVA rules run with pyshacl
         requirement_severity=Severity.RECOMMENDED if strict else Severity.REQUIRED,
         offline=True,  # also disables roc-validator's network cache warm-up
         cache_path=crate_dir.parent / "http-cache",
@@ -122,7 +193,7 @@ def _run_roc_validator(crate_dir: Path, strict: bool) -> tuple[list[Any], int]:
     )
     # Settings (re)built the HttpRequester singleton; swap in a session that
     # serves bundled contexts and refuses everything else.
-    HttpRequester().session = _BundledOnlySession()
+    HttpRequester().session = _bundled_only_session()
     result = services.validate(settings)
     issues = result.get_issues(Severity.RECOMMENDED if strict else Severity.REQUIRED)
     return issues, len(result.executed_checks)
@@ -137,8 +208,16 @@ def _short_entity(entity: str | None, crate_dir: Path) -> str:
     return entity[2:] if entity.startswith("./") and entity != "./" else entity
 
 
-def _check_metadata(crate_dir: Path, result: ValidationResult, strict: bool) -> None:
-    issues, executed = _run_roc_validator(crate_dir, strict)
+def _check_rocrate(zf: zipfile.ZipFile, result: ValidationResult, strict: bool) -> None:
+    try:
+        import rocrate_validator  # noqa: F401, PLC0415
+    except ImportError:
+        result.error("RO-Crate check needs roc-validator: pip install 'mava-exchange[rocrate]'")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        crate_dir = Path(tmp) / "crate"
+        zf.extractall(crate_dir)
+        issues, executed = _run_roc_validator(crate_dir, strict)
     result.checks += executed
     for issue in issues:
         check = issue.check
@@ -263,7 +342,8 @@ def _check_within_duration(path: str, df: pd.DataFrame, duration: float | None, 
 def _validate_series(zf: zipfile.ZipFile, index: CrateIndex, series: dict, result: ValidationResult) -> None:
     path = unquote(series["@id"])
     if path not in zf.namelist():
-        return  # roc-validator reports missing data entities
+        result.error(f"{path}: series file listed in the metadata is not in the package")
+        return
     print(f"  {path}...")
     cols = index.columns(series)
     pf = pq.ParquetFile(io.BytesIO(zf.read(path)))
@@ -296,11 +376,15 @@ def _reject_non_json_constant(token: str) -> None:
 # ─────────────────────────────────────────────
 
 
-def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationResult:
+def validate_mediapkg(
+    pkg_path: str | Path, strict: bool = False, rocrate: bool = False
+) -> ValidationResult:
     """
-    Validate a .mediapkg archive (RO-Crate 1.2 + MAVA profile + Parquet rows).
+    Validate a .mediapkg archive: MAVA profile, Parquet rows, video files.
 
-    ``strict`` also reports RO-Crate / MAVA SHOULD-level issues as warnings.
+    ``strict`` also reports SHOULD-level issues as warnings. ``rocrate``
+    additionally runs the general RO-Crate 1.2 rules with roc-validator
+    (needs the ``rocrate`` extra; slower).
     """
     result = ValidationResult()
     print(f"\n{'═' * 60}\n  Validating: {pkg_path}\n{'═' * 60}")
@@ -312,7 +396,7 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
         result.error(f"Not a valid ZIP archive: {pkg_path}")
         return result
 
-    with zipfile.ZipFile(pkg_path, "r") as zf, tempfile.TemporaryDirectory() as tmp:
+    with zipfile.ZipFile(pkg_path, "r") as zf:
         if METADATA_FILE not in zf.namelist():
             result.error(f"{METADATA_FILE} not found at root of archive")
             return result
@@ -324,10 +408,11 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
             return result
         result.ok()
 
-        crate_dir = Path(tmp) / "crate"
-        zf.extractall(crate_dir)
-        print("\nMetadata (roc-validator: ro-crate-1.2 + mava-0.3)...")
-        _check_metadata(crate_dir, result, strict)
+        print(f"\nMetadata ({PROFILE_TOKEN} profile, pyshacl)...")
+        _check_mava_profile(metadata, result, strict)
+        if rocrate:
+            print(f"\nMetadata ({RO_CRATE_PROFILE_TOKEN}, roc-validator)...")
+            _check_rocrate(zf, result, strict)
 
         print("\nParquet files:")
         index = CrateIndex(metadata)
