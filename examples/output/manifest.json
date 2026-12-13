@@ -9,11 +9,11 @@
       "mava": "https://w3id.org/mava/ontology#",
       "start_seconds": {
         "@id": "mava:atTime",
-        "@type": "xsd:decimal"
+        "@type": "xsd:double"
       },
       "end_seconds": {
         "@id": "mava:endTime",
-        "@type": "xsd:decimal"
+        "@type": "xsd:double"
       },
       "annotations": {
         "@id": "mava:stringValue",
@@ -21,27 +21,27 @@
       },
       "numericValue": {
         "@id": "mava:numericValue",
-        "@type": "xsd:decimal"
+        "@type": "xsd:double"
       },
       "x": {
         "@id": "mava:x",
-        "@type": "xsd:decimal"
+        "@type": "xsd:double"
       },
       "y": {
         "@id": "mava:y",
-        "@type": "xsd:decimal"
+        "@type": "xsd:double"
       },
       "w": {
         "@id": "mava:width",
-        "@type": "xsd:decimal"
+        "@type": "xsd:double"
       },
       "h": {
         "@id": "mava:height",
-        "@type": "xsd:decimal"
+        "@type": "xsd:double"
       },
       "det_score": {
         "@id": "mava:detectionScore",
-        "@type": "xsd:decimal"
+        "@type": "xsd:double"
       },
       "cluster_id": {
         "@id": "mava:clusterId",

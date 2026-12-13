@@ -146,7 +146,7 @@ mava:ObservationSeriesShape a sh:NodeShape ;
     sh:property [
         sh:path        mava:samplingInterval ;
         sh:maxCount    1 ;
-        sh:datatype    xsd:decimal ;
+        sh:datatype    xsd:double ;
         sh:minExclusive 0 ;
         sh:message   "Optional. If present, must be a positive number." ;
     ] .
@@ -178,7 +178,7 @@ mava:RegionSeriesShape a sh:NodeShape ;
     sh:property [
         sh:path        mava:samplingInterval ;
         sh:maxCount    1 ;
-        sh:datatype    xsd:decimal ;
+        sh:datatype    xsd:double ;
         sh:minExclusive 0 ;
         sh:message   "Optional. If present, must be a positive number." ;
     ] .
@@ -347,7 +347,7 @@ mava:ObservationPointShape a sh:NodeShape ;
         sh:path         mava:atTime ;
         sh:minCount     1 ;
         sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
+        sh:datatype     xsd:double ;
         sh:minInclusive 0 ;
         sh:message "Exactly one time value, non-negative." ;
     ] ;
@@ -362,7 +362,7 @@ mava:ObservationPointShape a sh:NodeShape ;
     sh:property [
         sh:path      mava:numericValue ;
         sh:minCount  1 ;
-        sh:datatype  xsd:decimal ;
+        sh:datatype  xsd:double ;
         sh:message "Must have at least one numeric value." ;
     ] .
 
@@ -381,7 +381,7 @@ mava:RegionDetectionShape a sh:NodeShape ;
         sh:path         mava:atTime ;
         sh:minCount     1 ;
         sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
+        sh:datatype     xsd:double ;
         sh:minInclusive 0 ;
         sh:message "Exactly one time value, non-negative." ;
     ] ;
@@ -397,34 +397,34 @@ mava:RegionDetectionShape a sh:NodeShape ;
         sh:path      mava:x ;
         sh:minCount  1 ;
         sh:maxCount  1 ;
-        sh:datatype  xsd:decimal ;
+        sh:datatype  xsd:double ;
     ] ;
 
     sh:property [
         sh:path      mava:y ;
         sh:minCount  1 ;
         sh:maxCount  1 ;
-        sh:datatype  xsd:decimal ;
+        sh:datatype  xsd:double ;
     ] ;
 
     sh:property [
         sh:path      mava:width ;
         sh:minCount  1 ;
         sh:maxCount  1 ;
-        sh:datatype  xsd:decimal ;
+        sh:datatype  xsd:double ;
     ] ;
 
     sh:property [
         sh:path      mava:height ;
         sh:minCount  1 ;
         sh:maxCount  1 ;
-        sh:datatype  xsd:decimal ;
+        sh:datatype  xsd:double ;
     ] ;
 
     sh:property [
         sh:path         mava:detectionScore ;
         sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
+        sh:datatype     xsd:double ;
         sh:minInclusive 0 ;
         sh:maxInclusive 1 ;
         sh:message "Detection confidence in [0,1]." ;
@@ -458,7 +458,7 @@ mava:AnnotationShape a sh:NodeShape ;
         sh:path         mava:startTime ;
         sh:minCount     1 ;
         sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
+        sh:datatype     xsd:double ;
         sh:minInclusive 0 ;
         sh:message      "Exactly one start time, non-negative." ;
     ] ;
@@ -467,7 +467,7 @@ mava:AnnotationShape a sh:NodeShape ;
         sh:path         mava:endTime ;
         sh:minCount     1 ;
         sh:maxCount     1 ;
-        sh:datatype     xsd:decimal ;
+        sh:datatype     xsd:double ;
         sh:minInclusive 0 ;
         sh:message      "Exactly one end time, non-negative. Must be greater than start time (constraint not enforced by SHACL)." ;
     ] .

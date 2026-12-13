@@ -73,7 +73,7 @@ def _add_scalar_series(g, track_name, track_def, MAVA, EX) -> None:
     series_uri = EX[f"series_{track_name}"]
     if "sampling_interval_seconds" in track_def:
                 g.add((series_uri, MAVA.samplingInterval,
-                       Literal(track_def["sampling_interval_seconds"], datatype=XSD.decimal)))
+                       Literal(track_def["sampling_interval_seconds"], datatype=XSD.double)))
 
     _add_dimensions(g, series_uri, track_name, track_def, MAVA, EX)
 
