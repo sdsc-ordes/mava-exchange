@@ -33,8 +33,17 @@ and this project adheres to
   runs past the 90 s clip any more (shots, shot sizes, face emotions and the
   transcript ended up to 5.5 s after it). The Silent Child entry now declares
   the clip's frame size (1280 × 720) instead of the source film's.
+- The RDF export could write an invalid number: a small sampling interval such
+  as 0.00001 came out as `"1e-05"^^xsd:decimal`, and decimals do not allow
+  exponent notation. It is now an `xsd:double`.
 
 ### Changed
+
+- **Breaking for RDF consumers:** numbers are typed `xsd:double` instead of
+  `xsd:decimal`, matching how they are stored (Parquet `DOUBLE`). This applies
+  to the ontology ranges, the SHACL shapes, the ontology's examples and the
+  JSON-LD context written into new packages. Packages written earlier keep
+  `xsd:decimal` in their embedded context; they still validate and read.
 
 - **Breaking for RDF consumers:** the ontology namespace moved from the
   placeholder `http://example.org/mava/ontology#` to

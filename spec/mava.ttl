@@ -136,8 +136,8 @@ mava:Annotation a owl:Class ;
 # Every AnnotationSegment and AnnotationListSegment is an Annotation:
 # a time interval with a start and an end time.
 ex:face_emotions_row_3 a mava:AnnotationSegment ;
-    mava:startTime 40.2 ;
-    mava:endTime 43.96 .
+    mava:startTime "40.2"^^xsd:double ;
+    mava:endTime "43.96"^^xsd:double .
 """ .
 
 mava:AnnotationSegment a owl:Class ;
@@ -149,8 +149,8 @@ mava:AnnotationSegment a owl:Class ;
 # start_seconds = 40.2, end_seconds = 43.96, annotations = "Emotion::Sad"
 ex:face_emotions_row_3 a mava:AnnotationSegment ;
     mava:belongsToAnnotationSeries ex:series_face_emotions ;
-    mava:startTime 40.2 ;
-    mava:endTime 43.96 ;
+    mava:startTime "40.2"^^xsd:double ;
+    mava:endTime "43.96"^^xsd:double ;
     mava:stringValue "Emotion::Sad" .
 """ .
 
@@ -163,8 +163,8 @@ mava:AnnotationListSegment a owl:Class ;
 # start_seconds = 12.0, end_seconds = 18.5, annotations = ["outdoor", "man-made"]
 ex:scene_tags_row_0 a mava:AnnotationListSegment ;
     mava:belongsToAnnotationSeries ex:series_scene_tags ;
-    mava:startTime 12.0 ;
-    mava:endTime 18.5 ;
+    mava:startTime "12.0"^^xsd:double ;
+    mava:endTime "18.5"^^xsd:double ;
     mava:listValue "outdoor", "man-made" .
 """ .
 
@@ -175,7 +175,7 @@ mava:ObservationSeries a owl:Class ;
 # manifest.json, track "happy": "type": "mava:ObservationSeries"
 ex:series_happy a mava:ObservationSeries ;
     mava:seriesDescription "Happy" ;
-    mava:samplingInterval 0.5 ;
+    mava:samplingInterval "0.5"^^xsd:double ;
     mava:hasDimension ex:dim_happy_score .
 """ .
 
@@ -186,8 +186,8 @@ mava:ObservationPoint a owl:Class ;
 # tagesschau/happy.parquet, one row: start_seconds = 8.5, score = 0.99962
 ex:happy_row_11 a mava:ObservationPoint ;
     mava:belongsToObservationSeries ex:series_happy ;
-    mava:atTime 8.5 ;
-    mava:numericValue 0.99962 .
+    mava:atTime "8.5"^^xsd:double ;
+    mava:numericValue "0.99962"^^xsd:double .
 """ .
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -320,7 +320,7 @@ mava:samplingInterval a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # manifest.json, track "happy": "sampling_interval_seconds": 0.5
-ex:series_happy mava:samplingInterval 0.5 .
+ex:series_happy mava:samplingInterval "0.5"^^xsd:double .
 """ .
 
 # ───────────────────────────────────────────────────────────────────────
@@ -392,7 +392,7 @@ mava:atTime a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # tagesschau/happy.parquet, one row: start_seconds = 8.5
-ex:happy_row_11 mava:atTime 8.5 .
+ex:happy_row_11 mava:atTime "8.5"^^xsd:double .
 """ .
 
 mava:startTime a owl:DatatypeProperty ;
@@ -402,7 +402,7 @@ mava:startTime a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # tagesschau/whisper_transcript.parquet, one row: start_seconds = 25.0
-ex:whisper_transcript_row_4 mava:startTime 25.0 .
+ex:whisper_transcript_row_4 mava:startTime "25.0"^^xsd:double .
 """ .
 
 mava:endTime a owl:DatatypeProperty ;
@@ -412,7 +412,7 @@ mava:endTime a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # tagesschau/whisper_transcript.parquet, one row: end_seconds = 29.0
-ex:whisper_transcript_row_4 mava:endTime 29.0 .
+ex:whisper_transcript_row_4 mava:endTime "29.0"^^xsd:double .
 """ .
 
 
@@ -430,7 +430,7 @@ mava:numericValue a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # tagesschau/happy.parquet, one row: score = 0.99962
-ex:happy_row_11 mava:numericValue 0.99962 .
+ex:happy_row_11 mava:numericValue "0.99962"^^xsd:double .
 """ .
 
 mava:stringValue a owl:DatatypeProperty ;
@@ -486,12 +486,12 @@ mava:RegionDetection a owl:Class ;
 # det_score = 0.8511, cluster_id = 3, label = null
 ex:face_regions_row_1 a mava:RegionDetection ;
     mava:belongsToRegionSeries ex:series_face_regions ;
-    mava:atTime 0.5 ;
-    mava:x 0.258594 ;
-    mava:y 0.248611 ;
-    mava:width 0.163802 ;
-    mava:height 0.425926 ;
-    mava:detectionScore 0.8511 ;
+    mava:atTime "0.5"^^xsd:double ;
+    mava:x "0.258594"^^xsd:double ;
+    mava:y "0.248611"^^xsd:double ;
+    mava:width "0.163802"^^xsd:double ;
+    mava:height "0.425926"^^xsd:double ;
+    mava:detectionScore "0.8511"^^xsd:double ;
     mava:clusterId 3 .
 """ .
 
@@ -512,7 +512,7 @@ mava:x a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # silent_child/face_regions.parquet, one row: x = 0.258594
-ex:face_regions_row_1 mava:x 0.258594 .
+ex:face_regions_row_1 mava:x "0.258594"^^xsd:double .
 """ .
 
 mava:y a owl:DatatypeProperty ;
@@ -522,7 +522,7 @@ mava:y a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # silent_child/face_regions.parquet, one row: y = 0.248611
-ex:face_regions_row_1 mava:y 0.248611 .
+ex:face_regions_row_1 mava:y "0.248611"^^xsd:double .
 """ .
 
 mava:width a owl:DatatypeProperty ;
@@ -532,7 +532,7 @@ mava:width a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # silent_child/face_regions.parquet, one row: w = 0.163802
-ex:face_regions_row_1 mava:width 0.163802 .
+ex:face_regions_row_1 mava:width "0.163802"^^xsd:double .
 """ .
 
 mava:height a owl:DatatypeProperty ;
@@ -542,7 +542,7 @@ mava:height a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # silent_child/face_regions.parquet, one row: h = 0.425926
-ex:face_regions_row_1 mava:height 0.425926 .
+ex:face_regions_row_1 mava:height "0.425926"^^xsd:double .
 """ .
 
 mava:detectionScore a owl:DatatypeProperty ;
@@ -552,7 +552,7 @@ mava:detectionScore a owl:DatatypeProperty ;
     rdfs:range   xsd:double ;
     skos:example """
 # silent_child/face_regions.parquet, one row: det_score = 0.8511
-ex:face_regions_row_1 mava:detectionScore 0.8511 .
+ex:face_regions_row_1 mava:detectionScore "0.8511"^^xsd:double .
 """ .
 
 mava:clusterId a owl:DatatypeProperty ;
