@@ -204,12 +204,16 @@ async function loadPackage(file) {
     const arrayBuffer = await file.arrayBuffer()
     const zip = await JSZip.loadAsync(arrayBuffer)
 
-    const manifestFile = zip.file("manifest.json")
-    if (!manifestFile) {
-      throw new Error("manifest.json not found in package")
+    // 0.3 = RO-Crate (ro-crate-metadata.json), else 0.2 (manifest.json);
+    // adapter.js maps either to the 0.2 manifest shape used below.
+    const format = globalThis.mavaAdapter.FORMATS.find((f) =>
+      zip.file(f.fileName),
+    )
+    if (!format) {
+      throw new Error("neither ro-crate-metadata.json nor manifest.json found")
     }
-    const manifestText = await manifestFile.async("text")
-    const manifest = JSON.parse(manifestText)
+    const manifestText = await zip.file(format.fileName).async("text")
+    const manifest = format.toManifest(JSON.parse(manifestText))
 
     currentPackage = { manifest, zip, name: file.name }
 

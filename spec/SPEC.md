@@ -14,7 +14,8 @@ descriptor, flattened compacted JSON-LD, root data entity, data entities,
 contextual entities, licensing, ...) applies unchanged and is not repeated here.
 This document lists only the MAVA additions. The machine-checkable form of each
 MUST/SHOULD below lives in `spec/profiles/mava/0.3/` (SHACL + one Python check,
-run by roc-validator); Parquet row rules (§6) are checked by `mediapkg-validate`.
+run by roc-validator); Parquet row rules (§6) are checked by
+`mediapkg-validate`.
 
 - Media type: `application/vnd.mava.mediapkg+zip` (provisional); extension
   `.mediapkg`.
@@ -24,8 +25,8 @@ run by roc-validator); Parquet row rules (§6) are checked by `mediapkg-validate
 ## 2. Root data entity
 
 - MUST have `conformsTo` → `https://w3id.org/mava/profile/0.3`.
-- MUST have `identifier` → a `PropertyValue` whose `value` is
-  `urn:uuid:<uuid>`; the UUID identifies the package across copies.
+- MUST have `identifier` → a `PropertyValue` whose `value` is `urn:uuid:<uuid>`;
+  the UUID identifies the package across copies.
 - MUST be `about` one or more `VideoObject` entities (and nothing else).
 - SHOULD `mentions` every `CreateAction` of §5.
 
@@ -33,10 +34,10 @@ run by roc-validator); Parquet row rules (§6) are checked by `mediapkg-validate
 
 One `VideoObject` contextual entity per video, `@id` `#<video_id>`.
 
-- MUST have exactly one `contentUrl` (the video; the video file itself is not
-  in the package).
-- MAY have `name`, `width`, `height`, `duration` (ISO 8601) and
-  `mava:frameRate` (`xsd:double`, at most one).
+- MUST have exactly one `contentUrl` (the video; the video file itself is not in
+  the package).
+- MAY have `name`, `width`, `height`, `duration` (ISO 8601) and `mava:frameRate`
+  (`xsd:double`, at most one).
 
 ## 4. Series
 
@@ -50,8 +51,8 @@ typed with exactly one of `mava:AnnotationSeries`, `mava:AnnotationListSeries`,
 - MUST list its columns in `variableMeasured` (§4.1).
 - MAY have `mava:samplingInterval` (`xsd:double`, seconds); Observation- and
   RegionSeries SHOULD.
-- MAY have one `mava:hasParent` → another series File about the same video;
-  the parent chain MUST NOT contain a cycle.
+- MAY have one `mava:hasParent` → another series File about the same video; the
+  parent chain MUST NOT contain a cycle.
 
 ### 4.1 Columns
 
@@ -61,11 +62,11 @@ exactly one `name` (the Parquet column name), exactly one integer `position`
 column carries) and exactly one `csvw:datatype` IRI. Column names MUST be unique
 within a series. The column at position 0 MUST be `start_seconds`.
 
-| Series type          | Required columns                                   |
-| -------------------- | -------------------------------------------------- |
-| AnnotationSeries     | `start_seconds`, `end_seconds`, `annotations`      |
-| AnnotationListSeries | `start_seconds`, `end_seconds`, `annotations`      |
-| ObservationSeries    | `start_seconds`, ≥ 1 Dimension                     |
+| Series type          | Required columns                                      |
+| -------------------- | ----------------------------------------------------- |
+| AnnotationSeries     | `start_seconds`, `end_seconds`, `annotations`         |
+| AnnotationListSeries | `start_seconds`, `end_seconds`, `annotations`         |
+| ObservationSeries    | `start_seconds`, ≥ 1 Dimension                        |
 | RegionSeries         | `start_seconds`, ≥ 1 Dimension, `cluster_id`, `label` |
 
 A **Dimension** column is additionally typed `mava:Dimension`; it SHOULD have a
@@ -76,8 +77,8 @@ A **Dimension** column is additionally typed `mava:Dimension`; it SHOULD have a
 A series produced by a tool or derived from other series is the `result` of a
 `CreateAction`.
 
-- `object` MUST reference the source series Files (derived) or the
-  `VideoObject` (produced directly from the video).
+- `object` MUST reference the source series Files (derived) or the `VideoObject`
+  (produced directly from the video).
 - If `object` references series Files, the action MUST have
   `mava:derivationMethod` (e.g. `argmax`, `cluster_to_scalar`).
 - `instrument` MAY reference one `SoftwareApplication` (RO-Crate requires its
