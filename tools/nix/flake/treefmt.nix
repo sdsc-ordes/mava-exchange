@@ -3,7 +3,10 @@
   # Used to find the project root
   projectRootFile = ".git/config";
 
-  settings.global.excludes = [ "external/*" ];
+  settings.global.excludes = [
+    "external/*"
+    "examples/output/*"
+  ];
 
   # Markdown, JSON, YAML, etc.
   programs.prettier.enable = true;

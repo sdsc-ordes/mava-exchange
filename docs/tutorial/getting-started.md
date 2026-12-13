@@ -568,8 +568,9 @@ cat corpus_contents/manifest.json
 ```
 
 The `manifest.json` is human-readable JSON containing all metadata, the JSON-LD
-context mapping column names to the MAVA ontology, and the file inventory. See
-`spec/SPEC.md` for the full format specification.
+context mapping column names to the MAVA ontology, and the file inventory. The
+[Example manifest](../example-manifest.md) page shows the complete manifest of
+the example corpus. See `spec/SPEC.md` for the full format specification.
 
 ---
 

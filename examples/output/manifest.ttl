@@ -1,0 +1,307 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ex: <http://example.org/data/> .
+@prefix mava: <https://w3id.org/mava/ontology#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:package a mava:MediaPackage ;
+    dcterms:created "2025-01-01T00:00:00+00:00"^^xsd:dateTime ;
+    dcterms:description "Example corpus: real segments (tagesschau hierarchy, silent_child face regions)." ;
+    mava:hasVideo ex:video_silent_child,
+        ex:video_tagesschau .
+
+ex:dim_anchor_daubner_score a mava:Dimension ;
+    mava:dimensionDescription "Anchor: Daubner" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_close_up_score a mava:Dimension ;
+    mava:dimensionDescription "Close-Up" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_dominant_colors_b a mava:Dimension ;
+    mava:dimensionDescription "Component b" ;
+    mava:dimensionName "b" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_dominant_colors_g a mava:Dimension ;
+    mava:dimensionDescription "Component g" ;
+    mava:dimensionName "g" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_dominant_colors_r a mava:Dimension ;
+    mava:dimensionDescription "Component r" ;
+    mava:dimensionName "r" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_face_regions_det_score a mava:Dimension ;
+    mava:dimensionDescription "Detection confidence" ;
+    mava:dimensionName "det_score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_face_regions_h a mava:Dimension ;
+    mava:dimensionDescription "Box height (normalized)" ;
+    mava:dimensionName "h" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_face_regions_w a mava:Dimension ;
+    mava:dimensionDescription "Box width (normalized)" ;
+    mava:dimensionName "w" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_face_regions_x a mava:Dimension ;
+    mava:dimensionDescription "Box left edge (normalized)" ;
+    mava:dimensionName "x" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_face_regions_y a mava:Dimension ;
+    mava:dimensionDescription "Box top edge (normalized)" ;
+    mava:dimensionName "y" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_happy_score a mava:Dimension ;
+    mava:dimensionDescription "Happy" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_joanne_score a mava:Dimension ;
+    mava:dimensionDescription "Joanne" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_long_shot_score a mava:Dimension ;
+    mava:dimensionDescription "Long Shot" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_medium_shot_score a mava:Dimension ;
+    mava:dimensionDescription "Medium Shot" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_neutral_score a mava:Dimension ;
+    mava:dimensionDescription "Neutral" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_paul_score a mava:Dimension ;
+    mava:dimensionDescription "Paul" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_rms_volume_rms a mava:Dimension ;
+    mava:dimensionDescription "RMS Volume" ;
+    mava:dimensionName "rms" ;
+    mava:valueRange ">=0" .
+
+ex:dim_sad_score a mava:Dimension ;
+    mava:dimensionDescription "Sad" ;
+    mava:dimensionName "score" ;
+    mava:valueRange "[0,1]" .
+
+ex:dim_shot_density_density a mava:Dimension ;
+    mava:dimensionDescription "Shot Density" ;
+    mava:dimensionName "density" ;
+    mava:valueRange "[0,1]" .
+
+ex:series_anchor_daubner a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_anchor_daubner_score ;
+    mava:hasToolDataModel <http://example.org/data/series_anchor_daubner/tool-data-model/tibava> ;
+    mava:samplingInterval 0.5 ;
+    mava:seriesDescription "Anchor: Daubner" .
+
+<http://example.org/data/series_anchor_daubner/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<http://example.org/data/series_close_up/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+ex:series_dominant_colors a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_dominant_colors_b,
+        ex:dim_dominant_colors_g,
+        ex:dim_dominant_colors_r ;
+    mava:hasParent ex:series_shots ;
+    mava:hasToolDataModel <http://example.org/data/series_dominant_colors/tool-data-model/tibava> ;
+    mava:samplingInterval 0.5 ;
+    mava:seriesDescription "Dominant Color(s)" .
+
+<http://example.org/data/series_dominant_colors/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"RGB_HIST\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<http://example.org/data/series_happy/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+ex:series_joanne a mava:ObservationSeries ;
+    mava:derivationMethod "cluster_to_scalar" ;
+    mava:derivedFrom ex:series_face_regions ;
+    mava:hasDimension ex:dim_joanne_score ;
+    mava:hasParent ex:series_person_identification ;
+    mava:hasToolDataModel <http://example.org/data/series_joanne/tool-data-model/tibava> ;
+    mava:samplingInterval 0.5 ;
+    mava:seriesDescription "Joanne" .
+
+<http://example.org/data/series_joanne/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<http://example.org/data/series_long_shot/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<http://example.org/data/series_medium_shot/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<http://example.org/data/series_neutral/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+ex:series_paul a mava:ObservationSeries ;
+    mava:derivationMethod "cluster_to_scalar" ;
+    mava:derivedFrom ex:series_face_regions ;
+    mava:hasDimension ex:dim_paul_score ;
+    mava:hasParent ex:series_person_identification ;
+    mava:hasToolDataModel <http://example.org/data/series_paul/tool-data-model/tibava> ;
+    mava:samplingInterval 0.5 ;
+    mava:seriesDescription "Paul" .
+
+<http://example.org/data/series_paul/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+ex:series_rms_volume a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_rms_volume_rms ;
+    mava:hasParent ex:series_whisper_transcript ;
+    mava:hasToolDataModel <http://example.org/data/series_rms_volume/tool-data-model/tibava> ;
+    mava:samplingInterval 0.064 ;
+    mava:seriesDescription "RMS Volume" .
+
+<http://example.org/data/series_rms_volume/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<http://example.org/data/series_sad/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+ex:series_shot_density a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_shot_density_density ;
+    mava:hasParent ex:series_shots ;
+    mava:hasToolDataModel <http://example.org/data/series_shot_density/tool-data-model/tibava> ;
+    mava:samplingInterval 0.1 ;
+    mava:seriesDescription "Shot Density" .
+
+<http://example.org/data/series_shot_density/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+ex:series_shots_modified a mava:AnnotationSeries ;
+    mava:derivationMethod "manual" ;
+    mava:derivedFrom ex:series_shots ;
+    mava:seriesDescription "Shots-modified" .
+
+ex:video_silent_child a mava:Video ;
+    dcterms:source ex:silent_child.mp4 ;
+    mava:hasAnalysis ex:series_face_regions,
+        ex:series_joanne,
+        ex:series_paul,
+        ex:series_person_identification,
+        ex:series_shots .
+
+ex:video_tagesschau a mava:Video ;
+    dcterms:source ex:tagesschau.mp4 ;
+    mava:hasAnalysis ex:series_anchor_daubner,
+        ex:series_close_up,
+        ex:series_dominant_colors,
+        ex:series_face_emotions,
+        ex:series_happy,
+        ex:series_long_shot,
+        ex:series_medium_shot,
+        ex:series_neutral,
+        ex:series_rms_volume,
+        ex:series_sad,
+        ex:series_shot_density,
+        ex:series_shot_sizes,
+        ex:series_shots,
+        ex:series_shots_modified,
+        ex:series_whisper_transcript .
+
+ex:series_close_up a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_close_up_score ;
+    mava:hasParent ex:series_shot_sizes ;
+    mava:hasToolDataModel <http://example.org/data/series_close_up/tool-data-model/tibava> ;
+    mava:samplingInterval 0.2 ;
+    mava:seriesDescription "Close-Up" .
+
+ex:series_happy a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_happy_score ;
+    mava:hasParent ex:series_face_emotions ;
+    mava:hasToolDataModel <http://example.org/data/series_happy/tool-data-model/tibava> ;
+    mava:samplingInterval 0.5 ;
+    mava:seriesDescription "Happy" .
+
+ex:series_long_shot a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_long_shot_score ;
+    mava:hasParent ex:series_shot_sizes ;
+    mava:hasToolDataModel <http://example.org/data/series_long_shot/tool-data-model/tibava> ;
+    mava:samplingInterval 0.2 ;
+    mava:seriesDescription "Long Shot" .
+
+ex:series_medium_shot a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_medium_shot_score ;
+    mava:hasParent ex:series_shot_sizes ;
+    mava:hasToolDataModel <http://example.org/data/series_medium_shot/tool-data-model/tibava> ;
+    mava:samplingInterval 0.2 ;
+    mava:seriesDescription "Medium Shot" .
+
+ex:series_neutral a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_neutral_score ;
+    mava:hasParent ex:series_face_emotions ;
+    mava:hasToolDataModel <http://example.org/data/series_neutral/tool-data-model/tibava> ;
+    mava:samplingInterval 0.5 ;
+    mava:seriesDescription "Neutral" .
+
+ex:series_sad a mava:ObservationSeries ;
+    mava:hasDimension ex:dim_sad_score ;
+    mava:hasParent ex:series_face_emotions ;
+    mava:hasToolDataModel <http://example.org/data/series_sad/tool-data-model/tibava> ;
+    mava:samplingInterval 0.5 ;
+    mava:seriesDescription "Sad" .
+
+ex:series_whisper_transcript a mava:AnnotationSeries ;
+    mava:seriesDescription "Whisper Transcript" .
+
+ex:series_face_regions a mava:RegionSeries ;
+    mava:hasDimension ex:dim_face_regions_det_score,
+        ex:dim_face_regions_h,
+        ex:dim_face_regions_w,
+        ex:dim_face_regions_x,
+        ex:dim_face_regions_y ;
+    mava:samplingInterval 0.5 ;
+    mava:seriesDescription "Per-frame face bounding boxes, normalized to [0,1] of the frame, top-left origin. One row per detection." .
+
+ex:series_person_identification a mava:AnnotationSeries ;
+    mava:seriesDescription "Person Identification" .
+
+ex:series_face_emotions a mava:AnnotationSeries ;
+    mava:derivationMethod "argmax" ;
+    mava:derivedFrom ex:series_happy,
+        ex:series_neutral,
+        ex:series_sad ;
+    mava:seriesDescription "Face Emotions" .
+
+ex:series_shot_sizes a mava:AnnotationSeries ;
+    mava:derivationMethod "argmax" ;
+    mava:derivedFrom ex:series_close_up,
+        ex:series_long_shot,
+        ex:series_medium_shot ;
+    mava:hasParent ex:series_shots ;
+    mava:seriesDescription "Shot Sizes" .
+
+ex:series_shots a mava:AnnotationSeries ;
+    mava:seriesDescription "Shots" .

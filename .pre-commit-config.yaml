@@ -1,3 +1,5 @@
+exclude: ^examples/output/
+
 repos:
   - repo: builtin
     hooks:
