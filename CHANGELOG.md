@@ -36,6 +36,9 @@ and this project adheres to
 - The RDF export could write an invalid number: a small sampling interval such
   as 0.00001 came out as `"1e-05"^^xsd:decimal`, and decimals do not allow
   exponent notation. It is now an `xsd:double`.
+- Ontology: `mava:samplingInterval` applies to `RegionSeries` as well as
+  `ObservationSeries`, as the spec and the SHACL shapes already said. Before,
+  its domain named `ObservationSeries` only.
 
 ### Changed
 

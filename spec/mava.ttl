@@ -315,8 +315,8 @@ ex:series_shot_density mava:seriesDescription "Shot Density" .
 
 mava:samplingInterval a owl:DatatypeProperty ;
     rdfs:label   "sampling interval" ;
-    rdfs:comment "For ObservationSeries: the interval between samples in seconds, e.g. 0.5." ;
-    rdfs:domain  mava:ObservationSeries ;
+    rdfs:comment "For ObservationSeries and RegionSeries: the interval between samples in seconds, e.g. 0.5." ;
+    rdfs:domain  [ owl:unionOf (mava:ObservationSeries mava:RegionSeries) ] ;
     rdfs:range   xsd:double ;
     skos:example """
 # manifest.json, track "happy": "sampling_interval_seconds": 0.5
