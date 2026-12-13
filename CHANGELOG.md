@@ -39,6 +39,9 @@ and this project adheres to
 - Ontology: `mava:samplingInterval` applies to `RegionSeries` as well as
   `ObservationSeries`, as the spec and the SHACL shapes already said. Before,
   its domain named `ObservationSeries` only.
+- The ontology now says that the rows of the Parquet files are described in its
+  terms (for example `mava:ObservationPoint`) but never converted to RDF: only
+  the package metadata is RDF. This was always how the library worked.
 
 ### Changed
 
