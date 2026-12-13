@@ -73,6 +73,7 @@ pylode +args='':
 [group('usage')]
 example:
     uv run examples/scripts/build_mediapkg.py
+    just examples::extract-manifest
 
 # Serve the standalone .mediapkg viewer locally (needs internet for CDN libs).
 [group('usage')]

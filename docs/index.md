@@ -65,5 +65,6 @@ reference-guide/index
 
 specification
 ontology
+example-manifest
 viewer
 ```

@@ -25,6 +25,7 @@ extensions = [
     'sphinx.ext.napoleon',       # Support NumPy/Google docstrings
     'sphinx.ext.intersphinx',    # Link to other docs
     'myst_parser',               # Parse Markdown
+    'sphinx_design',             # Dropdowns and tabs (example manifest page)
 ]
 
 # Autosummary: tells Sphinx to auto-create detailed pages

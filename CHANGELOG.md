@@ -10,6 +10,14 @@ and this project adheres to
 
 ### Added
 
+- The example corpus's manifest is committed as text next to the package:
+  `examples/output/manifest.json` (as stored in the package) and
+  `examples/output/manifest.ttl` (its turtle serialization as it is better human
+  readable): that way format changes show up as readable diffs. `just example`
+  writes both, and the docs show them on a new "Example manifest" page. A new CI
+  job (`just examples::verify`) checks that both files match the package, that
+  the package is valid, and that rebuilding it with the current code gives the
+  same manifest.
 - The validator warns when a track's times run past the video's
   `duration_seconds`: the largest `end_seconds`, or the largest `start_seconds`
   for tracks without `end_seconds`. A warning, not an error: existing packages
