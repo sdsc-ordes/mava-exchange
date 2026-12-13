@@ -141,21 +141,16 @@ class CrateIndex:
         rel: dict[str, Any] = {}
         if series.get("hasParent"):
             rel["parent"] = self.series_name(series["hasParent"])
-        tdm: dict[str, Any] = {}
         for act in self.actions.get(series["@id"], []):
-            video = ref_id(series.get("about"))
-            srcs = [self.series_name(o) for o in as_list(act.get("object"))
-                    if ref_id(o) != video]
+            srcs = [self.series_name(o) for o in as_list(act.get("object"))]
             if srcs:
                 rel["derived_from"] = srcs
             if act.get("derivationMethod"):
                 rel["method"] = act["derivationMethod"]
-            if act.get("instrument"):
-                tool = unquote(ref_id(act["instrument"]) or "").removeprefix("#")
-                tdm[tool] = json.loads(act.get("toolDataModel", "{}"))
+        tdm = json.loads(series["toolDataModel"]) if series.get("toolDataModel") else None
         description = series.get("description", "")
         common: dict[str, Any] = {"name": name, "description": description,
-                                  "tool_data_model": tdm or None, **rel}
+                                  "tool_data_model": tdm, **rel}
         if stype in ("ObservationSeries", "RegionSeries"):
             dims = [DimensionSpec(c["name"], c.get("description", ""), _range_str(c))
                     for c in cols if "Dimension" in types_of(c)]

@@ -43,6 +43,14 @@ mp:Root a sh:NodeShape ;
         sh:minCount 1 ;
         sh:class schema:VideoObject ;
         sh:message "The root data entity MUST be `about` at least one VideoObject (and only VideoObjects)" ;
+    ] ;
+    # Repeated from RO-Crate 1.2 so the fast MAVA check (without roc-validator)
+    # still catches a package without terms of use.
+    sh:property [
+        sh:name "license" ;
+        sh:path schema:license ;
+        sh:minCount 1 ;
+        sh:message "The root data entity MUST have a license (a license URL or a CreativeWork describing the terms of use)" ;
     ] .
 
 # ── Video ───────────────────────────────────────────────────────────────────
@@ -117,6 +125,12 @@ mp:Series a sh:NodeShape ;
         sh:path mava:samplingInterval ;
         sh:maxCount 1 ; sh:datatype xsd:double ;
         sh:message "samplingInterval MUST be a single xsd:double" ;
+    ] ;
+    sh:property [
+        sh:name "series toolDataModel" ;
+        sh:path mava:toolDataModelMetadata ;
+        sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "toolDataModel MUST be a single string (a JSON object keyed by tool name)" ;
     ] ;
     sh:property [
         sh:name "series parent" ;
@@ -229,7 +243,9 @@ mp:Dimension a sh:NodeShape ;
     sh:property [ sh:path schema:maxValue ; sh:maxCount 1 ; sh:datatype xsd:double ;
                   sh:message "maxValue MUST be a single xsd:double" ] .
 
-# ── Provenance / tools ──────────────────────────────────────────────────────
+# ── Provenance (series derived from other series) ───────────────────────────
+# Tools are not modelled as entities yet: their name and settings stay in the
+# series' toolDataModel text (as in 0.2).
 mp:Action a sh:NodeShape ;
     sh:name "MAVA CreateAction" ;
     sh:targetClass schema:CreateAction ;
@@ -240,14 +256,8 @@ mp:Action a sh:NodeShape ;
     ] ;
     sh:property [
         sh:name "action object" ; sh:path schema:object ;
-        sh:minCount 1 ;
-        sh:or ( [ sh:class schema:MediaObject ] [ sh:class schema:VideoObject ] ) ;
-        sh:message "A CreateAction object MUST be the video or source series Files in this crate" ;
-    ] ;
-    sh:property [
-        sh:name "action instrument" ; sh:path schema:instrument ;
-        sh:maxCount 1 ; sh:class schema:SoftwareApplication ;
-        sh:message "instrument MUST reference one SoftwareApplication" ;
+        sh:minCount 1 ; sh:class schema:MediaObject ;
+        sh:message "A CreateAction object MUST be source series Files in this crate" ;
     ] ;
     sh:sparql [
         a sh:SPARQLConstraint ;

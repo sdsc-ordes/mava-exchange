@@ -210,9 +210,6 @@ def main() -> None:
         publisher={"@id": "https://www.datascience.ch/",
                    "name": "Swiss Data Science Center (placeholder publisher)"},
     ) as writer:
-        writer.add_tool("tibava", name="TIB-AV-A",
-                        url="https://github.com/TIBHannover/tibava",
-                        version="PLACEHOLDER-1.0")
         for vdir in video_dirs:
             video = yaml.safe_load((vdir / "video.yml").read_text())
             tracks_meta = yaml.safe_load((vdir / "tracks.yml").read_text())

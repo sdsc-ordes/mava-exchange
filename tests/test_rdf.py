@@ -44,8 +44,7 @@ def relation_pkg(tmp_path):
     )
     score = pd.DataFrame({"start_seconds": [0.0, 0.5], "score": [0.6, 0.4]})
     pkg = tmp_path / "rel.mediapkg"
-    with MediaPackageWriter(pkg, description="Relations", package_id=PID) as w:
-        w.add_tool("tibava", "TIB-AV-A", "https://github.com/TIBHannover/tibava", "1.0")
+    with MediaPackageWriter(pkg, description="Relations", package_id=PID, license="Test data") as w:
         w.add_video("v1", "https://example.org/v1.mp4", fps=25.0)
         w.add_track("v1", shots, interval)
         w.add_track("v1", joanne, score)
@@ -86,8 +85,10 @@ class TestRDFExport:
         assert (action, SCHEMA.object, parent) in g
         assert (action, SCHEMA.result, child) in g
         assert (action, MAVA.derivationMethod, Literal("cluster_to_scalar")) in g
-        tdm = g.value(action, MAVA.toolDataModelMetadata)
-        assert json.loads(str(tdm)) == {"model": "SCALAR"}
+        tdm = g.value(child, MAVA.toolDataModelMetadata)
+        assert json.loads(str(tdm)) == {"tibava": {"model": "SCALAR"}}
+        assert not list(g.subjects(RDF.type, SCHEMA.SoftwareApplication))
+        assert not list(g.subjects(RDF.type, SCHEMA.DefinedTerm))
         col = URIRef(BASE + "#v1/joanne/score")
         assert (col, RDF.type, MAVA.Dimension) in g
         assert (col, SCHEMA.propertyID, MAVA.numericValue) in g

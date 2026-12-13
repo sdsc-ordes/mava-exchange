@@ -158,7 +158,7 @@ class TestReaderCrateGraph:
                                                       transcript_df):
         other = transcript_df.assign(annotations=["a", "b", "c"])
         pkg = tmp_path / "two.mediapkg"
-        with MediaPackageWriter(pkg) as w:
+        with MediaPackageWriter(pkg, license="Test data") as w:
             w.add_video("v001", "https://example.org/1.mp4")
             w.add_track("v001", transcript_track, transcript_df)
             w.add_video("v002", "https://example.org/2.mp4")
@@ -176,7 +176,7 @@ class TestReaderCrateGraph:
         sizes = AnnotationSeries("shot_sizes", "Sizes", parent="shots",
                                  derived_from=["shots"], method="argmax")
         pkg = tmp_path / "p.mediapkg"
-        with MediaPackageWriter(pkg) as w:
+        with MediaPackageWriter(pkg, license="Test data") as w:
             w.add_video("v001", "https://example.org/1.mp4")
             w.add_track("v001", shots, transcript_df)
             w.add_track("v001", sizes, transcript_df)
@@ -191,7 +191,7 @@ class TestReaderCrateGraph:
 
     def test_ids_roundtrip(self, tmp_path, emotions_track, emotions_df):
         pkg = tmp_path / "i.mediapkg"
-        with MediaPackageWriter(pkg, package_id="6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41") as w:
+        with MediaPackageWriter(pkg, package_id="6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41", license="Test data") as w:
             w.add_video("clip 1/ä", "https://example.org/1.mp4", title="T",
                         duration_seconds=80.2, width=640, height=360, fps=29.97)
             w.add_track("clip 1/ä", emotions_track, emotions_df)

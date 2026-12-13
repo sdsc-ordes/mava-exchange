@@ -159,7 +159,7 @@ def single_video_pkg(tmp_path, emotions_track, transcript_track,
                      emotions_df, transcript_df):
     """A .mediapkg with one video and two tracks."""
     pkg_path = tmp_path / "single.mediapkg"
-    with MediaPackageWriter(pkg_path, description="Single video test") as w:
+    with MediaPackageWriter(pkg_path, description="Single video test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", emotions_track, emotions_df)
         w.add_track("v001", transcript_track, transcript_df)
@@ -171,7 +171,7 @@ def corpus_pkg(tmp_path, emotions_track, transcript_track, rms_track,
                emotions_df, transcript_df, rms_df):
     """A .mediapkg corpus with two videos and different track sets."""
     pkg_path = tmp_path / "corpus.mediapkg"
-    with MediaPackageWriter(pkg_path, description="Corpus test") as w:
+    with MediaPackageWriter(pkg_path, description="Corpus test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", emotions_track, emotions_df)
         w.add_track("v001", transcript_track, transcript_df)

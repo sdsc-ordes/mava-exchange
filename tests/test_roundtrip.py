@@ -161,7 +161,7 @@ def test_observation_series_roundtrip_clean(tmp_path, track_and_df):
     """Any valid ObservationSeries writes to a package that passes the validator."""
     track, df = track_and_df
     pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Roundtrip test") as w:
+    with MediaPackageWriter(pkg, description="Roundtrip test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", track, df)
     result = validate_mediapkg(pkg)
@@ -174,7 +174,7 @@ def test_annotation_series_roundtrip_clean(tmp_path, track_and_df):
     """Any valid AnnotationSeries writes to a package that passes the validator."""
     track, df = track_and_df
     pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Roundtrip test") as w:
+    with MediaPackageWriter(pkg, description="Roundtrip test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", track, df)
     result = validate_mediapkg(pkg)
@@ -187,7 +187,7 @@ def test_annotation_list_series_roundtrip_clean(tmp_path, track_and_df):
     """Any valid AnnotationListSeries writes to a package that passes the validator."""
     track, df = track_and_df
     pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Roundtrip test") as w:
+    with MediaPackageWriter(pkg, description="Roundtrip test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", track, df)
     result = validate_mediapkg(pkg)
@@ -200,7 +200,7 @@ def test_region_series_roundtrip_clean(tmp_path, track_and_df):
     """Any valid RegionSeries writes to a package that passes the validator."""
     track, df = track_and_df
     pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Roundtrip test") as w:
+    with MediaPackageWriter(pkg, description="Roundtrip test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", track, df)
     result = validate_mediapkg(pkg)
@@ -218,7 +218,7 @@ def test_observation_series_roundtrip_fidelity(tmp_path, track_and_df):
     """Data read back from .mediapkg matches what was written for ObservationSeries."""
     track, df = track_and_df
     pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Fidelity test") as w:
+    with MediaPackageWriter(pkg, description="Fidelity test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", track, df)
     with MediaPackageReader(pkg) as r:
@@ -235,7 +235,7 @@ def test_annotation_series_roundtrip_fidelity(tmp_path, track_and_df):
     """Data read back from .mediapkg matches what was written for AnnotationSeries."""
     track, df = track_and_df
     pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Fidelity test") as w:
+    with MediaPackageWriter(pkg, description="Fidelity test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", track, df)
     with MediaPackageReader(pkg) as r:
@@ -256,7 +256,7 @@ def test_region_series_roundtrip_fidelity(tmp_path, track_and_df):
     """
     track, df = track_and_df
     pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Fidelity test") as w:
+    with MediaPackageWriter(pkg, description="Fidelity test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", track, df)
     with MediaPackageReader(pkg) as r:
@@ -279,7 +279,7 @@ def test_multi_video_corpus_roundtrip_clean(tmp_path, track_and_df):
     """Same track type across multiple videos produces a valid corpus package."""
     track, df = track_and_df
     pkg = tmp_path / "corpus.mediapkg"
-    with MediaPackageWriter(pkg, description="Multi-video test") as w:
+    with MediaPackageWriter(pkg, description="Multi-video test", license="Test data") as w:
         w.add_video("v001", "https://example.org/v001.mp4")
         w.add_track("v001", track, df)
         w.add_video("v002", "https://example.org/v002.mp4")
@@ -316,7 +316,7 @@ def test_valid_relationship_graph_passes(tmp_path):
     )
     score_df = pd.DataFrame({"start_seconds": [0.0, 0.5], "score": [0.6, 0.4]})
     pkg = tmp_path / "ok.mediapkg"
-    with MediaPackageWriter(pkg, description="Relations") as w:
+    with MediaPackageWriter(pkg, description="Relations", license="Test data") as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", shots, _interval_df())
         w.add_track("v1", close_up, score_df)
@@ -328,7 +328,7 @@ def test_valid_relationship_graph_passes(tmp_path):
 def test_dangling_parent_is_rejected(tmp_path):
     track = AnnotationSeries(name="child", description="Orphan", parent="ghost")
     pkg = tmp_path / "bad.mediapkg"
-    with MediaPackageWriter(pkg, description="Bad parent") as w:
+    with MediaPackageWriter(pkg, description="Bad parent", license="Test data") as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", track, _interval_df())
     result = validate_mediapkg(pkg)
@@ -342,7 +342,7 @@ def test_dangling_derived_from_is_rejected(tmp_path):
         derived_from=["ghost"], method="argmax",
     )
     pkg = tmp_path / "bad.mediapkg"
-    with MediaPackageWriter(pkg, description="Bad derived_from") as w:
+    with MediaPackageWriter(pkg, description="Bad derived_from", license="Test data") as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", track, _interval_df())
     result = validate_mediapkg(pkg)
@@ -356,7 +356,7 @@ def test_derived_from_without_method_is_rejected(tmp_path):
         name="child", description="Missing method", derived_from=["base"],
     )
     pkg = tmp_path / "bad.mediapkg"
-    with MediaPackageWriter(pkg, description="No method") as w:
+    with MediaPackageWriter(pkg, description="No method", license="Test data") as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", base, _interval_df())
         w.add_track("v1", track, _interval_df())
@@ -369,7 +369,7 @@ def test_parent_cycle_is_rejected(tmp_path):
     a = AnnotationSeries(name="a", description="A", parent="b")
     b = AnnotationSeries(name="b", description="B", parent="a")
     pkg = tmp_path / "cycle.mediapkg"
-    with MediaPackageWriter(pkg, description="Cycle") as w:
+    with MediaPackageWriter(pkg, description="Cycle", license="Test data") as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", a, _interval_df())
         w.add_track("v1", b, _interval_df())
@@ -401,7 +401,7 @@ def test_out_of_range_geometry_is_rejected(tmp_path):
         "label": ["Alice", None],
     })
     pkg = tmp_path / "oob.mediapkg"
-    with MediaPackageWriter(pkg, description="Out of range") as w:
+    with MediaPackageWriter(pkg, description="Out of range", license="Test data") as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", track, df)
     result = validate_mediapkg(pkg)

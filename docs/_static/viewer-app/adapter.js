@@ -63,23 +63,13 @@
         columns: cols.map((c) => c.name),
       }
       if (s.hasParent) def.parent = seriesName(s.hasParent)
-      const video = refId(s.about)
-      const tdm = {}
       for (const act of actions[s["@id"]] || []) {
-        const srcs = asList(act.object)
-          .filter((o) => refId(o) !== video)
-          .map(seriesName)
+        const srcs = asList(act.object).map(seriesName)
         if (srcs.length) def.derived_from = srcs
         if (act.derivationMethod) def.method = act.derivationMethod
-        if (act.instrument) {
-          const tool = decodeURIComponent(refId(act.instrument)).replace(
-            /^#/,
-            "",
-          )
-          tdm[tool] = JSON.parse(act.toolDataModel || "{}")
-        }
       }
-      if (Object.keys(tdm).length) def.tool_data_model = tdm
+      // Tool name -> tool settings, kept as JSON text on the series (as in 0.2).
+      if (s.toolDataModel) def.tool_data_model = JSON.parse(s.toolDataModel)
       if (stype === "ObservationSeries" || stype === "RegionSeries") {
         def.dimensions = {}
         for (const c of cols) {

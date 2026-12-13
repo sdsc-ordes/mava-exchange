@@ -112,7 +112,7 @@ class TestWriterCorpus:
 class TestWriterIdentity:
 
     def _write(self, path, created, package_id, track, df):
-        with MediaPackageWriter(path, "Repro", created=created, package_id=package_id) as w:
+        with MediaPackageWriter(path, "Repro", created=created, package_id=package_id, license="Test data") as w:
             w.add_video("v001", "https://example.org/v.mp4", duration_seconds=10.0)
             w.add_track("v001", track, df)
         return path.read_bytes()
@@ -143,19 +143,19 @@ class TestWriterIdentity:
 class TestWriterValidation:
 
     def test_raises_on_unknown_video(self, tmp_path, emotions_track, emotions_df):
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license="Test data")
         with pytest.raises(ValueError, match="Unknown video"):
             writer.add_track("nonexistent", emotions_track, emotions_df)
 
     def test_raises_on_missing_columns(self, tmp_path, emotions_track):
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license="Test data")
         writer.add_video("v001", "https://example.org/v.mp4")
         bad_df = pd.DataFrame({"start_seconds": [0.0], "wrong_col": [1.0]})
         with pytest.raises(ValueError, match="missing columns"):
             writer.add_track("v001", emotions_track, bad_df)
 
     def test_raises_on_empty_package(self, tmp_path):
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license="Test data")
         with pytest.raises(ValueError, match="No videos added"):
             writer.write()
 
@@ -167,7 +167,7 @@ class TestWriterValidation:
         # NaN and Infinity are not valid JSON and the validator rejects them,
         # so the writer must refuse them instead of writing an invalid package.
         pkg_path = tmp_path / "x.mediapkg"
-        writer = MediaPackageWriter(pkg_path)
+        writer = MediaPackageWriter(pkg_path, license="Test data")
         writer.add_video("v001", "https://example.org/v.mp4", **{field: value})
         writer.add_track("v001", emotions_track, emotions_df)
         with pytest.raises(ValueError, match="non-finite number"):
@@ -175,7 +175,7 @@ class TestWriterValidation:
         assert not pkg_path.exists()
 
     def test_raises_on_duplicate_video(self, tmp_path):
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license="Test data")
         writer.add_video("v001", "https://example.org/v.mp4")
         with pytest.raises(ValueError, match="already added"):
             writer.add_video("v001", "https://example.org/v.mp4")
@@ -196,7 +196,7 @@ class TestWriterValidation:
         )
         df = pd.DataFrame({"start_seconds": [0.0], "x": [0.5]})
 
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license="Test data")
         writer.add_video("v001", "https://example.org/v1.mp4")
         writer.add_track("v001", track_a, df)
         writer.add_video("v002", "https://example.org/v2.mp4")
@@ -207,28 +207,62 @@ class TestWriterValidation:
                                                           emotions_track,
                                                           emotions_df):
         pkg_path = tmp_path / "x.mediapkg"
-        with pytest.raises(RuntimeError), MediaPackageWriter(pkg_path) as w:
+        with pytest.raises(RuntimeError), MediaPackageWriter(pkg_path, license="Test data") as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", emotions_track, emotions_df)
             raise RuntimeError("something went wrong")
         assert not pkg_path.exists()
 
-    def test_raises_on_undescribed_tool(self, tmp_path, emotions_df):
+    @pytest.mark.parametrize("value", ["", "   "])
+    def test_raises_on_empty_license(self, tmp_path, value):
+        with pytest.raises(ValueError, match="license must not be empty"):
+            MediaPackageWriter(tmp_path / "x.mediapkg", license=value)
+
+    def test_license_is_required(self, tmp_path):
+        with pytest.raises(TypeError, match="license"):
+            MediaPackageWriter(tmp_path / "x.mediapkg")  # type: ignore[call-arg]
+
+
+class TestWriterLicenseAndTools:
+
+    def _write(self, tmp_path, license, track, df):
+        pkg = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(pkg, license=license) as w:
+            w.add_video("v001", "https://example.org/v.mp4")
+            w.add_track("v001", track, df)
+        return _crate(pkg)[1]
+
+    def test_license_url_is_entity(self, tmp_path, emotions_track, emotions_df):
+        url = "https://creativecommons.org/licenses/by/4.0/"
+        by_id = self._write(tmp_path, url, emotions_track, emotions_df)
+        assert by_id["./"]["license"] == {"@id": url}
+        assert by_id[url]["@type"] == "CreativeWork"
+
+    def test_license_text_is_local_terms(self, tmp_path, emotions_track, emotions_df):
+        terms = "Internal research use, departments X and Y, no redistribution"
+        by_id = self._write(tmp_path, terms, emotions_track, emotions_df)
+        assert by_id["./"]["license"] == {"@id": "#license"}
+        assert by_id["#license"]["description"] == terms
+
+    def test_tool_data_model_is_text_on_series(self, tmp_path, emotions_df):
         track = ObservationSeries(
             name="emotions", description="E",
             dimensions=[DimensionSpec("angry", "A"), DimensionSpec("neutral", "N")],
             tool_data_model={"tibava": {"model": "SCALAR"}},
         )
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
-        writer.add_video("v001", "https://example.org/v.mp4")
-        writer.add_track("v001", track, emotions_df)
-        with pytest.raises(ValueError, match="add_tool"):
-            writer.write()
+        by_id = self._write(tmp_path, "Test data", track, emotions_df)
+        series = by_id["v001/emotions.parquet"]
+        assert json.loads(series["toolDataModel"]) == {"tibava": {"model": "SCALAR"}}
+        types = {t for e in by_id.values() for t in
+                 (e["@type"] if isinstance(e["@type"], list) else [e["@type"]])}
+        assert "SoftwareApplication" not in types
+        assert "DefinedTerm" not in types
+        assert "CreateAction" not in types  # no derived_from, so no provenance
 
     def test_raises_on_unsupported_range(self, tmp_path):
         track = ObservationSeries(
             name="s", description="S", dimensions=[DimensionSpec("c", "C", "categorical")])
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license="Test data")
         writer.add_video("v001", "https://example.org/v.mp4")
         df = pd.DataFrame({"start_seconds": [0.0], "c": [1.0]})
         with pytest.raises(ValueError, match="Unsupported dimension range"):

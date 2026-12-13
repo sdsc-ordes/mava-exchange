@@ -84,6 +84,18 @@ def _one_or_many(refs: list[dict[str, str]]) -> Any:
     return refs[0] if len(refs) == 1 else refs
 
 
+def _license_entity(value: str, local_id: str) -> tuple[dict[str, str], dict[str, Any]]:
+    """A license as (reference, CreativeWork entity).
+
+    A URL becomes an entity with that URL as @id. Free text becomes a local
+    entity ``local_id`` whose description holds the terms of use.
+    """
+    if value.startswith(("http://", "https://")):
+        return _ref(value), {"@id": value, "@type": "CreativeWork", "name": value}
+    return _ref(local_id), {"@id": local_id, "@type": "CreativeWork",
+                            "name": "Terms of use", "description": value}
+
+
 def parse_range(text: str) -> tuple[float | None, float | None]:
     """'[0,1]' -> (0.0, 1.0); '>=0' -> (0.0, None); '<=5' -> (None, 5.0)."""
     s = text.replace(" ", "")
@@ -116,7 +128,7 @@ class MediaPackageWriter:
     -------
     ::
 
-        with MediaPackageWriter("out.mediapkg") as w:
+        with MediaPackageWriter("out.mediapkg", license="Internal research use") as w:
             w.add_video("v1", "https://example.org/v1.mp4")
             w.add_track("v1", my_track, my_df)
     """
@@ -127,20 +139,26 @@ class MediaPackageWriter:
         description: str = "",
         created:     datetime | None = None,
         *,
+        license:     str,
         name:        str = "MAVA media package",
         package_id:  uuid.UUID | str | None = None,
-        license:     str = "NOASSERTION",
         publisher:   dict[str, str] | None = None,
     ):
         """
         Initialize writer.
 
+        ``license`` is required and has no default: it states how the package
+        may be used. Give a license URL (e.g. a Creative Commons URL) or a
+        free-text description of the terms (e.g. "Internal research use,
+        departments X and Y, no redistribution"). Free text is written as a
+        local ``CreativeWork`` entity, which RO-Crate 1.2 allows.
+
         ``created`` and ``package_id`` together make the archive
         byte-reproducible. ``package_id`` defaults to a fresh uuid4.
-        ``license`` is a URL (emitted as an entity) or free text; RO-Crate
-        requires one, so the default is the SPDX-style "NOASSERTION".
         ``publisher`` is ``{"@id": url, "name": ...}``.
         """
+        if not license or not license.strip():
+            raise ValueError("license must not be empty: state how the package may be used")
         self.path        = Path(path)
         self.description = description
         self.created     = created
@@ -151,7 +169,6 @@ class MediaPackageWriter:
         self._videos: dict[str, dict] = {}
         self._tracks: dict[str, Track] = {}
         self._data:   dict[str, dict[str, pd.DataFrame]] = {}
-        self._tools:  dict[str, dict[str, str]] = {}
 
     def add_video(  # noqa: PLR0913
         self,
@@ -171,14 +188,6 @@ class MediaPackageWriter:
             "width": width, "height": height, "fps": fps,
         }
         self._data[video_id] = {}
-        return self
-
-    def add_tool(self, tool_id: str, name: str, url: str, version: str) -> MediaPackageWriter:
-        """Describe a tool referenced by a track's ``tool_data_model`` key.
-
-        RO-Crate requires ``url`` and ``version`` for every SoftwareApplication.
-        """
-        self._tools[tool_id] = {"name": name, "url": url, "version": version}
         return self
 
     def add_track(
@@ -230,8 +239,8 @@ class MediaPackageWriter:
             "description": self.description or self.name,
             "datePublished": created.isoformat(),
         }
-        license_is_url = self.license.startswith(("http://", "https://"))
-        root["license"] = _ref(self.license) if license_is_url else self.license
+        license_ref, license_entity = _license_entity(self.license, "#license")
+        root["license"] = license_ref
         if self.publisher:
             root["publisher"] = _ref(self.publisher["@id"])
         root.update({"about": [], "hasPart": [], "mentions": []})
@@ -242,14 +251,10 @@ class MediaPackageWriter:
         graph.append({"@id": "#package-id", "@type": "PropertyValue",
                       "name": "Package UUID", "propertyID": "uuid",
                       "value": f"urn:uuid:{self.package_id}"})
-        if license_is_url:
-            graph.append({"@id": self.license, "@type": "CreativeWork",
-                          "name": self.license})
+        graph.append(license_entity)
         if self.publisher:
             graph.append({"@type": "Organization", **self.publisher})
 
-        terms: dict[str, None] = {}
-        tools_used: dict[str, None] = {}
         for video_id, meta in self._videos.items():
             vid = "#" + quote(video_id, safe="")
             video: dict[str, Any] = {"@id": vid, "@type": "VideoObject"}
@@ -284,6 +289,10 @@ class MediaPackageWriter:
                     series["samplingInterval"] = float(interval)
                 if track.parent is not None:
                     series["hasParent"] = self._file_id(video_id, track.parent)
+                if track.tool_data_model:
+                    # Kept as in 0.2: {tool name: tool settings}, as JSON text.
+                    # Tools as RO-Crate SoftwareApplication entities are a later step.
+                    series["toolDataModel"] = json.dumps(track.tool_data_model, sort_keys=True)
                 dims = {d.name: d for d in getattr(track, "dimensions", [])}
                 fixed = _FIXED_COLUMNS[stype]
                 for pos, col in enumerate(track.columns):
@@ -293,8 +302,6 @@ class MediaPackageWriter:
                         "@id": cid, "@type": "PropertyValue", "name": col,
                         "position": pos, "propertyID": _ref(prop), "datatype": dtype,
                     }
-                    terms[prop] = None
-                    terms[dtype] = None
                     if col in dims:
                         column["@type"] = ["PropertyValue", "Dimension"]
                         if dims[col].description:
@@ -310,45 +317,22 @@ class MediaPackageWriter:
                 graph.append(series)
                 root["hasPart"].append(_ref(fid))
 
-                tools = track.tool_data_model or {}
-                if not (track.derived_from or tools):
+                if not track.derived_from:
                     continue
-                if track.derived_from:
-                    obj = _one_or_many([_ref(self._file_id(video_id, d))
-                                        for d in track.derived_from])
-                else:
-                    obj = _ref(vid)
-                base_id = f"#create/{quote(video_id, safe='')}/{quote(name, safe='')}"
-                pairs: list[tuple[str | None, Any]] = list(tools.items()) or [(None, None)]
-                for tool, md in pairs:
-                    act_id = (base_id if len(pairs) == 1
-                              else f"{base_id}/{quote(tool or '', safe='')}")
-                    action: dict[str, Any] = {
-                        "@id": act_id, "@type": "CreateAction",
-                        "name": f"Create {name} ({video_id})",
-                        "object": obj, "result": _ref(fid),
-                    }
-                    if track.derived_from and track.method:
-                        action["derivationMethod"] = track.method
-                    if tool is not None:
-                        action["instrument"] = _ref("#" + quote(tool, safe=""))
-                        action["toolDataModel"] = json.dumps(md, sort_keys=True)
-                        tools_used[tool] = None
-                    graph.append(action)
-                    root["mentions"].append(_ref(act_id))
+                # Provenance: this series was derived from other series.
+                act_id = f"#create/{quote(video_id, safe='')}/{quote(name, safe='')}"
+                action: dict[str, Any] = {
+                    "@id": act_id, "@type": "CreateAction",
+                    "name": f"Create {name} ({video_id})",
+                    "object": _one_or_many([_ref(self._file_id(video_id, d))
+                                            for d in track.derived_from]),
+                    "result": _ref(fid),
+                }
+                if track.method:
+                    action["derivationMethod"] = track.method
+                graph.append(action)
+                root["mentions"].append(_ref(act_id))
 
-        for tool in tools_used:
-            if tool not in self._tools:
-                raise ValueError(
-                    f"Tool '{tool}' is used in a tool_data_model but not described: "
-                    f"call add_tool('{tool}', name, url, version) first."
-                )
-            graph.append({"@id": "#" + quote(tool, safe=""), "@type": "SoftwareApplication",
-                          **self._tools[tool]})
-        for term in terms:
-            local = term.split(":", 1)[1]
-            graph.append({"@id": term, "@type": "DefinedTerm",
-                          "name": local, "termCode": local})
         if not root["mentions"]:
             del root["mentions"]
         return {"@context": CONTEXT, "@graph": graph}

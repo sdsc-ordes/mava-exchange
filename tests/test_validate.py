@@ -48,8 +48,7 @@ def _interval_df(end=1.0):
 
 def _valid_pkg(tmp_path, duration=None, shots_end=1.0):
     pkg = tmp_path / "ok.mediapkg"
-    with MediaPackageWriter(pkg, "Validation test") as w:
-        w.add_tool("tibava", "TIB-AV-A", "https://github.com/TIBHannover/tibava", "1.0")
+    with MediaPackageWriter(pkg, "Validation test", license="Test data") as w:
         w.add_video("v1", "https://example.org/v1.mp4", duration_seconds=duration)
         w.add_track("v1", EMOTIONS, pd.DataFrame({"start_seconds": [0.0, 0.5, 2.0],
                                                   "angry": [0.1, 0.2, 0.3]}))
@@ -201,8 +200,13 @@ class TestProfileRules:
 
     def test_tool_data_model_not_object(self, tmp_path):
         def edit(md, by_id):
-            by_id["#create/v1/emotions"]["toolDataModel"] = "[1, 2]"
+            by_id["v1/emotions.parquet"]["toolDataModel"] = "[1, 2]"
         self._check(tmp_path, edit, "toolDataModel MUST be a string holding a JSON object")
+
+    def test_missing_license(self, tmp_path):
+        def edit(md, by_id):
+            del by_id["./"]["license"]
+        self._check(tmp_path, edit, "MUST have a license")
 
     def test_wrong_profile(self, tmp_path):
         def edit(md, by_id):
