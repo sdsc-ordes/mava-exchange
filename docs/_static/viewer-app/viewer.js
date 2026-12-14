@@ -204,12 +204,8 @@ async function loadPackage(file) {
     const arrayBuffer = await file.arrayBuffer()
     const zip = await JSZip.loadAsync(arrayBuffer)
 
-    const manifestFile = zip.file("manifest.json")
-    if (!manifestFile) {
-      throw new Error("manifest.json not found in package")
-    }
-    const manifestText = await manifestFile.async("text")
-    const manifest = JSON.parse(manifestText)
+    // manifest.jsonld (0.3) is adapted to the 0.2 shape; manifest.json as is.
+    const manifest = await globalThis.MediaPkgAdapter.loadManifest(zip)
 
     currentPackage = { manifest, zip, name: file.name }
 
