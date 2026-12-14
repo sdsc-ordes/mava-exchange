@@ -4,6 +4,8 @@ Shared fixtures for mava_exchange tests.
 All fixtures use synthetic data — no real TSV files needed.
 """
 
+import socket
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -16,6 +18,20 @@ from mava_exchange import (
     ObservationSeries,
     RegionSeries,
 )
+
+# ─────────────────────────────────────────────
+# Environment
+# ─────────────────────────────────────────────
+
+
+@pytest.fixture
+def no_network(monkeypatch):
+    """Make any attempt to open a network connection fail the test."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("test tried to open a network connection")
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+
 
 # ─────────────────────────────────────────────
 # Track definitions
