@@ -64,7 +64,6 @@ just test
 just example && uv run mediapkg-validate examples/output/corpus.mediapkg
 uv run mediapkg-validate examples/output/corpus.mediapkg --rocrate --strict
 uv run mediapkg-inspect examples/output/corpus.mediapkg --format turtle
-node tmp_spike/consumer.js <extracted>/ro-crate-metadata.json
 ```
 
 ## Findings
