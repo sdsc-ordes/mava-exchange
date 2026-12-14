@@ -52,6 +52,13 @@ Both spikes have the same scope, so they can be compared.
   - tools kept as text (no `add_tool`);
   - pyshacl for the MAVA profile, roc-validator optional;
   - all docs pages, plus two new pages (sharing packages; profile rules).
+- **Third round** (only on this spike): the roundtrip export → RDF → JSON.
+  - order of videos and series as a required `position` (0 … n-1, no gaps),
+    filled in by the writer; readers and the viewer sort by it;
+  - a JSON layout check in the validator (keys and value types the profile
+    reads), because SHACL only sees the graph;
+  - tests: JSON order does not matter, RDF export is lossless, a crate rebuilt
+    from RDF keeps the order and its layout problems are reported.
 - **Out of scope:** reading 0.2 packages in the library, CHANGELOG, polish,
   modelling tools as entities, track definitions per video.
 - Human-core files (`spec/`, `tracks.py`) were changed freely, because this is a
@@ -109,3 +116,60 @@ Second round (this spike only):
   - The viewer does not use an included video file.
 - Open: the base IRI `https://w3id.org/mava/package/<uuid>/` is a placeholder
   that needs a w3id decision.
+
+Third round (this spike only): the roundtrip export → RDF → JSON.
+
+- Before: exporting the corpus to Turtle or JSON-LD and parsing it back gave the
+  same graph. But a crate rebuilt from that RDF with a generic JSON-LD tool
+  (pyld) read differently: the order of videos, series and `derived_from`
+  sources changed (RDF does not keep JSON array order), and the reader lost
+  `fps`, `samplingInterval` and `src` (other keys for the same properties:
+  `mava:frameRate`, `path`). The validator still said VALID. A first attempt
+  without native types made it crash.
+- Now videos and series have a required `position` (0 … n-1, no gaps), written
+  by the writer in the order they were added. Readers and the viewer adapter
+  sort by `position`; `derived_from` sources are listed in series order. Column
+  positions are now also checked for no gaps and no duplicates.
+- A JSON layout check (Python, runs before SHACL) rejects unknown keys, compact
+  IRIs where a term exists, a second key for the same property and values of the
+  wrong JSON type.
+- Tests: shuffling every JSON array gives the same reader result and a valid
+  package; the RDF export is lossless; a crate rebuilt from RDF keeps the order,
+  and the validator reports its layout problems instead of passing or crashing.
+- 206 tests pass with 93.8% coverage (about 31 s; 62 s with coverage via
+  `just test`). Corpus: valid, 0 errors; with `--rocrate --strict` the same 14
+  warnings as before. Turtle: 697 triples, 791 lines (+22 `position` triples).
+  Validation about 1.6 s, 6.7 s with `--rocrate --strict`.
+- Not built: an import from RDF back into a valid package. A generic JSON-LD
+  tool cannot produce the layout (e.g. numbers typed in the context come back as
+  strings or as compact IRIs), so an import needs code that knows the profile.
+- The layout check exists only in `validate.py`, not in the profile directory,
+  so the standalone `rocrate-validator` does not run it.
+
+## Conclusion
+
+Status: a recommendation, not a decision. The team has not decided yet.
+
+- **The answer to the question is yes:** the `.mediapkg` manifest works as real
+  RDF in the form of an RO-Crate 1.2 profile. Writer, reader and validator keep
+  the public API, everything runs offline, and the example corpus is valid under
+  both the MAVA profile and the general RO-Crate rules.
+- **What it saves:** RO-Crate already settles much of what design A has to
+  specify and defend itself: the JSON layout, ids, license, format version
+  (`conformsTo`), provenance (`CreateAction`) and files inside the package.
+  `SPEC.md` shrinks to 107 lines (A: 698) and `mava.ttl` to 112. Generic
+  RO-Crate tools can read the packages.
+- **What it costs:** RO-Crate's choices come with it (flat graph, `position`
+  instead of `@list`, schema.org vocabulary, following RO-Crate releases). The
+  JSON is about twice as long as A's and harder to read by hand. Consumers read
+  it as plain JSON, so the layout is strict, and RDF tools alone cannot rebuild
+  a valid package.
+- **Roundtrip:** export to RDF loses nothing, and with `position` the order is
+  part of the graph. Going back from RDF to a package needs a profile-aware
+  import, which this spike did not build.
+- **Recommendation:** use the RO-Crate profile as the native format and
+  re-implement it as Human Code. Keep design A plus a later RO-Crate export as
+  the fallback if colleagues object to RO-Crate as the native format.
+- **Open before adopting it:** colleagues' view on native vs export; the base
+  IRI (register `/mava/package/` on w3id.org and decide where it redirects); the
+  `xsd:` datatype warnings; the gaps listed above.
