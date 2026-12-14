@@ -16,7 +16,7 @@
 mava: a owl:Ontology ;
     dcterms:title        "MAVA Ontology" ;
     dcterms:abstract     "An ontology for multimodal audio-visual corpora to allow interoperability and data exchange" ;
-    dcterms:description  "This ontology provides classes and properties for describing time-based annotations of videos: video corpora, media packages, annotation, observation and region series, and the dimensions they measure. It is designed as a shared reference for data exchange between video annotation and analysis tools." ;
+    dcterms:description  "This ontology provides classes and properties for describing time-based annotations of videos: video corpora, media packages, annotation, observation and region series, and the dimensions they measure. It is designed as a shared reference for data exchange between video annotation and analysis tools. The rows of the Parquet files are described in these terms, but never converted to RDF: only the package metadata is RDF." ;
     dcterms:creator      "Swiss Data Science Center" ;
     dcterms:publisher    "ETH Zurich" ;
     dcterms:rightsHolder "ETH Zurich" ;
