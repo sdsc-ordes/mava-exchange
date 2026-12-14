@@ -6,6 +6,7 @@
   settings.global.excludes = [
     "external/*"
     "examples/output/*"
+    "src/mava_exchange/contexts/*"
   ];
 
   # Markdown, JSON, YAML, etc.
