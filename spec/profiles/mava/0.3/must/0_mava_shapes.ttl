@@ -75,6 +75,34 @@ mp:Video a sh:NodeShape ;
         sh:path mava:frameRate ;
         sh:maxCount 1 ; sh:datatype xsd:double ;
         sh:message "frameRate MUST be a single xsd:double" ;
+    ] ;
+    sh:property [
+        sh:name "video position" ;
+        sh:path schema:position ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ;
+        sh:message "A VideoObject MUST have exactly one integer position >= 0 (its order in the package)" ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message "Video positions MUST be 0, 1, ... n-1 in the package: unique, without gaps" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                ?root a schema:Dataset ; schema:about $this .
+                $this schema:position ?value .
+                FILTER(
+                    EXISTS {
+                        ?root schema:about ?other .
+                        ?other a schema:VideoObject ; schema:position ?value .
+                        FILTER(?other != $this)
+                    }
+                    || (?value > 0 && NOT EXISTS {
+                        ?root schema:about ?prev .
+                        ?prev a schema:VideoObject ; schema:position ?p .
+                        FILTER(?p = ?value - 1)
+                    })
+                )
+            }"""
     ] .
 
 mp:VideoFile a sh:NodeShape ;
@@ -116,6 +144,55 @@ mp:Series a sh:NodeShape ;
         sh:path schema:about ;
         sh:minCount 1 ; sh:maxCount 1 ; sh:class schema:VideoObject ;
         sh:message "A series MUST be `about` exactly one VideoObject" ;
+    ] ;
+    sh:property [
+        sh:name "series position" ;
+        sh:path schema:position ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ;
+        sh:message "A series MUST have exactly one integer position >= 0 (its order within its video)" ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message "Series positions MUST be 0, 1, ... n-1 within a video: unique, without gaps" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this schema:about ?video ; schema:position ?value .
+                FILTER(
+                    EXISTS {
+                        ?other schema:about ?video ; schema:variableMeasured ?oc ;
+                               schema:position ?value .
+                        FILTER(?other != $this)
+                    }
+                    || (?value > 0 && NOT EXISTS {
+                        ?prev schema:about ?video ; schema:variableMeasured ?pc ;
+                              schema:position ?p .
+                        FILTER(?p = ?value - 1)
+                    })
+                )
+            }"""
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message "Column positions MUST be 0, 1, ... n-1 within a series: unique, without gaps" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this schema:variableMeasured ?col .
+                ?col schema:position ?value .
+                FILTER(
+                    EXISTS {
+                        $this schema:variableMeasured ?other .
+                        ?other schema:position ?value .
+                        FILTER(?other != ?col)
+                    }
+                    || (?value > 0 && NOT EXISTS {
+                        $this schema:variableMeasured ?prev .
+                        ?prev schema:position ?p .
+                        FILTER(?p = ?value - 1)
+                    })
+                )
+            }"""
     ] ;
     sh:property [
         sh:name "series encodingFormat" ;

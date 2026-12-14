@@ -16,6 +16,11 @@
   const typesOf = (e) => asList(e && e["@type"])
   const seriesType = (e) => typesOf(e).find((t) => SERIES_TYPES.includes(t))
   const fmt = (n) => String(Number(n)) // 0.0 -> "0", like Python's :g for these
+  // Order is carried by `position`, never by JSON array order (RDF does not
+  // keep it). Missing or malformed positions sort last, then by @id.
+  const pos = (e) => (Number.isInteger(e && e.position) ? e.position : Infinity)
+  const byPosition = (a, b) =>
+    pos(a) - pos(b) || (a["@id"] || "").localeCompare(b["@id"] || "") || 0
 
   function rangeStr(col) {
     const lo = col.minValue
@@ -54,9 +59,7 @@
 
     function trackDef(s) {
       const stype = seriesType(s)
-      const cols = asList(s.variableMeasured)
-        .map(get)
-        .sort((a, b) => (a.position || 0) - (b.position || 0))
+      const cols = asList(s.variableMeasured).map(get).sort(byPosition)
       const def = {
         type: "mava:" + stype,
         description: s.description || "",
@@ -64,7 +67,14 @@
       }
       if (s.hasParent) def.parent = seriesName(s.hasParent)
       for (const act of actions[s["@id"]] || []) {
-        const srcs = asList(act.object).map(seriesName)
+        // The sources are a set; list them in series (position) order.
+        const srcs = asList(act.object)
+          .sort(
+            (a, b) =>
+              byPosition(get(a), get(b)) ||
+              (refId(a) || "").localeCompare(refId(b) || ""),
+          )
+          .map(seriesName)
         if (srcs.length) def.derived_from = srcs
         if (act.derivationMethod) def.method = act.derivationMethod
       }
@@ -87,8 +97,11 @@
 
     const tracks = {} // global by name, first video wins (writer keeps them equal)
     const videos = []
-    for (const v of asList(root.about).map(get)) {
-      if (!typesOf(v).includes("VideoObject")) continue
+    const videoEntities = asList(root.about)
+      .map(get)
+      .filter((v) => typesOf(v).includes("VideoObject"))
+      .sort(byPosition)
+    for (const v of videoEntities) {
       const video = { id: decodeURIComponent(v["@id"]).replace(/^#/, "") }
       video.src = v.contentUrl
       if (v.name) video.title = v.name
@@ -98,8 +111,11 @@
       const dur = parseDuration(v.duration)
       if (dur != null) video.duration_seconds = dur
       video.files = {}
-      for (const s of asList(root.hasPart).map(get)) {
-        if (!seriesType(s) || refId(s.about) !== v["@id"]) continue
+      const seriesEntities = asList(root.hasPart)
+        .map(get)
+        .filter((s) => seriesType(s) && refId(s.about) === v["@id"])
+        .sort(byPosition)
+      for (const s of seriesEntities) {
         video.files[s.name] = decodeURIComponent(s["@id"]) // ZIP entry path
         if (!tracks[s.name]) tracks[s.name] = trackDef(s)
       }

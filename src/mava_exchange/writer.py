@@ -279,9 +279,13 @@ class MediaPackageWriter:
         if self.publisher:
             graph.append({"@type": "Organization", **self.publisher})
 
-        for video_id, meta in self._videos.items():
+        # Order is information: videos and series carry a 0-based `position`
+        # (in the order they were added), because RDF does not keep the order
+        # of JSON arrays.
+        for video_pos, (video_id, meta) in enumerate(self._videos.items()):
             vid = "#" + quote(video_id, safe="")
-            video: dict[str, Any] = {"@id": vid, "@type": "VideoObject"}
+            video: dict[str, Any] = {"@id": vid, "@type": "VideoObject",
+                                     "position": video_pos}
             if meta["title"]:
                 video["name"] = meta["title"]
             video["contentUrl"] = meta["src"]
@@ -315,12 +319,13 @@ class MediaPackageWriter:
                 graph.append(file_entity)
                 root["hasPart"].append(_ref(vf.file_id))
 
-            for name in self._data[video_id]:
+            for series_pos, name in enumerate(self._data[video_id]):
                 track = self._tracks[name]
                 stype = track.type.split(":")[1]
                 fid = self._file_id(video_id, name)
                 series: dict[str, Any] = {
                     "@id": fid, "@type": ["File", stype], "name": name,
+                    "position": series_pos,
                     "description": track.description or name,
                     "encodingFormat": PARQUET_MEDIA_TYPE,
                     "contentSize": str(sizes[fid]),

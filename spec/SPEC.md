@@ -24,6 +24,18 @@ profile.
   `.mediapkg`.
 - `@context` MUST be `["https://w3id.org/ro/crate/1.2/context", {MAVA terms}]`
   where the MAVA terms are those defined by the reference writer.
+- The JSON layout is normative, as in RO-Crate: consumers may read
+  `ro-crate-metadata.json` as plain JSON. Every key MUST be a term of this
+  context (no compact or full IRIs where a term exists, no keys JSON-LD would
+  drop). Where two terms mean the same property, the key used in this document
+  MUST be used (e.g. `contentUrl`, not `path`). Values the profile defines MUST
+  have the JSON type shown here: references as `{"@id": ...}`, `position` as a
+  JSON integer, `frameRate`, `samplingInterval`, `minValue`, `maxValue` as JSON
+  numbers.
+- **Order is information and is carried only by `position`** (videos §3, series
+  §4, columns §4.1): an integer, 0-based, unique and without gaps (0, 1, ...
+  n-1). The order of JSON arrays (`about`, `hasPart`, `variableMeasured`,
+  `object`) carries no meaning, because the RDF graph does not keep it.
 
 ## 2. Root data entity
 
@@ -42,6 +54,7 @@ profile.
 
 One `VideoObject` contextual entity per video, `@id` `#<video_id>`.
 
+- MUST have exactly one `position`: the order of the video in the package.
 - MUST have exactly one `contentUrl`: where the video is (URL, file name or
   internal id).
 - MAY have `name`, `width`, `height`, `duration` (ISO 8601) and `mava:frameRate`
@@ -72,6 +85,7 @@ typed with exactly one of `mava:AnnotationSeries`, `mava:AnnotationListSeries`,
 `mava:ObservationSeries`, `mava:RegionSeries`.
 
 - MUST have exactly one `name` (the track name), unique per video.
+- MUST have exactly one `position`: the order of the series within its video.
 - MUST be `about` exactly one `VideoObject`.
 - MUST have `encodingFormat` `application/vnd.apache.parquet`.
 - MUST list its columns in `variableMeasured` (§4.1).
@@ -87,9 +101,10 @@ typed with exactly one of `mava:AnnotationSeries`, `mava:AnnotationListSeries`,
 
 Each column is a `PropertyValue` (`@id` `#<video>/<series>/<column>`) with:
 exactly one `name` (the Parquet column name), exactly one integer `position`
-(0-based column order), a `propertyID` IRI (the row-level `mava:` property the
-column carries) and exactly one `csvw:datatype` IRI. Column names MUST be unique
-within a series. The column at position 0 MUST be `start_seconds`.
+(the column order, unique and without gaps), a `propertyID` IRI (the row-level
+`mava:` property the column carries) and exactly one `csvw:datatype` IRI. Column
+names MUST be unique within a series. The column at position 0 MUST be
+`start_seconds`.
 
 | Series type          | Required columns                                      |
 | -------------------- | ----------------------------------------------------- |
@@ -105,7 +120,8 @@ A **Dimension** column is additionally typed `mava:Dimension`; it SHOULD have a
 
 A series derived from other series is the `result` of a `CreateAction`.
 
-- `object` MUST reference the source series Files.
+- `object` MUST reference the source series Files. The sources are a set;
+  consumers list them in series (`position`) order.
 - The action MUST have `mava:derivationMethod` (e.g. `argmax`,
   `cluster_to_scalar`).
 

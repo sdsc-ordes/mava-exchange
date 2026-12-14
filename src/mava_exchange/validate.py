@@ -32,7 +32,14 @@ from rdflib.namespace import SH
 
 from .rdf import BUNDLED_DOCUMENTS, metadata_graph, package_base
 from .reader import CrateIndex, parse_duration
-from .writer import FORMAT_VERSION, METADATA_FILE, sha256_of
+from .writer import (
+    CONTEXT,
+    FORMAT_VERSION,
+    MAVA_CONTEXT,
+    METADATA_FILE,
+    RO_CRATE_CONTEXT,
+    sha256_of,
+)
 
 KNOWN_VERSIONS = {FORMAT_VERSION}
 PROFILE_TOKEN = f"mava-{FORMAT_VERSION}"
@@ -148,6 +155,126 @@ def _check_tool_data_model(metadata: dict, result: ValidationResult) -> None:
         else:
             result.error(f"{unquote(entity['@id'])}: toolDataModel MUST be a string "
                          f"holding a JSON object  [{PROFILE_TOKEN}]")
+
+
+# ─────────────────────────────────────────────
+# MAVA profile: JSON layout (always)
+# ─────────────────────────────────────────────
+# SHACL sees only the RDF graph. Two JSON files can give the same graph and
+# still read differently as plain JSON (the way the reader and the viewer read
+# them): another key for the same property (`path` vs `contentUrl`), a compact
+# IRI instead of a term (`mava:frameRate`), or a value object instead of a
+# plain number. RO-Crate makes the JSON layout normative for this reason.
+
+LAYOUT_TOKEN = f"{PROFILE_TOKEN} layout"
+
+#: Keys the profile reads, with the JSON form of each value:
+#: "ref" = {"@id": ...}, "iri" = an @id string or {"@id": ...} (keys coerced to
+#: @id in the context), "int", "number" or "str".
+PROFILE_KEYS: dict[str, str] = {
+    "about": "ref", "conformsTo": "ref", "contentSize": "str", "contentUrl": "str",
+    "datatype": "iri", "datePublished": "str", "derivationMethod": "str",
+    "description": "str", "duration": "str", "encoding": "ref",
+    "encodingFormat": "str", "frameRate": "number", "hasParent": "iri",
+    "hasPart": "ref", "height": "str", "identifier": "ref", "license": "ref",
+    "maxValue": "number", "mentions": "ref", "minValue": "number", "name": "str",
+    # propertyID is a reference on columns (a mava: property) and text on the
+    # package identifier ("uuid"); schema.org allows both.
+    "object": "ref", "position": "int", "propertyID": "iri", "publisher": "ref",
+    "result": "ref", "samplingInterval": "number", "sha256": "str",
+    "toolDataModel": "str", "value": "str", "variableMeasured": "ref",
+    "version": "str", "width": "str",
+}
+
+
+def _context_terms() -> dict[str, str]:
+    """Term -> full IRI for the canonical @context (RO-Crate 1.2 + MAVA terms)."""
+    ro_crate = json.loads(BUNDLED_DOCUMENTS[RO_CRATE_CONTEXT].read_text())["@context"]
+    raw = {**ro_crate, **MAVA_CONTEXT}
+    prefixes = {k: v for k, v in raw.items() if isinstance(v, str) and v.endswith(("#", "/"))}
+
+    def expand(value: Any) -> str:
+        iri = value.get("@id", "") if isinstance(value, dict) else str(value)
+        prefix, _, local = iri.partition(":")
+        return prefixes[prefix] + local if prefix in prefixes and not local.startswith("//") else iri
+
+    return {term: expand(value) for term, value in raw.items() if not term.startswith("@")}
+
+
+def _json_form_ok(value: Any, form: str) -> bool:
+    if isinstance(value, list):
+        return all(_json_form_ok(v, form) for v in value)
+    is_ref = isinstance(value, dict) and set(value) == {"@id"} and isinstance(value["@id"], str)
+    if form == "ref":
+        return is_ref
+    if form == "iri":
+        return is_ref or isinstance(value, str)
+    if form == "int":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if form == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, str)
+
+
+def _check_layout(metadata: dict, result: ValidationResult) -> None:
+    """The JSON layout the profile reads (see SPEC §1)."""
+    def fail(where: str, msg: str) -> None:
+        result.error(f"{where}: {msg}  [{LAYOUT_TOKEN}]")
+
+    if metadata.get("@context") != CONTEXT:
+        fail("@context", "MUST be the RO-Crate 1.2 context URL followed by the MAVA terms "
+                         "of this profile version")
+    if set(metadata) - {"@context", "@graph"}:
+        fail("<crate>", f"unexpected top-level keys: {', '.join(sorted(set(metadata) - {'@context', '@graph'}))}")
+    graph = metadata.get("@graph")
+    if not isinstance(graph, list) or not all(isinstance(e, dict) and isinstance(e.get("@id"), str)
+                                              for e in graph):
+        fail("@graph", "MUST be a list of entities, each with a string @id")
+        return
+    terms = _context_terms()
+    profile_key_of = {terms[k]: k for k in PROFILE_KEYS}
+    for entity in graph:
+        where = unquote(entity["@id"])
+        for key, value in entity.items():
+            if key in ("@id", "@type"):
+                continue
+            iri = terms.get(key)
+            if iri is None:
+                expanded = _context_terms_expand(key, terms)
+                hint = profile_key_of.get(expanded) or next(
+                    (t for t, i in terms.items() if i == expanded), None)
+                if hint:
+                    fail(where, f"key '{key}': use the term '{hint}'")
+                elif ":" not in key:
+                    fail(where, f"key '{key}' is not a term of the context "
+                                "(JSON-LD would silently drop it)")
+                continue  # an IRI with no term: allowed extra metadata
+            canonical = profile_key_of.get(iri)
+            if canonical is not None and canonical != key:
+                fail(where, f"key '{key}': use '{canonical}' (same property)")
+            elif canonical is not None and not _json_form_ok(value, PROFILE_KEYS[key]):
+                fail(where, f"'{key}' MUST be {_FORM_TEXT[PROFILE_KEYS[key]]}, "
+                            f"got {json.dumps(value)[:60]}")
+            else:
+                result.ok()
+
+
+_FORM_TEXT = {
+    "ref": 'a reference {"@id": ...} (or a list of them)',
+    "iri": 'an @id string or {"@id": ...}',
+    "int": "a JSON integer",
+    "number": "a JSON number",
+    "str": "a JSON string",
+}
+
+
+def _context_terms_expand(key: str, terms: dict[str, str]) -> str:
+    """Expand a compact IRI key (``mava:frameRate``) with the context prefixes."""
+    prefix, _, local = key.partition(":")
+    base = terms.get(prefix)
+    if local and base and base.endswith(("#", "/")) and not local.startswith("//"):
+        return base + local
+    return key
 
 
 # ─────────────────────────────────────────────
@@ -408,6 +535,8 @@ def validate_mediapkg(
             return result
         result.ok()
 
+        print(f"\nMetadata ({LAYOUT_TOKEN})...")
+        _check_layout(metadata, result)
         print(f"\nMetadata ({PROFILE_TOKEN} profile, pyshacl)...")
         _check_mava_profile(metadata, result, strict)
         if rocrate:

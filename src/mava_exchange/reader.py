@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import re
 import zipfile
 from pathlib import Path
@@ -62,6 +63,19 @@ def types_of(entity: dict) -> list[str]:
     return as_list(entity.get("@type"))
 
 
+def order_key(entity: dict) -> tuple[float, str]:
+    """Sort key: the entity's ``position``, then its @id.
+
+    Order is carried by ``position``, never by JSON array order (RDF does not
+    keep it). A missing or malformed position sorts last instead of failing;
+    the validator reports it.
+    """
+    pos = entity.get("position")
+    if isinstance(pos, int) and not isinstance(pos, bool):
+        return (float(pos), str(entity.get("@id", "")))
+    return (math.inf, str(entity.get("@id", "")))
+
+
 def _range_str(col: dict) -> str:
     lo, hi = col.get("minValue"), col.get("maxValue")
     if lo is not None and hi is not None:
@@ -104,11 +118,17 @@ class CrateIndex:
         return value.removeprefix("urn:uuid:") or None
 
     def videos(self) -> list[dict]:
-        return [self.get(r) for r in as_list(self.root.get("about"))
-                if "VideoObject" in types_of(self.get(r))]
+        """VideoObjects the root is about, ordered by ``position``."""
+        videos = [self.get(r) for r in as_list(self.root.get("about"))
+                  if "VideoObject" in types_of(self.get(r))]
+        return sorted(videos, key=order_key)
 
     def series(self, video_entity_id: str | None = None) -> list[dict]:
-        """Series File entities (in hasPart order), optionally for one video."""
+        """Series File entities, optionally for one video.
+
+        Ordered by video ``position``, then series ``position`` within the video.
+        """
+        rank = {v["@id"]: i for i, v in enumerate(self.videos())}
         out = []
         for r in as_list(self.root.get("hasPart")):
             e = self.get(r)
@@ -116,11 +136,12 @@ class CrateIndex:
                 continue
             if video_entity_id is None or ref_id(e.get("about")) == video_entity_id:
                 out.append(e)
-        return out
+        return sorted(out, key=lambda e: (rank.get(ref_id(e.get("about")) or "", math.inf),
+                                          *order_key(e)))
 
     def columns(self, series: dict) -> list[dict]:
         cols = [self.get(r) for r in as_list(series.get("variableMeasured"))]
-        return sorted(cols, key=lambda c: c.get("position", 0))
+        return sorted(cols, key=order_key)
 
     def series_name(self, ref: Any) -> str:
         """Name of a referenced series; falls back to the file name if dangling."""
@@ -142,7 +163,10 @@ class CrateIndex:
         if series.get("hasParent"):
             rel["parent"] = self.series_name(series["hasParent"])
         for act in self.actions.get(series["@id"], []):
-            srcs = [self.series_name(o) for o in as_list(act.get("object"))]
+            # The sources are a set; return them in series (position) order.
+            objects = sorted(as_list(act.get("object")),
+                             key=lambda o: (order_key(self.get(o))[0], ref_id(o) or ""))
+            srcs = [self.series_name(o) for o in objects]
             if srcs:
                 rel["derived_from"] = srcs
             if act.get("derivationMethod"):

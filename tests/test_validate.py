@@ -295,3 +295,93 @@ class TestFilesAndOffline:
         monkeypatch.setattr(socket, "getaddrinfo", refuse)
         assert validate_mediapkg(pkg).valid
         assert validate_mediapkg(pkg, rocrate=True).valid
+
+
+class TestPositions:
+    """Order is carried by `position`: required, 0..n-1, unique, no gaps."""
+
+    def test_written_package_is_valid(self, tmp_path):
+        result = validate_mediapkg(_valid_pkg(tmp_path))
+        assert result.valid, result.summary()
+
+    def test_missing_series_position(self, tmp_path):
+        def edit(md, by_id):
+            del by_id["v1/shots.parquet"]["position"]
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "A series MUST have exactly one integer position"), result.summary()
+
+    def test_missing_video_position(self, tmp_path):
+        def edit(md, by_id):
+            del by_id["#v1"]["position"]
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "A VideoObject MUST have exactly one integer position"), result.summary()
+
+    def test_duplicate_series_position(self, tmp_path):
+        def edit(md, by_id):
+            by_id["v1/shots.parquet"]["position"] = by_id["v1/emotions.parquet"]["position"]
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "Series positions MUST be 0, 1, ... n-1"), result.summary()
+
+    def test_gap_in_series_positions(self, tmp_path):
+        def edit(md, by_id):
+            by_id["v1/shot_sizes.parquet"]["position"] = 7
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "Series positions MUST be 0, 1, ... n-1"), result.summary()
+
+    def test_gap_in_video_positions(self, tmp_path):
+        def edit(md, by_id):
+            by_id["#v1"]["position"] = 1
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "Video positions MUST be 0, 1, ... n-1"), result.summary()
+
+    def test_gap_in_column_positions(self, tmp_path):
+        def edit(md, by_id):
+            by_id["#v1/emotions/angry"]["position"] = 5
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "Column positions MUST be 0, 1, ... n-1"), result.summary()
+
+
+class TestLayout:
+    """The JSON layout the profile reads; SHACL alone cannot see these."""
+
+    def test_other_key_for_the_same_property(self, tmp_path):
+        def edit(md, by_id):
+            by_id["#v1"]["path"] = by_id["#v1"].pop("contentUrl")
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "key 'path': use 'contentUrl'"), result.summary()
+
+    def test_compact_iri_instead_of_term(self, tmp_path):
+        def edit(md, by_id):
+            by_id["v1/emotions.parquet"]["mava:samplingInterval"] = (
+                by_id["v1/emotions.parquet"].pop("samplingInterval"))
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "key 'mava:samplingInterval': use the term 'samplingInterval'"), \
+            result.summary()
+
+    def test_unknown_key_would_be_dropped(self, tmp_path):
+        def edit(md, by_id):
+            by_id["#v1"]["colour"] = "blue"
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "key 'colour' is not a term of the context"), result.summary()
+
+    def test_value_object_instead_of_integer_is_reported_not_crashed_on(self, tmp_path):
+        xsd_integer = "http://www.w3.org/2001/XMLSchema#integer"
+
+        def edit(md, by_id):
+            for e in md["@graph"]:
+                if "position" in e:
+                    e["position"] = {"@value": str(e["position"]), "@type": xsd_integer}
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "'position' MUST be a JSON integer"), result.summary()
+
+    def test_number_as_string(self, tmp_path):
+        def edit(md, by_id):
+            by_id["v1/emotions.parquet"]["samplingInterval"] = "0.5"
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "'samplingInterval' MUST be a JSON number"), result.summary()
+
+    def test_other_context(self, tmp_path):
+        def edit(md, by_id):
+            md["@context"] = md["@context"][0]
+        result = validate_mediapkg(_mutate(_valid_pkg(tmp_path), edit))
+        assert _errors(result, "@context: MUST be the RO-Crate 1.2 context"), result.summary()

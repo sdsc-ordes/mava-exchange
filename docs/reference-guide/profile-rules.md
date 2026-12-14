@@ -30,6 +30,8 @@ The license rule repeats an RO-Crate 1.2 rule, so the default check (without
 | exactly one `contentUrl`                                          | MUST  |
 | at most one `encoding`, and it is a valid video file (next table) | MUST  |
 | at most one `frameRate`, an `xsd:double`                          | MUST  |
+| exactly one integer `position` ≥ 0                                | MUST  |
+| video positions are 0 … n-1 in the package (unique, no gaps)      | MUST  |
 
 ## Video file inside the package (`encoding` of a video)
 
@@ -47,6 +49,9 @@ The validator also checks in Python that the file is in the archive and that its
 | ------------------------------------------------------------------- | -------------------------- | ------ |
 | also typed `File`                                                   | all series                 | MUST   |
 | exactly one `name` (the track name)                                 | all series                 | MUST   |
+| exactly one integer `position` ≥ 0                                  | all series                 | MUST   |
+| series positions are 0 … n-1 within a video (unique, no gaps)       | all series                 | MUST   |
+| column positions are 0 … n-1 within the series (unique, no gaps)    | all series                 | MUST   |
 | `about` exactly one `VideoObject`                                   | all series                 | MUST   |
 | `encodingFormat` is `application/vnd.apache.parquet`                | all series                 | MUST   |
 | lists its columns in `variableMeasured` (at least one, see Columns) | all series                 | MUST   |
@@ -91,6 +96,21 @@ The validator also checks in Python that the file is in the archive and that its
 | `result` is a series File                                   | MUST  |
 | `object` is one or more source series Files in this package | MUST  |
 | a `derivationMethod` when it derives from series Files      | MUST  |
+
+## JSON layout (checked in Python)
+
+SHACL sees only the RDF graph, but consumers may read the JSON directly. These
+rules make sure the JSON reads the same way as the graph:
+
+| Rule                                                                                                                                  | Level |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `@context` is the RO-Crate 1.2 context followed by the MAVA terms                                                                     | MUST  |
+| every key is a term of that context (no `mava:frameRate`, no keys JSON-LD would drop)                                                 | MUST  |
+| where two terms mean the same property, the profile's key is used (`contentUrl`, not `path`)                                          | MUST  |
+| references are `{"@id": ...}`; `position` is a JSON integer; `frameRate`, `samplingInterval`, `minValue`, `maxValue` are JSON numbers | MUST  |
+
+Order is carried only by `position`. The order of JSON arrays carries no
+meaning.
 
 ## Not covered by the shapes
 
