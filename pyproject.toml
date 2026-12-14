@@ -26,6 +26,7 @@ classifiers = [
 dependencies = [
     "pandas>=3.0.0",
     "pyarrow>=23.0.1",
+    "pyshacl>=0.40",
     "rdflib>=7.0",
 ]
 

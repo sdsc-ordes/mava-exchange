@@ -1,0 +1,37 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix mp:      <https://w3id.org/mava/profile/0.3/shapes#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+
+# SHACL shapes of the MAVA RO-Crate profile 0.3.
+#
+# They check the RDF graph of ro-crate-metadata.json. A violation is an error;
+# a shape with sh:severity sh:Warning is a warning.
+
+mp:prefixes a owl:Ontology ;
+    sh:declare [
+        sh:prefix    "schema" ;
+        sh:namespace "http://schema.org/"^^xsd:anyURI ;
+    ] .
+
+# ── Root data entity ────────────────────────────────────────────────────────
+# The root data entity is the one ro-crate-metadata.json is about.
+
+mp:RootDataEntity a sh:NodeShape ;
+    sh:name "MAVA root data entity" ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes mp:prefixes ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?descriptor schema:about ?this .
+                FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path     dcterms:conformsTo ;
+        sh:hasValue <https://w3id.org/mava/profile/0.3> ;
+        sh:message  "The root data entity MUST conform to https://w3id.org/mava/profile/0.3" ;
+    ] .

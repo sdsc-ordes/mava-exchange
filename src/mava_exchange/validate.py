@@ -11,10 +11,21 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeGuard
+from urllib.parse import unquote
 
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
+from rdflib import Graph
+from rdflib.namespace import SH
+
+from .jsonld import crate_graph
+
+CRATE_METADATA = "ro-crate-metadata.json"
+PROFILE_SHAPES = Path(__file__).resolve().parent / "profile" / "shapes.ttl"
+# Relative @ids are resolved against this base for validation only; the result
+# does not depend on it, and messages show the ids relative to it again.
+_VALIDATION_BASE = "https://example.org/validate/"
 
 KNOWN_VERSIONS = {"0.1", "0.2"}
 KNOWN_TRACK_TYPES = {
@@ -549,6 +560,47 @@ def _reject_non_json_constant(token: str) -> None:
 
 
 # ─────────────────────────────────────────────
+# RO-Crate metadata: MAVA profile shapes
+# ─────────────────────────────────────────────
+
+
+def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult) -> None:
+    """Check ro-crate-metadata.json against the MAVA profile shapes (pyshacl)."""
+    from pyshacl import validate as shacl_validate  # noqa: PLC0415  (slow import)
+
+    try:
+        metadata = json.loads(zf.read(CRATE_METADATA), parse_constant=_reject_non_json_constant)
+    except ValueError as err:
+        result.error(f"{CRATE_METADATA} is not valid JSON: {err}")
+        return
+    if not isinstance(metadata, dict):
+        result.error(f"{CRATE_METADATA}: must be a JSON object")
+        return
+    try:
+        graph = crate_graph(metadata, _VALIDATION_BASE)
+    except ValueError as err:
+        result.error(f"{CRATE_METADATA}: {err}")
+        return
+
+    shapes = Graph().parse(PROFILE_SHAPES, format="turtle")
+    conforms, report, _ = shacl_validate(graph, shacl_graph=shapes, advanced=True)
+    if conforms:
+        result.ok()
+        return
+    messages = sorted({
+        f"{_short_id(report.value(r, SH.focusNode))}: {report.value(r, SH.resultMessage)}"
+        for r in report.subjects(SH.resultSeverity, None)
+    })
+    for msg in messages:
+        result.error(msg)
+
+
+def _short_id(node: object) -> str:
+    """The @id as written in the crate: strip the validation base again."""
+    return unquote(str(node).removeprefix(_VALIDATION_BASE)) or "./"
+
+
+# ─────────────────────────────────────────────
 # Public API
 # ─────────────────────────────────────────────
 
@@ -619,6 +671,10 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
 
         print("\nManifest:")
         _validate_manifest(manifest, zip_names, result, strict)
+
+        if CRATE_METADATA in zip_names:
+            print(f"\n{CRATE_METADATA} (MAVA profile):")
+            _validate_crate(zf, result)
 
         print("\nParquet files:")
         seen: set[str] = set()
