@@ -1,7 +1,8 @@
 @prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix mp:      <https://w3id.org/mava/profile/0.3/shapes#> .
 @prefix owl:     <http://www.w3.org/2002/07/owl#> .
-@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix schema:  <http://schema.org/> .
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
 @prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
 
 # SHACL shapes of the MAVA RO-Crate profile 0.3.
@@ -34,4 +35,13 @@ mp:RootDataEntity a sh:NodeShape ;
         sh:path     dcterms:conformsTo ;
         sh:hasValue <https://w3id.org/mava/profile/0.3> ;
         sh:message  "The root data entity MUST conform to https://w3id.org/mava/profile/0.3" ;
+    ] ;
+    # At least one identifier is the package UUID; others (e.g. a DOI) may follow.
+    sh:property [
+        sh:path              ( schema:identifier schema:value ) ;
+        sh:qualifiedValueShape [
+            sh:pattern "^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" ;
+        ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "The root data entity MUST have an identifier PropertyValue whose value is urn:uuid:<uuid>" ;
     ] .

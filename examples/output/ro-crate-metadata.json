@@ -1,0 +1,44 @@
+{
+  "@context": "https://w3id.org/ro/crate/1.2/context",
+  "@graph": [
+    {
+      "@id": "ro-crate-metadata.json",
+      "@type": "CreativeWork",
+      "conformsTo": {
+        "@id": "https://w3id.org/ro/crate/1.2"
+      },
+      "about": {
+        "@id": "./"
+      }
+    },
+    {
+      "@id": "./",
+      "@type": "Dataset",
+      "conformsTo": {
+        "@id": "https://w3id.org/mava/profile/0.3"
+      },
+      "identifier": {
+        "@id": "#package-id"
+      },
+      "name": "corpus",
+      "description": "Example corpus: real segments (tagesschau hierarchy, silent_child face regions).",
+      "datePublished": "2025-01-01T00:00:00+00:00"
+    },
+    {
+      "@id": "https://w3id.org/mava/profile/0.3",
+      "@type": [
+        "CreativeWork",
+        "Profile"
+      ],
+      "name": "MAVA media package profile 0.3",
+      "version": "0.3"
+    },
+    {
+      "@id": "#package-id",
+      "@type": "PropertyValue",
+      "name": "Package UUID",
+      "propertyID": "uuid",
+      "value": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
+    }
+  ]
+}

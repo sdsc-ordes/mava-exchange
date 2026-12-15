@@ -7,6 +7,7 @@ manifest structure and Parquet files.
 
 import json
 import zipfile
+from datetime import UTC, datetime
 
 import pandas as pd
 import pytest
@@ -104,6 +105,101 @@ class TestWriterCorpus:
         assert "v001/transcript.parquet" in names
         assert "v002/rms_volume.parquet" in names
         assert "v002/transcript.parquet" in names
+
+
+def _crate_entities(pkg_path) -> dict[str, dict]:
+    """The entities of the package's ro-crate-metadata.json, by @id."""
+    with zipfile.ZipFile(pkg_path) as zf:
+        crate = json.loads(zf.read("ro-crate-metadata.json"))
+    return {entity["@id"]: entity for entity in crate["@graph"]}
+
+
+def _write_minimal(path, **writer_args):
+    """Write a package with one video and no tracks."""
+    with MediaPackageWriter(path, **writer_args) as w:
+        w.add_video("v001", "https://example.org/v001.mp4")
+    return path
+
+
+class TestWriterCrate:
+    """ro-crate-metadata.json, written next to manifest.json."""
+
+    def test_crate_written_next_to_manifest(self, single_video_pkg):
+        """The package holds both metadata files."""
+        with zipfile.ZipFile(single_video_pkg) as zf:
+            names = zf.namelist()
+        assert "manifest.json" in names
+        assert "ro-crate-metadata.json" in names
+
+    def test_descriptor_points_to_the_root(self, single_video_pkg):
+        """The metadata descriptor conforms to RO-Crate 1.2 and is about './'."""
+        descriptor = _crate_entities(single_video_pkg)["ro-crate-metadata.json"]
+        assert descriptor["conformsTo"] == {"@id": "https://w3id.org/ro/crate/1.2"}
+        assert descriptor["about"] == {"@id": "./"}
+
+    def test_root_conforms_to_the_described_mava_profile(self, single_video_pkg):
+        """The root conforms to the MAVA profile, which is described as a Profile."""
+        entities = _crate_entities(single_video_pkg)
+        profile = "https://w3id.org/mava/profile/0.3"
+        assert entities["./"]["conformsTo"] == {"@id": profile}
+        assert "Profile" in entities[profile]["@type"]
+
+    def test_root_name_defaults_to_the_file_name(self, tmp_path):
+        """Without name, the root is named after the file (without extension)."""
+        pkg = _write_minimal(tmp_path / "corpus.mediapkg")
+        assert _crate_entities(pkg)["./"]["name"] == "corpus"
+
+    def test_root_name_and_description_given(self, tmp_path):
+        """name and description are written to the root."""
+        pkg = _write_minimal(tmp_path / "x.mediapkg", name="My corpus",
+                             description="Two films")
+        root = _crate_entities(pkg)["./"]
+        assert root["name"] == "My corpus"
+        assert root["description"] == "Two films"
+
+    def test_root_description_falls_back_to_the_name(self, tmp_path):
+        """RO-Crate needs a description: without one, the name is used."""
+        pkg = _write_minimal(tmp_path / "corpus.mediapkg")
+        assert _crate_entities(pkg)["./"]["description"] == "corpus"
+
+    def test_date_published_is_created(self, single_video_pkg):
+        """datePublished in the crate equals created in manifest.json."""
+        with zipfile.ZipFile(single_video_pkg) as zf:
+            created = json.loads(zf.read("manifest.json"))["created"]
+        assert _crate_entities(single_video_pkg)["./"]["datePublished"] == created
+
+    def test_package_id_given(self, tmp_path):
+        """package_id is written as the value of the root's identifier."""
+        pkg = _write_minimal(tmp_path / "x.mediapkg",
+                             package_id="6F1C2A7E-0B3D-4C1E-9A55-2D8F0E7B9C41")
+        entities = _crate_entities(pkg)
+        identifier = entities[entities["./"]["identifier"]["@id"]]
+        assert identifier["@type"] == "PropertyValue"
+        assert identifier["value"] == "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
+
+    def test_package_id_defaults_to_a_new_uuid(self, tmp_path):
+        """Without package_id, two packages get different ids."""
+        values = []
+        for name in ("a.mediapkg", "b.mediapkg"):
+            entities = _crate_entities(_write_minimal(tmp_path / name))
+            values.append(entities["#package-id"]["value"])
+        assert values[0] != values[1]
+
+    def test_invalid_package_id_raises(self, tmp_path):
+        """A package_id that is not a UUID is refused when the writer is created."""
+        with pytest.raises(ValueError, match="package_id must be a UUID"):
+            MediaPackageWriter(tmp_path / "x.mediapkg", package_id="package-1")
+
+    def test_fixed_created_and_package_id_give_identical_archives(self, tmp_path):
+        """Same created and package_id: byte-identical archives."""
+        args = {"created": datetime(2025, 1, 1, tzinfo=UTC),
+                "package_id": "6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"}
+        # Same file name in two folders: the default name comes from the file name.
+        (tmp_path / "a").mkdir()
+        (tmp_path / "b").mkdir()
+        a = _write_minimal(tmp_path / "a" / "x.mediapkg", **args)
+        b = _write_minimal(tmp_path / "b" / "x.mediapkg", **args)
+        assert a.read_bytes() == b.read_bytes()
 
 
 class TestWriterValidation:

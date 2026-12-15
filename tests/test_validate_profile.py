@@ -3,14 +3,21 @@
 import json
 import zipfile
 
+from rdflib import Graph, URIRef
+from rdflib.namespace import SH
+
+from mava_exchange.crate import CRATE_METADATA, PROFILE_IRI, PROFILE_SHAPES
 from mava_exchange.jsonld import RO_CRATE_CONTEXT
-from mava_exchange.validate import CRATE_METADATA, validate_mediapkg
+from mava_exchange.validate import validate_mediapkg
 
-MAVA_PROFILE = "https://w3id.org/mava/profile/0.3"
+PACKAGE_UUID = "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
 
 
-def _crate(**root_properties) -> dict:
-    """A minimal crate: the metadata descriptor and a root data entity."""
+def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID) -> dict:
+    """A minimal crate: metadata descriptor, root data entity and package id."""
+    root = {"@id": "./", "@type": "Dataset", "identifier": {"@id": "#package-id"}}
+    if conforms:
+        root["conformsTo"] = {"@id": PROFILE_IRI}
     return {
         "@context": RO_CRATE_CONTEXT,
         "@graph": [
@@ -20,57 +27,82 @@ def _crate(**root_properties) -> dict:
                 "conformsTo": {"@id": "https://w3id.org/ro/crate/1.2"},
                 "about": {"@id": "./"},
             },
-            {"@id": "./", "@type": "Dataset", **root_properties},
+            root,
+            {"@id": "#package-id", "@type": "PropertyValue", "value": uuid_value},
         ],
     }
 
 
-def _add_to_package(pkg_path, text: str) -> None:
-    """Add ro-crate-metadata.json to an existing (0.2) package."""
-    with zipfile.ZipFile(pkg_path, "a") as zf:
-        zf.writestr(CRATE_METADATA, text)
+def _replace_crate(pkg_path, text: str | None) -> None:
+    """Rewrite the package with another ro-crate-metadata.json (None: without one)."""
+    with zipfile.ZipFile(pkg_path) as zf:
+        entries = {n: zf.read(n) for n in zf.namelist() if n != CRATE_METADATA}
+    with zipfile.ZipFile(pkg_path, "w") as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+        if text is not None:
+            zf.writestr(CRATE_METADATA, text)
 
 
-def test_crate_conforming_to_the_profile_is_valid(single_video_pkg, no_network):
-    """A root data entity that conforms to the MAVA profile gives no error."""
-    _add_to_package(single_video_pkg,
-                    json.dumps(_crate(conformsTo={"@id": MAVA_PROFILE})))
+def test_written_crate_conforms_to_the_profile(single_video_pkg, no_network):
+    """The crate the writer produces passes the profile check."""
+    result = validate_mediapkg(single_video_pkg)
+    assert result.valid, result.summary()
+
+
+def test_minimal_conforming_crate_is_valid(single_video_pkg, no_network):
+    """A hand-written crate with profile and package UUID gives no error."""
+    _replace_crate(single_video_pkg, json.dumps(_crate()))
     result = validate_mediapkg(single_video_pkg)
     assert result.valid, result.summary()
 
 
 def test_root_not_conforming_to_the_profile_is_an_error(single_video_pkg, no_network):
     """A root data entity without the MAVA profile in conformsTo is an error on './'."""
-    _add_to_package(single_video_pkg, json.dumps(_crate()))
+    _replace_crate(single_video_pkg, json.dumps(_crate(conforms=False)))
     result = validate_mediapkg(single_video_pkg)
     assert not result.valid
     assert any("./: The root data entity MUST conform to" in e for e in result.errors)
 
 
+def test_package_id_that_is_not_a_urn_uuid_is_an_error(single_video_pkg, no_network):
+    """An identifier value other than urn:uuid:<uuid> is an error on './'."""
+    _replace_crate(single_video_pkg, json.dumps(_crate(uuid_value="package-1")))
+    result = validate_mediapkg(single_video_pkg)
+    assert any("./: The root data entity MUST have an identifier" in e for e in result.errors)
+
+
 def test_unsupported_context_is_a_validation_error(single_video_pkg, no_network):
     """An unbundled context is reported as an error, not raised, and not fetched."""
-    crate = {**_crate(conformsTo={"@id": MAVA_PROFILE}), "@context": "https://example.org/context"}
-    _add_to_package(single_video_pkg, json.dumps(crate))
+    crate = {**_crate(), "@context": "https://example.org/context"}
+    _replace_crate(single_video_pkg, json.dumps(crate))
     result = validate_mediapkg(single_video_pkg)
     assert any(f"{CRATE_METADATA}: Unsupported @context" in e for e in result.errors)
 
 
 def test_crate_that_is_not_json_is_a_validation_error(single_video_pkg, no_network):
     """ro-crate-metadata.json that is not valid JSON is reported as an error."""
-    _add_to_package(single_video_pkg, "{not json")
+    _replace_crate(single_video_pkg, "{not json")
     result = validate_mediapkg(single_video_pkg)
     assert any(f"{CRATE_METADATA} is not valid JSON" in e for e in result.errors)
 
 
 def test_crate_that_is_not_a_json_object_is_a_validation_error(single_video_pkg, no_network):
     """ro-crate-metadata.json that is JSON but not an object is reported as an error."""
-    _add_to_package(single_video_pkg, "[1, 2, 3]")
+    _replace_crate(single_video_pkg, "[1, 2, 3]")
     result = validate_mediapkg(single_video_pkg)
     assert any(f"{CRATE_METADATA}: must be a JSON object" in e for e in result.errors)
 
 
 def test_package_without_crate_has_no_profile_check(single_video_pkg, no_network):
     """A 0.2 package without ro-crate-metadata.json validates as before."""
+    _replace_crate(single_video_pkg, None)
     result = validate_mediapkg(single_video_pkg)
     assert result.valid, result.summary()
     assert not any(CRATE_METADATA in e for e in result.errors)
+
+
+def test_shapes_require_the_profile_iri_the_writer_writes():
+    """The profile IRI in the shapes and in the writer are the same (no drift)."""
+    shapes = Graph().parse(PROFILE_SHAPES, format="turtle")
+    assert URIRef(PROFILE_IRI) in set(shapes.objects(None, SH.hasValue))

@@ -19,10 +19,9 @@ import pyarrow.parquet as pq
 from rdflib import Graph
 from rdflib.namespace import SH
 
+from .crate import CRATE_METADATA, PROFILE_SHAPES
 from .jsonld import crate_graph
 
-CRATE_METADATA = "ro-crate-metadata.json"
-PROFILE_SHAPES = Path(__file__).resolve().parent / "profile" / "shapes.ttl"
 # Relative @ids are resolved against this base for validation only; the result
 # does not depend on it, and messages show the ids relative to it again.
 _VALIDATION_BASE = "https://example.org/validate/"

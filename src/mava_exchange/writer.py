@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import io
 import json
+import uuid
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from .crate import CRATE_METADATA, PROFILE_IRI, PROFILE_VERSION, RO_CRATE_SPEC
+from .jsonld import RO_CRATE_CONTEXT
 from .namespaces import MAVA_NS
 from .tracks import Track
 
@@ -74,6 +77,9 @@ class MediaPackageWriter:
         path:        str | Path,
         description: str = "",
         created:     datetime | None = None,
+        *,
+        name:        str | None = None,
+        package_id:  uuid.UUID | str | None = None,
     ):
         """
         Initialize writer.
@@ -89,6 +95,19 @@ class MediaPackageWriter:
             current UTC time is used at write time. Pass a fixed value to
             produce a byte-reproducible archive — it also fixes the ZIP entry
             timestamps.
+        name : str, optional
+            Human-readable name of the package. Defaults to the file name
+            without extension (``corpus.mediapkg`` -> ``"corpus"``).
+        package_id : uuid.UUID or str, optional
+            UUID that identifies the package across copies. Defaults to a new
+            random UUID. Pass a fixed value together with ``created`` for a
+            byte-reproducible archive.
+
+        Raises
+        ------
+        ValueError
+            If ``package_id`` is not a valid UUID.
+
         Examples
         ________
             >>> with MediaPackageWriter("output.mediapkg") as w:
@@ -98,6 +117,8 @@ class MediaPackageWriter:
         self.path        = Path(path)
         self.description = description
         self.created     = created
+        self.name        = name or self.path.stem
+        self.package_id  = _uuid_text(package_id) if package_id else str(uuid.uuid4())
         self._videos: dict[str, dict] = {}     # video_id → {src, title, duration}
         self._tracks: dict[str, Track] = {}    # track_name → Track
         self._data:   dict[str, dict[str, pd.DataFrame]] = {} # video_id → {track_name → DataFrame}
@@ -244,6 +265,42 @@ class MediaPackageWriter:
             ],
         }
 
+    def _build_crate(self, created: datetime) -> dict[str, Any]:
+        """ro-crate-metadata.json: an RO-Crate 1.2 conforming to the MAVA profile."""
+        return {
+            "@context": RO_CRATE_CONTEXT,
+            "@graph": [
+                {
+                    "@id": CRATE_METADATA,
+                    "@type": "CreativeWork",
+                    "conformsTo": {"@id": RO_CRATE_SPEC},
+                    "about": {"@id": "./"},
+                },
+                {
+                    "@id": "./",
+                    "@type": "Dataset",
+                    "conformsTo": {"@id": PROFILE_IRI},
+                    "identifier": {"@id": "#package-id"},
+                    "name": self.name,
+                    "description": self.description or self.name,
+                    "datePublished": created.isoformat(),
+                },
+                {
+                    "@id": PROFILE_IRI,
+                    "@type": ["CreativeWork", "Profile"],
+                    "name": f"MAVA media package profile {PROFILE_VERSION}",
+                    "version": PROFILE_VERSION,
+                },
+                {
+                    "@id": "#package-id",
+                    "@type": "PropertyValue",
+                    "name": "Package UUID",
+                    "propertyID": "uuid",
+                    "value": f"urn:uuid:{self.package_id}",
+                },
+            ],
+        }
+
     def write(self):
         """
         Write the .mediapkg archive to disk.
@@ -286,10 +343,12 @@ class MediaPackageWriter:
         # Encode the manifest before opening the archive, so a manifest
         # that cannot be written leaves no partial file behind.
         manifest = self._build_manifest(files_map, created)
+        crate = self._build_crate(created)
         try:
             # The validator rejects NaN and Infinity, which are not valid
             # JSON; refuse to write them rather than produce an invalid package.
             manifest_json = json.dumps(manifest, indent=2, allow_nan=False)
+            crate_json = json.dumps(crate, indent=2, allow_nan=False)
         except ValueError as err:
             raise ValueError(
                 "Manifest contains a non-finite number (NaN or infinity), "
@@ -307,6 +366,7 @@ class MediaPackageWriter:
                               _df_to_parquet_bytes(df))
 
             _writestr(zf, "manifest.json", manifest_json)
+            _writestr(zf, CRATE_METADATA, crate_json)
 
     # Context manager support
     def __enter__(self) -> Self:
@@ -316,6 +376,14 @@ class MediaPackageWriter:
         if exc_type is None:
             self.write()
         return False
+
+
+def _uuid_text(value: uuid.UUID | str) -> str:
+    """A UUID as lowercase text; raise ValueError for anything else."""
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        raise ValueError(f"package_id must be a UUID, got {value!r}") from None
 
 
 def _df_to_parquet_bytes(df: pd.DataFrame) -> bytes:
