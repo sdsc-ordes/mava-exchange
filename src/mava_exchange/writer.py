@@ -8,17 +8,26 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import uuid
 import zipfile
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Self
+from urllib.parse import quote
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .crate import CRATE_METADATA, PROFILE_IRI, PROFILE_VERSION, RO_CRATE_SPEC
+from .crate import (
+    CRATE_METADATA,
+    MAVA_CONTEXT,
+    PROFILE_IRI,
+    PROFILE_VERSION,
+    RO_CRATE_SPEC,
+)
 from .jsonld import RO_CRATE_CONTEXT
 from .namespaces import MAVA_NS
 from .tracks import Track
@@ -282,8 +291,9 @@ class MediaPackageWriter:
     def _build_crate(self, created: datetime) -> dict[str, Any]:
         """ro-crate-metadata.json: an RO-Crate 1.2 conforming to the MAVA profile."""
         license_ref, license_entity = _license_entity(self.license)
+        videos = [_video_entity(video_id, meta) for video_id, meta in self._videos.items()]
         return {
-            "@context": RO_CRATE_CONTEXT,
+            "@context": [RO_CRATE_CONTEXT, MAVA_CONTEXT],
             "@graph": [
                 {
                     "@id": CRATE_METADATA,
@@ -300,6 +310,7 @@ class MediaPackageWriter:
                     "description": self.description or self.name,
                     "datePublished": created.isoformat(),
                     "license": license_ref,
+                    "about": _one_or_list([{"@id": video["@id"]} for video in videos]),
                 },
                 {
                     "@id": PROFILE_IRI,
@@ -315,6 +326,7 @@ class MediaPackageWriter:
                     "value": f"urn:uuid:{self.package_id}",
                 },
                 license_entity,
+                *videos,
             ],
         }
 
@@ -393,6 +405,47 @@ class MediaPackageWriter:
         if exc_type is None:
             self.write()
         return False
+
+
+def _video_entity(video_id: str, meta: dict[str, Any]) -> dict[str, Any]:
+    """
+    A video as a VideoObject entity ``#<video_id>``.
+
+    Optional metadata is left out when it was not given. Without a title, the
+    video is named after its id (RO-Crate entities should have a name).
+    """
+    video: dict[str, Any] = {
+        "@id": "#" + quote(video_id, safe=""),
+        "@type": "VideoObject",
+        "name": meta.get("title") or video_id,
+        "contentUrl": meta["src"],
+    }
+    # Numbers are written as strings, as RO-Crate does (e.g. contentSize).
+    if "width" in meta:
+        video["width"] = str(meta["width"])
+    if "height" in meta:
+        video["height"] = str(meta["height"])
+    if "duration_seconds" in meta:
+        video["duration"] = f"PT{_decimal_text(meta['duration_seconds'], 'duration_seconds')}S"
+    if "fps" in meta:
+        video["frameRate"] = _decimal_text(meta["fps"], "fps")
+    return video
+
+
+def _decimal_text(value: float, field: str) -> str:
+    """
+    A number as decimal text, never with an exponent (1e-05 -> "0.00001").
+
+    ISO 8601 durations and xsd:decimal do not allow exponents.
+    """
+    if not math.isfinite(value):
+        raise ValueError(f"{field} is a non-finite number (NaN or infinity): {value}")
+    return format(Decimal(repr(float(value))), "f")
+
+
+def _one_or_list(refs: list[dict[str, str]]) -> dict[str, str] | list[dict[str, str]]:
+    """A single reference on its own, several as a list (RO-Crate unpacks single-item arrays)."""
+    return refs[0] if len(refs) == 1 else refs
 
 
 def _license_entity(value: str) -> tuple[dict[str, str], dict[str, str]]:

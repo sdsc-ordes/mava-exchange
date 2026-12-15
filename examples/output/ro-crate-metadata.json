@@ -1,5 +1,15 @@
 {
-  "@context": "https://w3id.org/ro/crate/1.2/context",
+  "@context": [
+    "https://w3id.org/ro/crate/1.2/context",
+    {
+      "xsd": "http://www.w3.org/2001/XMLSchema#",
+      "ma": "http://www.w3.org/ns/ma-ont#",
+      "frameRate": {
+        "@id": "ma:frameRate",
+        "@type": "xsd:decimal"
+      }
+    }
+  ],
   "@graph": [
     {
       "@id": "ro-crate-metadata.json",
@@ -25,7 +35,15 @@
       "datePublished": "2025-01-01T00:00:00+00:00",
       "license": {
         "@id": "#license"
-      }
+      },
+      "about": [
+        {
+          "@id": "#silent_child"
+        },
+        {
+          "@id": "#tagesschau"
+        }
+      ]
     },
     {
       "@id": "https://w3id.org/mava/profile/0.3",
@@ -48,6 +66,26 @@
       "@type": "CreativeWork",
       "name": "Terms of use",
       "description": "Example data for testing mava-exchange; the annotations refer to copyrighted videos that are not included."
+    },
+    {
+      "@id": "#silent_child",
+      "@type": "VideoObject",
+      "name": "The Silent Child (segment)",
+      "contentUrl": "silent_child.mp4",
+      "width": "1280",
+      "height": "720",
+      "duration": "PT20.2S",
+      "frameRate": "25.0"
+    },
+    {
+      "@id": "#tagesschau",
+      "@type": "VideoObject",
+      "name": "Tagesschau (segment)",
+      "contentUrl": "tagesschau.mp4",
+      "width": "1280",
+      "height": "720",
+      "duration": "PT90.0S",
+      "frameRate": "25.0"
     }
   ]
 }
