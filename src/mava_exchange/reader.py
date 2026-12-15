@@ -42,8 +42,8 @@ def file_stats(pkg_path: str | Path) -> list[dict]:
     stats = []
     with zipfile.ZipFile(Path(pkg_path), "r") as zf:
         for info in zf.infolist():
-            if info.filename == "manifest.json":
-                continue
+            if not info.filename.endswith(".parquet"):
+                continue  # manifest.json, ro-crate-metadata.json
             buf = io.BytesIO(zf.read(info.filename))
             meta = pq.read_metadata(buf)
             stats.append({
