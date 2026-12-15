@@ -47,6 +47,13 @@ and this project adheres to
   checks that the package is about at least one video, that each video has
   exactly one `contentUrl` (its source), and that a frame rate is a decimal
   number.
+- Each video in `ro-crate-metadata.json` has a `position` (0, 1, ... in the
+  order the videos were added), because RDF does not keep the order of JSON
+  lists. The position is optional in the profile, so a tool that handles a
+  single video need not write it; but if one video has a position, all must.
+  `mediapkg-validate` checks this, that the positions are unique (gaps are
+  allowed: positions only sort the videos), and that every video is listed in
+  the root data entity's `about`.
 
 ### Fixed
 

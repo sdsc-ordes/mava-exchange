@@ -70,6 +70,7 @@
     {
       "@id": "#silent_child",
       "@type": "VideoObject",
+      "position": 0,
       "name": "The Silent Child (segment)",
       "contentUrl": "silent_child.mp4",
       "width": "1280",
@@ -80,6 +81,7 @@
     {
       "@id": "#tagesschau",
       "@type": "VideoObject",
+      "position": 1,
       "name": "Tagesschau (segment)",
       "contentUrl": "tagesschau.mp4",
       "width": "1280",

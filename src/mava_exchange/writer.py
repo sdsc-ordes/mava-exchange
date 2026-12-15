@@ -291,7 +291,8 @@ class MediaPackageWriter:
     def _build_crate(self, created: datetime) -> dict[str, Any]:
         """ro-crate-metadata.json: an RO-Crate 1.2 conforming to the MAVA profile."""
         license_ref, license_entity = _license_entity(self.license)
-        videos = [_video_entity(video_id, meta) for video_id, meta in self._videos.items()]
+        videos = [_video_entity(video_id, meta, position)
+                  for position, (video_id, meta) in enumerate(self._videos.items())]
         return {
             "@context": [RO_CRATE_CONTEXT, MAVA_CONTEXT],
             "@graph": [
@@ -407,16 +408,19 @@ class MediaPackageWriter:
         return False
 
 
-def _video_entity(video_id: str, meta: dict[str, Any]) -> dict[str, Any]:
+def _video_entity(video_id: str, meta: dict[str, Any], position: int) -> dict[str, Any]:
     """
     A video as a VideoObject entity ``#<video_id>``.
 
+    ``position`` is the video's 0-based order in the package (the order of
+    ``add_video`` calls): RDF does not keep the order of JSON arrays.
     Optional metadata is left out when it was not given. Without a title, the
     video is named after its id (RO-Crate entities should have a name).
     """
     video: dict[str, Any] = {
         "@id": "#" + quote(video_id, safe=""),
         "@type": "VideoObject",
+        "position": position,
         "name": meta.get("title") or video_id,
         "contentUrl": meta["src"],
     }
