@@ -22,7 +22,7 @@ Quick example::
     )
 
     # Write package
-    with MediaPackageWriter("output.mediapkg") as w:
+    with MediaPackageWriter("output.mediapkg", license="https://creativecommons.org/licenses/by/4.0/") as w:
         w.add_video("v001", "video.mp4")
         w.add_track("v001", emotions, emotions_df)
 

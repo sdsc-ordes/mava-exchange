@@ -29,12 +29,12 @@ flowchart LR
     input -->|"just example"| corpus
 ```
 
-| Where                                 | What                                                                      | Public |
-| ------------------------------------- | ------------------------------------------------------------------------- | ------ |
-| `examples/sources.yml`                | Every curation decision: excerpts, included tracks, titles, derivations   | yes    |
-| `examples/scripts/`                   | `extract_segment.py`, `cut_clips.py`, `build_mediapkg.py`: carry them out | yes    |
-| `examples/input/`, `examples/output/` | Generated: never edit by hand, the next rebuild would undo it             | yes    |
-| `examples/media/`                     | Checkout of the private media repository: raw exports and the video clips | **no** |
+| Where                                 | What                                                                                                                 | Public |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------ |
+| `examples/sources.yml`                | Every curation decision: excerpts, included tracks, titles, derivations; the package's name, description and license | yes    |
+| `examples/scripts/`                   | `extract_segment.py`, `cut_clips.py`, `build_mediapkg.py`: carry them out                                            | yes    |
+| `examples/input/`, `examples/output/` | Generated: never edit by hand, the next rebuild would undo it                                                        | yes    |
+| `examples/media/`                     | Checkout of the private media repository: raw exports and the video clips                                            | **no** |
 
 The raw exports and clips are copyrighted and show identifiable people, so they
 live in the private repository

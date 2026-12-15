@@ -13,11 +13,14 @@ from mava_exchange.validate import validate_mediapkg
 PACKAGE_UUID = "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
 
 
-def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID) -> dict:
+def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
+           licensed: bool = True) -> dict:
     """A minimal crate: metadata descriptor, root data entity and package id."""
     root = {"@id": "./", "@type": "Dataset", "identifier": {"@id": "#package-id"}}
     if conforms:
         root["conformsTo"] = {"@id": PROFILE_IRI}
+    if licensed:
+        root["license"] = {"@id": "https://creativecommons.org/licenses/by/4.0/"}
     return {
         "@context": RO_CRATE_CONTEXT,
         "@graph": [
@@ -70,6 +73,13 @@ def test_package_id_that_is_not_a_urn_uuid_is_an_error(single_video_pkg, no_netw
     _replace_crate(single_video_pkg, json.dumps(_crate(uuid_value="package-1")))
     result = validate_mediapkg(single_video_pkg)
     assert any("./: The root data entity MUST have an identifier" in e for e in result.errors)
+
+
+def test_root_without_license_is_an_error(single_video_pkg, no_network):
+    """A root data entity without a license is an error on './'."""
+    _replace_crate(single_video_pkg, json.dumps(_crate(licensed=False)))
+    result = validate_mediapkg(single_video_pkg)
+    assert any("./: The root data entity MUST have a license" in e for e in result.errors)
 
 
 def test_unsupported_context_is_a_validation_error(single_video_pkg, no_network):

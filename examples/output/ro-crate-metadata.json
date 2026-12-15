@@ -20,9 +20,12 @@
       "identifier": {
         "@id": "#package-id"
       },
-      "name": "corpus",
+      "name": "MAVA example corpus",
       "description": "Example corpus: real segments (tagesschau hierarchy, silent_child face regions).",
-      "datePublished": "2025-01-01T00:00:00+00:00"
+      "datePublished": "2025-01-01T00:00:00+00:00",
+      "license": {
+        "@id": "#license"
+      }
     },
     {
       "@id": "https://w3id.org/mava/profile/0.3",
@@ -39,6 +42,12 @@
       "name": "Package UUID",
       "propertyID": "uuid",
       "value": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
+    },
+    {
+      "@id": "#license",
+      "@type": "CreativeWork",
+      "name": "Terms of use",
+      "description": "Example data for testing mava-exchange; the annotations refer to copyrighted videos that are not included."
     }
   ]
 }

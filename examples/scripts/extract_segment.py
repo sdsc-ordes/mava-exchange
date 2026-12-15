@@ -70,6 +70,7 @@ SOURCES_YML = REPO / "examples" / "sources.yml"
 def load_sources() -> dict[str, dict]:
     """Read examples/sources.yml; windows become (start, end) tuples."""
     sources = yaml.safe_load(SOURCES_YML.read_text())
+    sources.pop("corpus", None)
     for cfg in sources.values():
         win = cfg["window"]
         cfg["window"] = (float(win["start"]), float(win["end"]))

@@ -129,7 +129,7 @@ emotions = ObservationSeries(
 )
 
 # Write a package
-with MediaPackageWriter("corpus.mediapkg") as writer:
+with MediaPackageWriter("corpus.mediapkg", license="https://creativecommons.org/licenses/by/4.0/") as writer:
     writer.add_video("video_001", "https://example.org/talk.mp4")
     writer.add_track("video_001", emotions, emotions_df)
 

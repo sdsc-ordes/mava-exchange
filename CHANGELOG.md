@@ -26,6 +26,18 @@ and this project adheres to
   example (`skos:example`), drawn from the example corpus, which the ontology
   page shows as a code block. The ontology description no longer says it is for
   linguistics tools.
+- Every package also contains `ro-crate-metadata.json`, next to the unchanged
+  `manifest.json`: an [RO-Crate 1.2](https://w3id.org/ro/crate/1.2) that
+  conforms to the MAVA profile 0.3. So far it describes the package itself: its
+  name, description, publication date, license and a package UUID. The writer
+  has two new optional arguments: `name` (default: the file name without
+  extension) and `package_id` (default: a new random UUID); a fixed `package_id`
+  together with `created` gives byte-identical archives.
+- `mediapkg-validate` checks `ro-crate-metadata.json` against the SHACL shapes
+  of the MAVA profile when a package has one, offline. This adds `pyshacl` as a
+  dependency. The example corpus's crate is committed as
+  `examples/output/ro-crate-metadata.json` and checked by
+  `just examples::verify`.
 
 ### Fixed
 
@@ -45,6 +57,12 @@ and this project adheres to
 
 ### Changed
 
+- **Breaking for code that writes packages:** `MediaPackageWriter` requires a
+  `license` argument; there is no default. Give a license URL (for example a
+  Creative Commons license) or a free-text description of the terms of use (for
+  example for internal sharing). To migrate, add `license="..."` to every
+  `MediaPackageWriter(...)` call. The example corpus takes its name, description
+  and license from a new `corpus` section in `examples/sources.yml`.
 - **Breaking for RDF consumers:** numbers are typed `xsd:double` instead of
   `xsd:decimal`, matching how they are stored (Parquet `DOUBLE`). This applies
   to the ontology ranges, the SHACL shapes, the ontology's examples and the

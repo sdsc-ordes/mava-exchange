@@ -13,6 +13,21 @@
 #                others; the raw export doesn't record this explicitly
 #   regions      optional: build a RegionSeries with this track name from the
 #                export's face bounding boxes and face clusters
+#
+# The key `corpus` is reserved: it describes the package as a whole and is read
+# by build_mediapkg.py (extract_segment.py skips it):
+#   name         name of the package
+#   description  what the package contains
+#   license      how the package may be used: a license URL or free-text terms
+
+corpus:
+  name: MAVA example corpus
+  description: >-
+    Example corpus: real segments (tagesschau hierarchy, silent_child face
+    regions).
+  license: >-
+    Example data for testing mava-exchange; the annotations refer to
+    copyrighted videos that are not included.
 
 tagesschau:
   title: Tagesschau (segment)
