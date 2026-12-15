@@ -259,6 +259,7 @@ class TestWriterCrateVideos:
         assert _crate_entities(pkg)["#v001"] == {
             "@id": "#v001",
             "@type": "VideoObject",
+            "position": 0,
             "name": "Evening news",
             "contentUrl": "https://example.org/v001.mp4",
             "width": "1280",
@@ -273,6 +274,7 @@ class TestWriterCrateVideos:
         assert _crate_entities(pkg)["#v001"] == {
             "@id": "#v001",
             "@type": "VideoObject",
+            "position": 0,
             "name": "v001",
             "contentUrl": "https://example.org/v001.mp4",
         }
@@ -290,6 +292,12 @@ class TestWriterCrateVideos:
         """Several videos: the root's about lists them in the order they were added."""
         pkg = self._write(tmp_path, ("v002", {}), ("v001", {}))
         assert _crate_entities(pkg)["./"]["about"] == [{"@id": "#v002"}, {"@id": "#v001"}]
+
+    def test_videos_have_positions_in_the_order_they_were_added(self, tmp_path):
+        """position is 0, 1, ... in add_video order (RDF does not keep the list order)."""
+        entities = _crate_entities(self._write(tmp_path, ("v002", {}), ("v001", {})))
+        assert entities["#v002"]["position"] == 0
+        assert entities["#v001"]["position"] == 1
 
     @pytest.mark.parametrize(("args", "key", "expected"), [
         ({"duration_seconds": 0.00001}, "duration", "PT0.00001S"),

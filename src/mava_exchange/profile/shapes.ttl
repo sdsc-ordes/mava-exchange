@@ -81,4 +81,69 @@ mp:Video a sh:NodeShape ;
         sh:maxCount 1 ;
         sh:datatype xsd:decimal ;
         sh:message  "A VideoObject MAY have one frameRate, a decimal number of frames per second" ;
+    ] ;
+    # RDF does not keep the order of JSON arrays: position carries the order
+    # of the videos in the package. It is optional (a tool that handles a
+    # single video need not write it), but all or none of the videos have one.
+    sh:property [
+        sh:path         schema:position ;
+        sh:maxCount     1 ;
+        sh:datatype     xsd:integer ;
+        sh:minInclusive 0 ;
+        sh:message      "A VideoObject MAY have one position, an integer >= 0 (its order in the package)" ;
+    ] ;
+    # The SPARQL constraints below find the root data entity as the root target
+    # does: the entity the metadata descriptor is about. Every row a query
+    # returns is one violation for the video $this.
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "A VideoObject MUST be listed in the root data entity's about" ;
+        sh:select """
+            SELECT $this WHERE {
+                FILTER NOT EXISTS {
+                    ?descriptor schema:about ?root .
+                    FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
+                    ?root schema:about $this .
+                }
+            }
+        """ ;
+    ] ;
+    # All or none: a video without a position, while another video has one.
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "If one video has a position, all videos MUST have one" ;
+        sh:select """
+            SELECT $this WHERE {
+                ?descriptor schema:about ?root .
+                FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
+                ?root schema:about $this .
+                FILTER NOT EXISTS { $this schema:position ?value . }
+                FILTER EXISTS {
+                    ?root schema:about ?other .
+                    ?other a schema:VideoObject ;
+                           schema:position ?otherValue .
+                }
+            }
+        """ ;
+    ] ;
+    # Unique: no other video has the same position, so the order is not
+    # ambiguous. Gaps are allowed (0, 2, 5 sorts as well as 0, 1, 2).
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "Video positions MUST be unique in the package" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                ?descriptor schema:about ?root .
+                FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
+                ?root schema:about $this .
+                $this schema:position ?value .
+                ?root schema:about ?other .
+                ?other a schema:VideoObject ;
+                       schema:position ?value .
+                FILTER(?other != $this)
+            }
+        """ ;
     ] .
