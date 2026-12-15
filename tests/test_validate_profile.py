@@ -6,34 +6,50 @@ import zipfile
 from rdflib import Graph, URIRef
 from rdflib.namespace import SH
 
-from mava_exchange.crate import CRATE_METADATA, PROFILE_IRI, PROFILE_SHAPES
+from mava_exchange.crate import (
+    CRATE_METADATA,
+    MAVA_CONTEXT,
+    PROFILE_IRI,
+    PROFILE_SHAPES,
+)
 from mava_exchange.jsonld import RO_CRATE_CONTEXT
 from mava_exchange.validate import validate_mediapkg
 
 PACKAGE_UUID = "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
+VIDEO = {"@id": "#v001", "@type": "VideoObject", "name": "v001",
+         "contentUrl": "https://example.org/v001.mp4"}
 
 
 def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
-           licensed: bool = True) -> dict:
-    """A minimal crate: metadata descriptor, root data entity and package id."""
+           licensed: bool = True, video: dict | None = VIDEO,
+           about: list[dict] | None = None) -> dict:
+    """
+    A minimal crate: metadata descriptor, root data entity, package id and one video.
+
+    The root is about the video, or about ``about`` when given.
+    """
     root = {"@id": "./", "@type": "Dataset", "identifier": {"@id": "#package-id"}}
     if conforms:
         root["conformsTo"] = {"@id": PROFILE_IRI}
     if licensed:
         root["license"] = {"@id": "https://creativecommons.org/licenses/by/4.0/"}
-    return {
-        "@context": RO_CRATE_CONTEXT,
-        "@graph": [
-            {
-                "@id": CRATE_METADATA,
-                "@type": "CreativeWork",
-                "conformsTo": {"@id": "https://w3id.org/ro/crate/1.2"},
-                "about": {"@id": "./"},
-            },
-            root,
-            {"@id": "#package-id", "@type": "PropertyValue", "value": uuid_value},
-        ],
-    }
+    if about is None and video is not None:
+        about = [{"@id": video["@id"]}]
+    if about:
+        root["about"] = about
+    graph = [
+        {
+            "@id": CRATE_METADATA,
+            "@type": "CreativeWork",
+            "conformsTo": {"@id": "https://w3id.org/ro/crate/1.2"},
+            "about": {"@id": "./"},
+        },
+        root,
+        {"@id": "#package-id", "@type": "PropertyValue", "value": uuid_value},
+    ]
+    if video is not None:
+        graph.append(video)
+    return {"@context": [RO_CRATE_CONTEXT, MAVA_CONTEXT], "@graph": graph}
 
 
 def _replace_crate(pkg_path, text: str | None) -> None:
@@ -80,6 +96,42 @@ def test_root_without_license_is_an_error(single_video_pkg, no_network):
     _replace_crate(single_video_pkg, json.dumps(_crate(licensed=False)))
     result = validate_mediapkg(single_video_pkg)
     assert any("./: The root data entity MUST have a license" in e for e in result.errors)
+
+
+def test_root_without_video_is_an_error(single_video_pkg, no_network):
+    """A root data entity that is about no video is an error on './'."""
+    _replace_crate(single_video_pkg, json.dumps(_crate(video=None)))
+    result = validate_mediapkg(single_video_pkg)
+    assert any("./: The root data entity MUST be about at least one video" in e
+               for e in result.errors)
+
+
+def test_root_about_something_else_than_a_video_is_an_error(single_video_pkg, no_network):
+    """A root data entity about an entity that is not a VideoObject is an error on './'."""
+    person = {"@id": "#someone", "@type": "Person", "name": "Someone"}
+    crate = _crate(about=[{"@id": "#v001"}, {"@id": "#someone"}])
+    crate["@graph"].append(person)
+    _replace_crate(single_video_pkg, json.dumps(crate))
+    result = validate_mediapkg(single_video_pkg)
+    assert any("./: The root data entity MUST only be about VideoObjects" in e
+               for e in result.errors)
+
+
+def test_video_without_content_url_is_an_error(single_video_pkg, no_network):
+    """A VideoObject without contentUrl is an error on the video."""
+    video = {k: v for k, v in VIDEO.items() if k != "contentUrl"}
+    _replace_crate(single_video_pkg, json.dumps(_crate(video=video)))
+    result = validate_mediapkg(single_video_pkg)
+    assert any("#v001: A VideoObject MUST have exactly one contentUrl" in e
+               for e in result.errors)
+
+
+def test_frame_rate_that_is_not_a_decimal_is_an_error(single_video_pkg, no_network):
+    """A frameRate that is not a decimal number is an error on the video."""
+    video = {**VIDEO, "frameRate": "fast"}
+    _replace_crate(single_video_pkg, json.dumps(_crate(video=video)))
+    result = validate_mediapkg(single_video_pkg)
+    assert any("#v001: A VideoObject MAY have one frameRate" in e for e in result.errors)
 
 
 def test_unsupported_context_is_a_validation_error(single_video_pkg, no_network):

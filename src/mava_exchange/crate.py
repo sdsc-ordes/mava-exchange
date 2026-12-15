@@ -17,3 +17,12 @@ PROFILE_IRI = f"https://w3id.org/mava/profile/{PROFILE_VERSION}"
 
 #: SHACL shapes of the MAVA profile (package data).
 PROFILE_SHAPES = Path(__file__).resolve().parent / "profile" / "shapes.ttl"
+
+#: Terms the MAVA profile adds to the RO-Crate context. frameRate reuses the
+#: W3C Ontology for Media Resources; it is a decimal, so the writer writes it
+#: as a string ("29.97"), which every JSON-LD parser reads as a valid decimal.
+MAVA_CONTEXT = {
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "ma": "http://www.w3.org/ns/ma-ont#",
+    "frameRate": {"@id": "ma:frameRate", "@type": "xsd:decimal"},
+}

@@ -38,6 +38,15 @@ and this project adheres to
   dependency. The example corpus's crate is committed as
   `examples/output/ro-crate-metadata.json` and checked by
   `just examples::verify`.
+- `ro-crate-metadata.json` describes the package's videos: one `VideoObject` per
+  video with its location (`contentUrl`), title (`name`, the video id when there
+  is no title), width, height, duration (ISO 8601, e.g. `PT20.2S`) and frame
+  rate. The frame rate reuses `frameRate` from the W3C Ontology for Media
+  Resources and is a decimal written as a string (`"29.97"`), like width and
+  height. The root data entity lists the videos in `about`. `mediapkg-validate`
+  checks that the package is about at least one video, that each video has
+  exactly one `contentUrl` (its source), and that a frame rate is a decimal
+  number.
 
 ### Fixed
 

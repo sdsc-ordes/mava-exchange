@@ -11,12 +11,16 @@ from datetime import UTC, datetime
 
 import pandas as pd
 import pytest
+from rdflib import Literal, URIRef
+from rdflib.namespace import XSD
 
 from mava_exchange import (
     DimensionSpec,
     MediaPackageWriter,
     ObservationSeries,
 )
+from mava_exchange.crate import MAVA_CONTEXT
+from mava_exchange.jsonld import RO_CRATE_CONTEXT, crate_graph
 from tests.conftest import TEST_LICENSE
 
 
@@ -228,6 +232,84 @@ class TestWriterCrate:
         a = _write_minimal(tmp_path / "a" / "x.mediapkg", **args)
         b = _write_minimal(tmp_path / "b" / "x.mediapkg", **args)
         assert a.read_bytes() == b.read_bytes()
+
+
+class TestWriterCrateVideos:
+    """Videos in ro-crate-metadata.json: one VideoObject per add_video."""
+
+    def _write(self, tmp_path, *videos):
+        """Write a package with the given (video_id, add_video keyword args) pairs."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            for video_id, args in videos:
+                w.add_video(video_id, f"https://example.org/{video_id}.mp4", **args)
+        return path
+
+    def test_context_adds_the_mava_terms(self, single_video_pkg):
+        """The context is the RO-Crate context followed by the MAVA terms."""
+        with zipfile.ZipFile(single_video_pkg) as zf:
+            crate = json.loads(zf.read("ro-crate-metadata.json"))
+        assert crate["@context"] == [RO_CRATE_CONTEXT, MAVA_CONTEXT]
+
+    def test_video_with_all_metadata(self, tmp_path):
+        """All video metadata is written; numbers as strings, duration in ISO 8601."""
+        pkg = self._write(tmp_path, ("v001", {
+            "title": "Evening news", "duration_seconds": 20.2,
+            "width": 1280, "height": 720, "fps": 29.97}))
+        assert _crate_entities(pkg)["#v001"] == {
+            "@id": "#v001",
+            "@type": "VideoObject",
+            "name": "Evening news",
+            "contentUrl": "https://example.org/v001.mp4",
+            "width": "1280",
+            "height": "720",
+            "duration": "PT20.2S",
+            "frameRate": "29.97",
+        }
+
+    def test_video_without_optional_metadata_is_named_after_its_id(self, tmp_path):
+        """Optional metadata is left out; without a title the name is the video id."""
+        pkg = self._write(tmp_path, ("v001", {}))
+        assert _crate_entities(pkg)["#v001"] == {
+            "@id": "#v001",
+            "@type": "VideoObject",
+            "name": "v001",
+            "contentUrl": "https://example.org/v001.mp4",
+        }
+
+    def test_video_id_is_percent_encoded(self, tmp_path):
+        """Characters that are not allowed in an IRI fragment are percent-encoded."""
+        pkg = self._write(tmp_path, ("news 1/a", {}))
+        assert "#news%201%2Fa" in _crate_entities(pkg)
+
+    def test_root_is_about_a_single_video(self, single_video_pkg):
+        """One video: the root's about is a single reference, not a list."""
+        assert _crate_entities(single_video_pkg)["./"]["about"] == {"@id": "#v001"}
+
+    def test_root_is_about_all_videos_in_order(self, tmp_path):
+        """Several videos: the root's about lists them in the order they were added."""
+        pkg = self._write(tmp_path, ("v002", {}), ("v001", {}))
+        assert _crate_entities(pkg)["./"]["about"] == [{"@id": "#v002"}, {"@id": "#v001"}]
+
+    @pytest.mark.parametrize(("args", "key", "expected"), [
+        ({"duration_seconds": 0.00001}, "duration", "PT0.00001S"),
+        ({"duration_seconds": 1e22}, "duration", "PT10000000000000000000000S"),
+        ({"fps": 0.00001}, "frameRate", "0.00001"),
+        ({"fps": 25}, "frameRate", "25.0"),
+    ])
+    def test_numbers_are_written_without_exponent(self, tmp_path, args, key, expected):
+        """ISO 8601 durations and decimals do not allow exponents (1e-05)."""
+        pkg = self._write(tmp_path, ("v001", args))
+        assert _crate_entities(pkg)["#v001"][key] == expected
+
+    def test_frame_rate_is_a_decimal_in_the_graph(self, tmp_path):
+        """frameRate reads as an xsd:decimal of ma:frameRate (W3C Media Ontology)."""
+        pkg = self._write(tmp_path, ("v001", {"fps": 29.97}))
+        with zipfile.ZipFile(pkg) as zf:
+            crate = json.loads(zf.read("ro-crate-metadata.json"))
+        graph = crate_graph(crate, base="https://example.org/package/")
+        frame_rates = list(graph.objects(None, URIRef("http://www.w3.org/ns/ma-ont#frameRate")))
+        assert frame_rates == [Literal("29.97", datatype=XSD.decimal)]
 
 
 class TestWriterValidation:
