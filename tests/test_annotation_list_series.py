@@ -14,6 +14,7 @@ from mava_exchange import (
     MediaPackageWriter,
 )
 from mava_exchange.validate import validate_mediapkg
+from tests.conftest import TEST_LICENSE
 
 
 class TestAnnotationListSeriesDefinition:
@@ -40,7 +41,7 @@ class TestAnnotationListSeriesWriteRead:
         """Write list annotations and read them back as lists."""
         pkg = tmp_path / "test.mediapkg"
 
-        with MediaPackageWriter(pkg, description="Test") as w:
+        with MediaPackageWriter(pkg, description="Test", license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", scene_tags_track, scene_tags_df)
 
@@ -61,7 +62,7 @@ class TestAnnotationListSeriesWriteRead:
         """Track definition survives write/read cycle."""
         pkg = tmp_path / "test.mediapkg"
 
-        with MediaPackageWriter(pkg, description="Test") as w:
+        with MediaPackageWriter(pkg, description="Test", license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", scene_tags_track, scene_tags_df)
 
@@ -83,7 +84,7 @@ class TestAnnotationListSeriesWriteRead:
 
         pkg = tmp_path / "test.mediapkg"
 
-        with MediaPackageWriter(pkg, description="Test") as w:
+        with MediaPackageWriter(pkg, description="Test", license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", scene_tags_track, df)
 
@@ -103,7 +104,7 @@ class TestAnnotationListSeriesWriteRead:
 
         pkg = tmp_path / "test.mediapkg"
 
-        with MediaPackageWriter(pkg, description="Test") as w:
+        with MediaPackageWriter(pkg, description="Test", license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", scene_tags_track, df)
 
@@ -123,7 +124,7 @@ class TestAnnotationListSeriesWriteRead:
 
         pkg = tmp_path / "test.mediapkg"
 
-        with MediaPackageWriter(pkg, description="Test") as w:
+        with MediaPackageWriter(pkg, description="Test", license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", scene_tags_track, df)
 
@@ -147,7 +148,7 @@ class TestAnnotationListSeriesValidation:
         pkg = tmp_path / "test.mediapkg"
 
         # Writer should reject missing columns
-        with pytest.raises(ValueError, match="missing columns"), MediaPackageWriter(pkg, description="Test") as w:
+        with pytest.raises(ValueError, match="missing columns"), MediaPackageWriter(pkg, description="Test", license=TEST_LICENSE) as w:
                 w.add_video("v001", "https://example.org/v.mp4")
                 w.add_track("v001", scene_tags_track, df)
 
@@ -161,7 +162,7 @@ class TestAnnotationListSeriesValidation:
 
         pkg = tmp_path / "test.mediapkg"
 
-        with MediaPackageWriter(pkg, description="Test") as w:
+        with MediaPackageWriter(pkg, description="Test", license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", scene_tags_track, df)
 
@@ -179,7 +180,7 @@ class TestAnnotationListSeriesIntegration:
         """Package can contain both ObservationSeries and AnnotationListSeries."""
         pkg = tmp_path / "test.mediapkg"
 
-        with MediaPackageWriter(pkg, description="Mixed tracks") as w:
+        with MediaPackageWriter(pkg, description="Mixed tracks", license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", emotions_track, emotions_df)
             w.add_track("v001", scene_tags_track, scene_tags_df)

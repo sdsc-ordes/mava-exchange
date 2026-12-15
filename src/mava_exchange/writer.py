@@ -56,7 +56,7 @@ class MediaPackageWriter:
     -------
     ::
 
-        with MediaPackageWriter("out.mediapkg") as w:
+        with MediaPackageWriter("out.mediapkg", license="Internal research use") as w:
             w.add_video("v1", "https://example.org/v1.mp4")
             w.add_track("v1", my_track, my_df)
 
@@ -64,7 +64,10 @@ class MediaPackageWriter:
 
     ::
 
-        writer = MediaPackageWriter("corpus.mediapkg")
+        writer = MediaPackageWriter(
+            "corpus.mediapkg",
+            license="https://creativecommons.org/licenses/by/4.0/",
+        )
         for video_id, src, tracks_and_dfs in my_videos:
             writer.add_video(video_id, src)
             for track, df in tracks_and_dfs:
@@ -72,12 +75,13 @@ class MediaPackageWriter:
         writer.write()
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         path:        str | Path,
         description: str = "",
         created:     datetime | None = None,
         *,
+        license:     str,
         name:        str | None = None,
         package_id:  uuid.UUID | str | None = None,
     ):
@@ -95,6 +99,12 @@ class MediaPackageWriter:
             current UTC time is used at write time. Pass a fixed value to
             produce a byte-reproducible archive — it also fixes the ZIP entry
             timestamps.
+        license : str
+            Required, no default: how the package may be used. Either a
+            license URL (starting with ``http://`` or ``https://``, e.g. a
+            Creative Commons license) or a free-text description of the terms
+            of use (e.g. ``"Internal research use, departments X and Y, no
+            redistribution"``).
         name : str, optional
             Human-readable name of the package. Defaults to the file name
             without extension (``corpus.mediapkg`` -> ``"corpus"``).
@@ -106,15 +116,18 @@ class MediaPackageWriter:
         Raises
         ------
         ValueError
-            If ``package_id`` is not a valid UUID.
+            If ``license`` is empty or ``package_id`` is not a valid UUID.
 
         Examples
         ________
-            >>> with MediaPackageWriter("output.mediapkg") as w:
+            >>> with MediaPackageWriter("output.mediapkg", license="Internal use") as w:
                     # ... add videos and tracks
                     # ... and write them at the end of the block ...
         """
+        if not license.strip():
+            raise ValueError("license must not be empty: state how the package may be used")
         self.path        = Path(path)
+        self.license     = license
         self.description = description
         self.created     = created
         self.name        = name or self.path.stem
@@ -159,7 +172,8 @@ class MediaPackageWriter:
 
         Examples
         ________
-            >>> with MediaPackageWriter("output.mediapkg", "A sample media corpus") as w:
+            >>> with MediaPackageWriter("output.mediapkg", "A sample media corpus",
+            ...                         license="Internal use") as w:
                     w.add_video("video_001", "https://example.org/video.mp4")
         """
         if video_id in self._videos:
@@ -210,7 +224,7 @@ class MediaPackageWriter:
 
         Examples
         ________
-            >>> with MediaPackageWriter("output.mediapkg") as w:
+            >>> with MediaPackageWriter("output.mediapkg", license="Internal use") as w:
                     w.add_track("video_001", emotions, emotions_df)
         """
         if video_id not in self._videos:
@@ -267,6 +281,7 @@ class MediaPackageWriter:
 
     def _build_crate(self, created: datetime) -> dict[str, Any]:
         """ro-crate-metadata.json: an RO-Crate 1.2 conforming to the MAVA profile."""
+        license_ref, license_entity = _license_entity(self.license)
         return {
             "@context": RO_CRATE_CONTEXT,
             "@graph": [
@@ -284,6 +299,7 @@ class MediaPackageWriter:
                     "name": self.name,
                     "description": self.description or self.name,
                     "datePublished": created.isoformat(),
+                    "license": license_ref,
                 },
                 {
                     "@id": PROFILE_IRI,
@@ -298,6 +314,7 @@ class MediaPackageWriter:
                     "propertyID": "uuid",
                     "value": f"urn:uuid:{self.package_id}",
                 },
+                license_entity,
             ],
         }
 
@@ -313,7 +330,7 @@ class MediaPackageWriter:
 
         Examples
         ________
-            >>> with MediaPackageWriter("output.mediapkg") as w:
+            >>> with MediaPackageWriter("output.mediapkg", license="Internal use") as w:
                     # ... add videos and tracks ...
                     w.write()
         """
@@ -376,6 +393,23 @@ class MediaPackageWriter:
         if exc_type is None:
             self.write()
         return False
+
+
+def _license_entity(value: str) -> tuple[dict[str, str], dict[str, str]]:
+    """
+    The license as (reference for the root, CreativeWork entity).
+
+    A URL is the entity's @id. Free text becomes the local entity ``#license``
+    whose description holds the terms of use.
+    """
+    if value.startswith(("http://", "https://")):
+        return {"@id": value}, {"@id": value, "@type": "CreativeWork", "name": value}
+    return {"@id": "#license"}, {
+        "@id": "#license",
+        "@type": "CreativeWork",
+        "name": "Terms of use",
+        "description": value,
+    }
 
 
 def _uuid_text(value: uuid.UUID | str) -> str:

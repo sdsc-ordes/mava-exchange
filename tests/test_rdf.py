@@ -17,6 +17,7 @@ from mava_exchange import (
 )
 from mava_exchange.namespaces import MAVA_NS
 from mava_exchange.rdf import export_manifest_as_rdf
+from tests.conftest import TEST_LICENSE
 
 
 def _manifest(pkg):
@@ -36,7 +37,7 @@ def _relationship_pkg(pkg_path):
         {"start_seconds": [0.0, 2.0], "end_seconds": [2.0, 4.0], "annotations": ["", ""]}
     )
     score = pd.DataFrame({"start_seconds": [0.0, 0.5], "score": [0.6, 0.4]})
-    with MediaPackageWriter(pkg_path, description="Relations") as w:
+    with MediaPackageWriter(pkg_path, description="Relations", license=TEST_LICENSE) as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", shots, interval)
         w.add_track("v1", joanne, score)
@@ -124,7 +125,7 @@ class TestRDFExport:
 
     def test_turtle_contains_region_series(self, tmp_path, region_track, region_df):
         pkg = tmp_path / "regions.mediapkg"
-        with MediaPackageWriter(pkg, description="Regions") as w:
+        with MediaPackageWriter(pkg, description="Regions", license=TEST_LICENSE) as w:
             w.add_video("v1", "https://example.org/v1.mp4")
             w.add_track("v1", region_track, region_df)
         ttl = export_manifest_as_rdf(_manifest(pkg), format="turtle")
@@ -157,7 +158,7 @@ def _tool_data_model_pkg(pkg_path):
         tool_data_model=TOOL_DATA_MODEL,
     )
     df = pd.DataFrame({"start_seconds": [0.0, 0.5], "angry": [0.1, 0.2]})
-    with MediaPackageWriter(pkg_path, description="Tool data model") as w:
+    with MediaPackageWriter(pkg_path, description="Tool data model", license=TEST_LICENSE) as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", emotions, df)
     return pkg_path

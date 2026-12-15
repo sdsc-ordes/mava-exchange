@@ -200,7 +200,7 @@ Use `MediaPackageWriter` as a context manager. Call `add_video()` first, then
 ```python
 from mava_exchange import MediaPackageWriter
 
-with MediaPackageWriter("corpus.mediapkg", description="My annotation corpus") as writer:
+with MediaPackageWriter("corpus.mediapkg", description="My annotation corpus", license="https://creativecommons.org/licenses/by/4.0/") as writer:
     writer.add_video(
         video_id="video_001",
         src="https://example.org/videos/talk.mp4",
@@ -228,7 +228,7 @@ rms_df = pd.DataFrame({
     "rms":           np.abs(np.random.normal(0.1, 0.02, 200)),
 })
 
-with MediaPackageWriter("corpus.mediapkg", description="Two-video corpus") as writer:
+with MediaPackageWriter("corpus.mediapkg", description="Two-video corpus", license="https://creativecommons.org/licenses/by/4.0/") as writer:
     # video_001: emotions + transcript
     writer.add_video("video_001", "https://example.org/videos/talk_001.mp4")
     writer.add_track("video_001", emotion_track,    emotions_df)
@@ -276,7 +276,7 @@ faces_df = pd.DataFrame({
     "label":      ["Alice", None, "Alice"],
 })
 
-with MediaPackageWriter("faces.mediapkg") as writer:
+with MediaPackageWriter("faces.mediapkg", license="https://creativecommons.org/licenses/by/4.0/") as writer:
     writer.add_video("video_001", "https://example.org/videos/talk.mp4",
                      width=3840, height=2160, fps=25.0)
     writer.add_track("video_001", faces, faces_df)

@@ -20,10 +20,11 @@ from mava_exchange import (
     ObservationSeries,
     RegionSeries,
 )
+from tests.conftest import TEST_LICENSE
 
 
 def _write(pkg_path, video_kwargs, *tracks_and_dfs):
-    with MediaPackageWriter(pkg_path) as w:
+    with MediaPackageWriter(pkg_path, license=TEST_LICENSE) as w:
         w.add_video("v1", "https://example.org/v1.mp4", **video_kwargs)
         for track, df in tracks_and_dfs:
             w.add_track("v1", track, df)

@@ -17,6 +17,7 @@ from mava_exchange import (
     MediaPackageWriter,
     ObservationSeries,
 )
+from tests.conftest import TEST_LICENSE
 
 
 class TestWriterBasic:
@@ -115,7 +116,8 @@ def _crate_entities(pkg_path) -> dict[str, dict]:
 
 
 def _write_minimal(path, **writer_args):
-    """Write a package with one video and no tracks."""
+    """Write a package with one video and no tracks (license: TEST_LICENSE by default)."""
+    writer_args.setdefault("license", TEST_LICENSE)
     with MediaPackageWriter(path, **writer_args) as w:
         w.add_video("v001", "https://example.org/v001.mp4")
     return path
@@ -188,7 +190,33 @@ class TestWriterCrate:
     def test_invalid_package_id_raises(self, tmp_path):
         """A package_id that is not a UUID is refused when the writer is created."""
         with pytest.raises(ValueError, match="package_id must be a UUID"):
-            MediaPackageWriter(tmp_path / "x.mediapkg", package_id="package-1")
+            MediaPackageWriter(tmp_path / "x.mediapkg", package_id="package-1", license=TEST_LICENSE)
+
+    def test_license_url_is_referenced_and_described(self, tmp_path):
+        """A license URL: the root references it, and it is described as a CreativeWork."""
+        url = "https://creativecommons.org/licenses/by/4.0/"
+        entities = _crate_entities(_write_minimal(tmp_path / "x.mediapkg", license=url))
+        assert entities["./"]["license"] == {"@id": url}
+        assert entities[url]["@type"] == "CreativeWork"
+
+    def test_license_text_becomes_terms_of_use(self, tmp_path):
+        """Free-text terms: a local #license entity whose description holds the text."""
+        text = "Internal research use, departments X and Y, no redistribution"
+        entities = _crate_entities(_write_minimal(tmp_path / "x.mediapkg", license=text))
+        assert entities["./"]["license"] == {"@id": "#license"}
+        assert entities["#license"]["@type"] == "CreativeWork"
+        assert entities["#license"]["description"] == text
+
+    def test_missing_license_raises(self, tmp_path):
+        """license is required: there is no default."""
+        with pytest.raises(TypeError, match="license"):
+            MediaPackageWriter(tmp_path / "x.mediapkg")  # type: ignore[call-arg]
+
+    @pytest.mark.parametrize("value", ["", "   "])
+    def test_empty_license_raises(self, tmp_path, value):
+        """An empty or blank license is refused."""
+        with pytest.raises(ValueError, match="license must not be empty"):
+            MediaPackageWriter(tmp_path / "x.mediapkg", license=value)
 
     def test_fixed_created_and_package_id_give_identical_archives(self, tmp_path):
         """Same created and package_id: byte-identical archives."""
@@ -205,19 +233,19 @@ class TestWriterCrate:
 class TestWriterValidation:
 
     def test_raises_on_unknown_video(self, tmp_path, emotions_track, emotions_df):
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
         with pytest.raises(ValueError, match="Unknown video"):
             writer.add_track("nonexistent", emotions_track, emotions_df)
 
     def test_raises_on_missing_columns(self, tmp_path, emotions_track):
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
         writer.add_video("v001", "https://example.org/v.mp4")
         bad_df = pd.DataFrame({"start_seconds": [0.0], "wrong_col": [1.0]})
         with pytest.raises(ValueError, match="missing columns"):
             writer.add_track("v001", emotions_track, bad_df)
 
     def test_raises_on_empty_package(self, tmp_path):
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
         with pytest.raises(ValueError, match="No videos added"):
             writer.write()
 
@@ -229,7 +257,7 @@ class TestWriterValidation:
         # NaN and Infinity are not valid JSON and the validator rejects them,
         # so the writer must refuse them instead of writing an invalid package.
         pkg_path = tmp_path / "x.mediapkg"
-        writer = MediaPackageWriter(pkg_path)
+        writer = MediaPackageWriter(pkg_path, license=TEST_LICENSE)
         writer.add_video("v001", "https://example.org/v.mp4", **{field: value})
         writer.add_track("v001", emotions_track, emotions_df)
         with pytest.raises(ValueError, match="non-finite number"):
@@ -237,7 +265,7 @@ class TestWriterValidation:
         assert not pkg_path.exists()
 
     def test_raises_on_duplicate_video(self, tmp_path):
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
         writer.add_video("v001", "https://example.org/v.mp4")
         with pytest.raises(ValueError, match="already added"):
             writer.add_video("v001", "https://example.org/v.mp4")
@@ -258,7 +286,7 @@ class TestWriterValidation:
         )
         df = pd.DataFrame({"start_seconds": [0.0], "x": [0.5]})
 
-        writer = MediaPackageWriter(tmp_path / "x.mediapkg")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
         writer.add_video("v001", "https://example.org/v1.mp4")
         writer.add_track("v001", track_a, df)
         writer.add_video("v002", "https://example.org/v2.mp4")
@@ -269,7 +297,7 @@ class TestWriterValidation:
                                                           emotions_track,
                                                           emotions_df):
         pkg_path = tmp_path / "x.mediapkg"
-        with pytest.raises(RuntimeError), MediaPackageWriter(pkg_path) as w:
+        with pytest.raises(RuntimeError), MediaPackageWriter(pkg_path, license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v.mp4")
             w.add_track("v001", emotions_track, emotions_df)
             raise RuntimeError("something went wrong")

@@ -39,6 +39,8 @@ from mava_exchange import (
 
 INPUT_ROOT = Path(__file__).resolve().parents[1] / "input"
 OUT_PATH = Path(__file__).resolve().parents[1] / "output" / "corpus.mediapkg"
+# The package as a whole (name, description, license): the `corpus` section.
+SOURCES_YML = Path(__file__).resolve().parents[1] / "sources.yml"
 
 # Fixed timestamp and package id so regenerating the corpus is byte-reproducible.
 FIXED_CREATED = datetime(2025, 1, 1, tzinfo=UTC)
@@ -197,12 +199,14 @@ def load_track_df(track, tsv: Path) -> pd.DataFrame:
 def main() -> None:
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     video_dirs = sorted(p for p in INPUT_ROOT.iterdir() if p.is_dir())
+    corpus = yaml.safe_load(SOURCES_YML.read_text())["corpus"]
 
     with MediaPackageWriter(
         OUT_PATH,
-        description="Example corpus: real segments (tagesschau hierarchy, "
-        "silent_child face regions).",
+        description=corpus["description"],
         created=FIXED_CREATED,
+        license=corpus["license"],
+        name=corpus["name"],
         package_id=FIXED_PACKAGE_ID,
     ) as writer:
         for vdir in video_dirs:

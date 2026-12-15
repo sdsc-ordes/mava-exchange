@@ -27,9 +27,22 @@ df = pd.DataFrame({
 })
 
 # Write package
-with MediaPackageWriter("output.mediapkg") as w:
+with MediaPackageWriter("output.mediapkg", license="https://creativecommons.org/licenses/by/4.0/") as w:
     w.add_video("v001", "video.mp4")
     w.add_track("v001", emotions, df)
+```
+
+### License
+
+`license` is required and has no default: it states how the package may be used.
+Give either a license URL, as above, or a free-text description of the terms of
+use, for example when a package is only shared internally:
+
+```python
+MediaPackageWriter(
+    "output.mediapkg",
+    license="Internal research use, departments X and Y, no redistribution",
+)
 ```
 
 ## Common Tasks
@@ -37,7 +50,7 @@ with MediaPackageWriter("output.mediapkg") as w:
 ### Single video with multiple tracks
 
 ```python
-with MediaPackageWriter("analysis.mediapkg") as w:
+with MediaPackageWriter("analysis.mediapkg", license="https://creativecommons.org/licenses/by/4.0/") as w:
     w.add_video("v001", "video.mp4")
 
     # Add different track types
@@ -49,7 +62,7 @@ with MediaPackageWriter("analysis.mediapkg") as w:
 ### Multi-video corpus
 
 ```python
-with MediaPackageWriter("corpus.mediapkg", description="My dataset") as w:
+with MediaPackageWriter("corpus.mediapkg", description="My dataset", license="https://creativecommons.org/licenses/by/4.0/") as w:
     # First video
     w.add_video("v001", "https://example.org/video1.mp4")
     w.add_track("v001", emotions_track, emotions_df_1)
@@ -64,7 +77,7 @@ with MediaPackageWriter("corpus.mediapkg", description="My dataset") as w:
 ### Add video metadata
 
 ```python
-with MediaPackageWriter("output.mediapkg") as w:
+with MediaPackageWriter("output.mediapkg", license="https://creativecommons.org/licenses/by/4.0/") as w:
     w.add_video(
         video_id="v001",
         src="video.mp4",
@@ -85,7 +98,7 @@ emotions = ObservationSeries(
     dimensions=[DimensionSpec("happy", "Happiness", "[0,1]")]
 )
 
-with MediaPackageWriter("corpus.mediapkg") as w:
+with MediaPackageWriter("corpus.mediapkg", license="https://creativecommons.org/licenses/by/4.0/") as w:
     # Use same track definition for multiple videos
     w.add_video("v001", "video1.mp4")
     w.add_track("v001", emotions, emotions_df_1)
