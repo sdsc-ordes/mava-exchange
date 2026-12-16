@@ -33,12 +33,17 @@ def test_mava_terms_in_the_crate_context_are_defined_in_the_ontology():
     assert undefined == []
 
 
-def test_every_track_type_has_a_context_term_and_a_series_shape():
-    """A track type must be in the crate context and targeted by the series shape."""
+def test_every_track_type_has_a_context_term_and_is_a_series_target():
+    """A track type must be in the crate context and selected by the series rules' target."""
     shapes = rdflib.Graph().parse(PROFILE_SHAPES, format="turtle")
-    targets = set(shapes.objects(URIRef(PROFILE_SHAPES_NS + "Series"), SH.targetClass))
+    select = shapes.value(URIRef(PROFILE_SHAPES_NS + "SeriesTarget"), SH.select)
+    assert select is not None, "mp:SeriesTarget has no sh:select"
     for track_class in get_args(Track):
         track_type = track_class.__dataclass_fields__["type"].default
         term = track_type.removeprefix("mava:")
         assert MAVA_CONTEXT.get(term) == track_type, f"{term} missing in MAVA_CONTEXT"
-        assert URIRef(MAVA_NS + term) in targets, f"{term} missing in the series shape"
+        series = URIRef("https://example.org/series")
+        data = rdflib.Graph()
+        data.add((series, RDF.type, URIRef(MAVA_NS + term)))
+        selected = {row[0] for row in data.query(str(select), initNs={"mava": MAVA_NS})}
+        assert selected == {series}, f"{term} missing in mp:SeriesTarget"

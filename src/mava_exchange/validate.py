@@ -17,7 +17,9 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 from rdflib import Graph
+from rdflib.collection import Collection
 from rdflib.namespace import SH
+from rdflib.term import BNode, Node, URIRef
 
 from .crate import CRATE_METADATA, PROFILE_SHAPES
 from .jsonld import crate_graph
@@ -39,15 +41,45 @@ KNOWN_TRACK_TYPES = {
 REGION_GEOMETRY_COLS = ("x", "y", "w", "h")
 
 
+@dataclass(frozen=True)
+class ProfileFinding:
+    """
+    One finding of the MAVA profile check of ro-crate-metadata.json.
+
+    Attributes
+    ----------
+    rule : str
+        The rule that found it: the IRI of its shape in the profile, compacted
+        (e.g. ``mp:VideoPositionUnique``)
+    focus : str
+        The @id of the entity at fault, as written in the crate (e.g. ``./``,
+        ``#v001``)
+    path : str or None
+        The property at fault (e.g. ``schema:license``), None for rules
+        without one
+    value : str or None
+        The value at fault, None when the property is missing
+    message : str
+        The rule's message
+    """
+    rule: str
+    focus: str
+    path: str | None
+    value: str | None
+    message: str
+
+
 @dataclass
 class ValidationResult:
     """
     Result of package validation.
 
-    Collects errors and warnings during validation.
+    Collects errors and warnings during validation. The profile check of
+    ro-crate-metadata.json also records each finding in ``findings``.
     """
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    findings: list[ProfileFinding] = field(default_factory=list)
     checks: int = 0
 
     def error(self, msg: str) -> None:
@@ -581,17 +613,51 @@ def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult) -> None:
         result.error(f"{CRATE_METADATA}: {err}")
         return
 
-    shapes = Graph().parse(PROFILE_SHAPES, format="turtle")
+    # Only the prefixes shapes.ttl declares, so findings compact to schema:, mp:.
+    shapes = Graph(bind_namespaces="none").parse(PROFILE_SHAPES, format="turtle")
     conforms, report, _ = shacl_validate(graph, shacl_graph=shapes, advanced=True)
     if conforms:
         result.ok()
         return
-    messages = sorted({
-        f"{_short_id(report.value(r, SH.focusNode))}: {report.value(r, SH.resultMessage)}"
-        for r in report.subjects(SH.resultSeverity, None)
-    })
-    for msg in messages:
+    findings = sorted(
+        {_finding(report, r, shapes) for r in report.subjects(SH.resultSeverity, None)},
+        key=lambda f: (f.focus, f.rule, f.path or "", f.value or ""),
+    )
+    result.findings.extend(findings)
+    for msg in sorted({f"{f.focus}: {f.message}" for f in findings}):
         result.error(msg)
+
+
+def _finding(report: Graph, node: Node, shapes: Graph) -> ProfileFinding:
+    """One SHACL validation result as a ProfileFinding."""
+    path = report.value(node, SH.resultPath)
+    value = report.value(node, SH.value)
+    return ProfileFinding(
+        rule=_rule(report.value(node, SH.sourceShape), shapes),
+        focus=_short_id(report.value(node, SH.focusNode)),
+        path=None if path is None else _path(path, report, shapes),
+        value=None if value is None else _short_id(value) if isinstance(value, URIRef) else str(value),
+        message=str(report.value(node, SH.resultMessage)),
+    )
+
+
+def _rule(shape: Node | None, shapes: Graph) -> str:
+    """
+    The rule a result comes from: its named NodeShape, compacted (mp:...).
+
+    A property shape inside a rule has no name of its own; its rule is the
+    NodeShape that holds it.
+    """
+    if isinstance(shape, BNode):
+        shape = shapes.value(None, SH.property, shape) or shape
+    return shapes.namespace_manager.normalizeUri(shape) if isinstance(shape, URIRef) else str(shape)
+
+
+def _path(path: Node, report: Graph, shapes: Graph) -> str:
+    """A result path, compacted; a sequence path as SPARQL does (a/b)."""
+    if isinstance(path, BNode):
+        return "/".join(_path(step, report, shapes) for step in Collection(report, path))
+    return shapes.namespace_manager.normalizeUri(path) if isinstance(path, URIRef) else str(path)
 
 
 def _short_id(node: object) -> str:
