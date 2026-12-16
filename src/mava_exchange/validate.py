@@ -10,7 +10,7 @@ import json
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypeGuard
+from typing import Literal, TypeGuard
 from urllib.parse import unquote
 
 import numpy as np
@@ -48,6 +48,9 @@ class ProfileFinding:
 
     Attributes
     ----------
+    severity : {"error", "warning"}
+        "error" for a MUST rule (sh:Violation), "warning" for a SHOULD rule
+        (sh:Warning or sh:Info)
     rule : str
         The rule that found it: the IRI of its shape in the profile, compacted
         (e.g. ``mp:VideoPositionUnique``)
@@ -62,6 +65,7 @@ class ProfileFinding:
     message : str
         The rule's message
     """
+    severity: Literal["error", "warning"]
     rule: str
     focus: str
     path: str | None
@@ -595,9 +599,14 @@ def _reject_non_json_constant(token: str) -> None:
 # ─────────────────────────────────────────────
 
 
-def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult) -> None:
-    """Check ro-crate-metadata.json against the MAVA profile shapes (pyshacl)."""
+def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult, strict: bool) -> None:
+    """
+    Check ro-crate-metadata.json against the MAVA profile shapes (pyshacl).
+
+    MUST rules give errors. SHOULD rules give warnings, only when strict.
+    """
     from pyshacl import validate as shacl_validate  # noqa: PLC0415  (slow import)
+    from pyshacl.errors import ValidationFailure  # noqa: PLC0415
 
     try:
         metadata = json.loads(zf.read(CRATE_METADATA), parse_constant=_reject_non_json_constant)
@@ -615,17 +624,27 @@ def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult) -> None:
 
     # Only the prefixes shapes.ttl declares, so findings compact to schema:, mp:.
     shapes = Graph(bind_namespaces="none").parse(PROFILE_SHAPES, format="turtle")
-    conforms, report, _ = shacl_validate(graph, shacl_graph=shapes, advanced=True)
-    if conforms:
-        result.ok()
-        return
+    # Each finding is read with its severity below, so pyshacl's conforms flag
+    # is not used; allow_warnings only keeps SHOULD findings out of it.
+    _, report, _ = shacl_validate(graph, shacl_graph=shapes, advanced=True, allow_warnings=True)
+    if isinstance(report, ValidationFailure):
+        # pyshacl returns a ValidationFailure instead of a report when the
+        # shapes themselves are broken: a bug in this library, not in the package.
+        raise RuntimeError(  # noqa: TRY004  (not a type error: pyshacl signals broken shapes)
+            f"MAVA profile shapes are broken: {report}") from report
     findings = sorted(
         {_finding(report, r, shapes) for r in report.subjects(SH.resultSeverity, None)},
         key=lambda f: (f.focus, f.rule, f.path or "", f.value or ""),
     )
+    if not strict:
+        findings = [f for f in findings if f.severity == "error"]
+    if not findings:
+        result.ok()
+        return
     result.findings.extend(findings)
-    for msg in sorted({f"{f.focus}: {f.message}" for f in findings}):
-        result.error(msg)
+    for severity, record in (("error", result.error), ("warning", result.warning)):
+        for msg in sorted({f"{f.focus}: {f.message}" for f in findings if f.severity == severity}):
+            record(msg)
 
 
 def _finding(report: Graph, node: Node, shapes: Graph) -> ProfileFinding:
@@ -633,6 +652,7 @@ def _finding(report: Graph, node: Node, shapes: Graph) -> ProfileFinding:
     path = report.value(node, SH.resultPath)
     value = report.value(node, SH.value)
     return ProfileFinding(
+        severity="error" if report.value(node, SH.resultSeverity) == SH.Violation else "warning",
         rule=_rule(report.value(node, SH.sourceShape), shapes),
         focus=_short_id(report.value(node, SH.focusNode)),
         path=None if path is None else _path(path, report, shapes),
@@ -739,7 +759,7 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
 
         if CRATE_METADATA in zip_names:
             print(f"\n{CRATE_METADATA} (MAVA profile):")
-            _validate_crate(zf, result)
+            _validate_crate(zf, result, strict)
 
         print("\nParquet files:")
         seen: set[str] = set()

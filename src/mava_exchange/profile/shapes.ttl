@@ -10,8 +10,11 @@
 
 # SHACL shapes of the MAVA RO-Crate profile 0.3.
 #
-# They check the RDF graph of ro-crate-metadata.json. A violation is an error;
-# a shape with sh:severity sh:Warning is a warning.
+# They check the RDF graph of ro-crate-metadata.json. A violation is an error
+# (a MUST). A constraint with sh:severity sh:Warning is a warning (a SHOULD),
+# reported only by a strict validation (mediapkg-validate --strict). SHACL sets
+# the severity per shape: on the property shape, or on the NodeShape of a
+# SPARQL rule.
 #
 # One rule per NodeShape: its IRI is the rule's id in validation findings, and
 # sh:name says what it checks. The rule carries its own target, so a rule
@@ -316,4 +319,27 @@ mp:SeriesPositionUnique a sh:NodeShape ;
                 FILTER(?other != $this)
             }
         """ ;
+    ] .
+
+# ── Sampled series ──────────────────────────────────────────────────────────
+# ObservationSeries and RegionSeries hold samples taken at a regular interval.
+
+mp:SampledInterval a sh:NodeShape ;
+    sh:name "Sampled series: samplingInterval declared" ;
+    sh:targetClass mava:ObservationSeries, mava:RegionSeries ;
+    sh:property [
+        sh:path     mava:samplingInterval ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message  "An ObservationSeries / RegionSeries SHOULD declare samplingInterval" ;
+    ] .
+
+mp:SampledIntervalType a sh:NodeShape ;
+    sh:name "Sampled series: samplingInterval is a double" ;
+    sh:targetClass mava:ObservationSeries, mava:RegionSeries ;
+    sh:property [
+        sh:path     mava:samplingInterval ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:double ;
+        sh:message  "An ObservationSeries / RegionSeries MAY have one samplingInterval, a double (seconds between samples)" ;
     ] .

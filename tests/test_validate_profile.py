@@ -37,6 +37,14 @@ def _series(name: str = "transcript", video_id: str = "v001", position: object =
     return series
 
 
+def _sampled_series(interval: object = 0.5, series_type: str = "ObservationSeries") -> dict:
+    """A sampled series File v001/rms.parquet with that samplingInterval (None: without)."""
+    series = {**_series("rms"), "@type": ["File", series_type]}
+    if interval is not None:
+        series["samplingInterval"] = interval
+    return series
+
+
 def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
            licensed: bool = True, videos: tuple[dict, ...] = (_video(),),
            about: list[dict] | None = None, series: tuple[dict, ...] = (),
@@ -341,7 +349,7 @@ def test_finding_names_rule_entity_and_property(single_video_pkg, no_network):
     result = validate_mediapkg(single_video_pkg)
     [finding] = [f for f in result.findings if f.rule == "mp:RootLicense"]
     assert finding == ProfileFinding(
-        rule="mp:RootLicense", focus="./", path="schema:license", value=None,
+        severity="error", rule="mp:RootLicense", focus="./", path="schema:license", value=None,
         message=finding.message)
     assert f"./: {finding.message}" in result.errors[0]
 
@@ -379,3 +387,70 @@ def test_every_rule_has_a_target():
     rules = set(shapes.subjects(RDF.type, SH.NodeShape))
     assert rules
     assert [r for r in rules if not any(shapes.value(r, t) for t in targets)] == []
+
+
+@pytest.mark.parametrize("series_type", ["ObservationSeries", "RegionSeries"])
+def test_missing_sampling_interval_is_a_warning_only_when_strict(
+        single_video_pkg, no_network, series_type):
+    """A sampled series SHOULD declare samplingInterval: a warning with strict, else nothing."""
+    crate = _crate(series=(_sampled_series(None, series_type),))
+    _replace_crate(single_video_pkg, json.dumps(crate))
+    strict = validate_mediapkg(single_video_pkg, strict=True)
+    assert strict.valid, strict.summary()
+    assert [(f.severity, f.focus, f.rule) for f in strict.findings] == [
+        ("warning", "v001/rms.parquet", "mp:SampledInterval")]
+    assert any(f"v001/rms.parquet: {strict.findings[0].message}" in w for w in strict.warnings)
+    assert validate_mediapkg(single_video_pkg).findings == []
+
+
+@pytest.mark.parametrize("interval", ["often", [0.5, 1.0]])
+def test_sampling_interval_that_is_not_one_double_is_an_error(
+        single_video_pkg, no_network, interval):
+    """samplingInterval MAY be given, but then once and as a number: else an error."""
+    _replace_crate(single_video_pkg, json.dumps(_crate(series=(_sampled_series(interval),))))
+    result = validate_mediapkg(single_video_pkg)
+    assert not result.valid
+    assert [(f.severity, f.focus, f.rule) for f in result.findings] == [
+        ("error", "v001/rms.parquet", "mp:SampledIntervalType")]
+
+
+def _use_shapes(monkeypatch, tmp_path, turtle: str) -> None:
+    """Validate with these shapes instead of the profile's."""
+    path = tmp_path / "shapes.ttl"
+    path.write_text(turtle)
+    monkeypatch.setattr("mava_exchange.validate.PROFILE_SHAPES", path)
+
+
+def test_info_finding_is_a_warning(single_video_pkg, no_network, monkeypatch, tmp_path):
+    """A finding with severity sh:Info is reported as a warning (only when strict)."""
+    _use_shapes(monkeypatch, tmp_path, """
+        @prefix schema: <http://schema.org/> .
+        @prefix sh:     <http://www.w3.org/ns/shacl#> .
+        @prefix mp:     <https://w3id.org/mava/profile/0.3/shapes#> .
+        mp:VideoDuration a sh:NodeShape ;
+            sh:name "Video: duration" ;
+            sh:targetClass schema:VideoObject ;
+            sh:property [ sh:path schema:duration ; sh:minCount 1 ; sh:severity sh:Info ;
+                          sh:message "A VideoObject MAY have a duration" ] .
+    """)
+    _replace_crate(single_video_pkg, json.dumps(_crate()))
+    result = validate_mediapkg(single_video_pkg, strict=True)
+    assert result.valid, result.summary()
+    assert [(f.severity, f.rule) for f in result.findings] == [("warning", "mp:VideoDuration")]
+
+
+def test_broken_shapes_raise_instead_of_blaming_the_package(
+        single_video_pkg, no_network, monkeypatch, tmp_path):
+    """Shapes pyshacl cannot run (a SPARQL rule with VALUES) raise a clear RuntimeError."""
+    _use_shapes(monkeypatch, tmp_path, """
+        @prefix schema: <http://schema.org/> .
+        @prefix sh:     <http://www.w3.org/ns/shacl#> .
+        @prefix mp:     <https://w3id.org/mava/profile/0.3/shapes#> .
+        mp:Broken a sh:NodeShape ;
+            sh:name "Broken" ;
+            sh:targetClass schema:VideoObject ;
+            sh:sparql [ a sh:SPARQLConstraint ;
+                        sh:select "SELECT $this WHERE { VALUES ?x { 1 } }" ] .
+    """)
+    with pytest.raises(RuntimeError, match="MAVA profile shapes are broken"):
+        validate_mediapkg(single_video_pkg)
