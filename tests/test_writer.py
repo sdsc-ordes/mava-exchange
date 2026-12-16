@@ -279,11 +279,6 @@ class TestWriterCrateVideos:
             "contentUrl": "https://example.org/v001.mp4",
         }
 
-    def test_video_id_is_percent_encoded(self, tmp_path):
-        """Characters that are not allowed in an IRI fragment are percent-encoded."""
-        pkg = self._write(tmp_path, ("news 1/a", {}))
-        assert "#news%201%2Fa" in _crate_entities(pkg)
-
     def test_root_is_about_a_single_video(self, single_video_pkg):
         """One video: the root's about is a single reference, not a list."""
         assert _crate_entities(single_video_pkg)["./"]["about"] == {"@id": "#v001"}
@@ -318,6 +313,43 @@ class TestWriterCrateVideos:
         graph = crate_graph(crate, base="https://example.org/package/")
         frame_rates = list(graph.objects(None, URIRef("http://www.w3.org/ns/ma-ont#frameRate")))
         assert frame_rates == [Literal("29.97", datatype=XSD.decimal)]
+
+
+#: Names that are not safe as folder or file names in the ZIP.
+UNSAFE_NAMES = ["News", "news 1", "a/b", "../x", ".hidden", "-x", "ä", ""]
+
+
+class TestWriterNames:
+    """Video ids and track names are folder and file names in the ZIP: safe names only."""
+
+    @pytest.mark.parametrize("name", ["v001", "silent_child", "face-emotions.v2", "2024"])
+    def test_safe_names_are_accepted(self, tmp_path, emotions_track, emotions_df, name):
+        """Lowercase letters, digits, '.', '_' and '-' work as video id and track name."""
+        track = ObservationSeries(name=name, description="x", sampling_interval=0.5,
+                                  dimensions=emotions_track.dimensions)
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video(name, "https://example.org/v.mp4")
+            w.add_track(name, track, emotions_df)
+        with zipfile.ZipFile(path) as zf:
+            assert f"{name}/{name}.parquet" in zf.namelist()
+
+    @pytest.mark.parametrize("name", UNSAFE_NAMES)
+    def test_unsafe_video_id_is_refused(self, tmp_path, name):
+        """A video id that is not a safe folder name raises ValueError."""
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+        with pytest.raises(ValueError, match="video_id must use only lowercase letters"):
+            writer.add_video(name, "https://example.org/v.mp4")
+
+    @pytest.mark.parametrize("name", UNSAFE_NAMES)
+    def test_unsafe_track_name_is_refused(self, tmp_path, emotions_track, emotions_df, name):
+        """A track name that is not a safe file name raises ValueError."""
+        track = ObservationSeries(name=name, description="x", sampling_interval=0.5,
+                                  dimensions=emotions_track.dimensions)
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+        writer.add_video("v001", "https://example.org/v.mp4")
+        with pytest.raises(ValueError, match="track name must use only lowercase letters"):
+            writer.add_track("v001", track, emotions_df)
 
 
 class TestWriterValidation:

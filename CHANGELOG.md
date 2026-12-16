@@ -79,6 +79,12 @@ and this project adheres to
   example for internal sharing). To migrate, add `license="..."` to every
   `MediaPackageWriter(...)` call. The example corpus takes its name, description
   and license from a new `corpus` section in `examples/sources.yml`.
+- **Breaking for code that writes packages:** video ids and track names may only
+  use lowercase letters, digits, `.`, `_` and `-`, starting with a letter or
+  digit, because they become folder and file names in the package. Before, any
+  text was accepted, so a name like `../x` or `a/b` could create files outside
+  the video's folder. Other names now raise a `ValueError`; titles and
+  descriptions stay free text. Existing packages still read and validate.
 - **Breaking for RDF consumers:** numbers are typed `xsd:double` instead of
   `xsd:decimal`, matching how they are stored (Parquet `DOUBLE`). This applies
   to the ontology ranges, the SHACL shapes, the ontology's examples and the

@@ -9,13 +9,13 @@ from __future__ import annotations
 import io
 import json
 import math
+import re
 import uuid
 import zipfile
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Self
-from urllib.parse import quote
 
 import pandas as pd
 import pyarrow as pa
@@ -33,6 +33,12 @@ from .namespaces import MAVA_NS
 from .tracks import Track
 
 FORMAT_VERSION = "0.2"
+
+#: Video ids and track names become folder and file names in the ZIP. Lowercase
+#: letters, digits, '.', '_' and '-', starting with a letter or digit: no
+#: paths ('/', '..'), no hidden files, and no names that differ only in case
+#: (one file on macOS and Windows).
+_SAFE_NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
 
 JSONLD_CONTEXT = {
     "@context": {
@@ -161,7 +167,9 @@ class MediaPackageWriter:
         Parameters
         ----------
         video_id : str
-            Unique identifier for this video
+            Unique identifier for this video. It is the video's folder name in
+            the package: lowercase letters, digits, ``.``, ``_`` and ``-``,
+            starting with a letter or digit.
         src : str
             URI or path to the video file
         title : str, optional
@@ -177,7 +185,7 @@ class MediaPackageWriter:
         Raises
         ------
         ValueError
-            If video_id already exists
+            If video_id already exists or is not a safe name
 
         Examples
         ________
@@ -185,6 +193,7 @@ class MediaPackageWriter:
             ...                         license="Internal use") as w:
                     w.add_video("video_001", "https://example.org/video.mp4")
         """
+        _check_safe_name("video_id", video_id)
         if video_id in self._videos:
             raise ValueError(f"Video '{video_id}' already added")
         self._videos[video_id] = {
@@ -229,13 +238,16 @@ class MediaPackageWriter:
         Raises
         ------
         ValueError
-            If video_id not found, track definition conflicts, or columns missing
+            If video_id not found, the track name is not a safe name (it is the
+            file name in the package, see ``add_video``), track definition
+            conflicts, or columns missing
 
         Examples
         ________
             >>> with MediaPackageWriter("output.mediapkg", license="Internal use") as w:
                     w.add_track("video_001", emotions, emotions_df)
         """
+        _check_safe_name("track name", track.name)
         if video_id not in self._videos:
             raise ValueError(
                 f"Unknown video '{video_id}'. Call add_video() first."
@@ -418,7 +430,7 @@ def _video_entity(video_id: str, meta: dict[str, Any], position: int) -> dict[st
     video is named after its id (RO-Crate entities should have a name).
     """
     video: dict[str, Any] = {
-        "@id": "#" + quote(video_id, safe=""),
+        "@id": f"#{video_id}",
         "@type": "VideoObject",
         "position": position,
         "name": meta.get("title") or video_id,
@@ -434,6 +446,15 @@ def _video_entity(video_id: str, meta: dict[str, Any], position: int) -> dict[st
     if "fps" in meta:
         video["frameRate"] = _decimal_text(meta["fps"], "fps")
     return video
+
+
+def _check_safe_name(what: str, value: str) -> None:
+    """Raise ValueError unless value can be a folder or file name in the ZIP."""
+    if not _SAFE_NAME.fullmatch(value):
+        raise ValueError(
+            f"{what} must use only lowercase letters, digits, '.', '_' or '-', "
+            f"starting with a letter or digit: {value!r}"
+        )
 
 
 def _decimal_text(value: float, field: str) -> str:

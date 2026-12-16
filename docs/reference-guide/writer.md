@@ -45,6 +45,14 @@ MediaPackageWriter(
 )
 ```
 
+### Names
+
+Video ids and track names become folder and file names in the package
+(`<video_id>/<track name>.parquet`). They may only use lowercase letters,
+digits, `.`, `_` and `-`, and must start with a letter or digit: for example
+`silent_child` or `face_emotions`, not `Silent Child` or `faces/emotions`. Other
+names raise a `ValueError`. Titles and descriptions are free text.
+
 ## Common Tasks
 
 ### Single video with multiple tracks
