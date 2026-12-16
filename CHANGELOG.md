@@ -64,6 +64,10 @@ and this project adheres to
   `hasPart`, and that positions within a video are all or none and unique.
   Columns, the relations between series and the tool data model follow later;
   `manifest.json` still has them.
+- Every rule of the MAVA profile has a name, such as `mp:RootLicense` or
+  `mp:VideoPositionUnique`, and `ValidationResult.findings` lists each finding
+  of the profile check with its rule, the entity at fault (its `@id`), the
+  property and the value. The error messages are unchanged.
 
 ### Fixed
 

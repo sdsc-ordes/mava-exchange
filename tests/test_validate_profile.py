@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 from rdflib import Graph, URIRef
-from rdflib.namespace import SH
+from rdflib.namespace import RDF, SH
 
 from mava_exchange.crate import (
     CRATE_METADATA,
@@ -14,7 +14,7 @@ from mava_exchange.crate import (
     PROFILE_SHAPES,
 )
 from mava_exchange.jsonld import RO_CRATE_CONTEXT
-from mava_exchange.validate import validate_mediapkg
+from mava_exchange.validate import ProfileFinding, ValidationResult, validate_mediapkg
 
 PACKAGE_UUID = "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
 
@@ -75,6 +75,11 @@ def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
     return {"@context": [RO_CRATE_CONTEXT, MAVA_CONTEXT], "@graph": graph}
 
 
+def _found(result: ValidationResult) -> set[tuple[str, str]]:
+    """The (entity @id, rule) pairs of the profile findings."""
+    return {(f.focus, f.rule) for f in result.findings}
+
+
 def _replace_crate(pkg_path, text: str | None) -> None:
     """Rewrite the package with another ro-crate-metadata.json (None: without one)."""
     with zipfile.ZipFile(pkg_path) as zf:
@@ -105,29 +110,28 @@ def test_root_not_conforming_to_the_profile_is_an_error(single_video_pkg, no_net
     _replace_crate(single_video_pkg, json.dumps(_crate(conforms=False)))
     result = validate_mediapkg(single_video_pkg)
     assert not result.valid
-    assert any("./: The root data entity MUST conform to" in e for e in result.errors)
+    assert ("./", "mp:RootConformsTo") in _found(result)
 
 
 def test_package_id_that_is_not_a_urn_uuid_is_an_error(single_video_pkg, no_network):
     """An identifier value other than urn:uuid:<uuid> is an error on './'."""
     _replace_crate(single_video_pkg, json.dumps(_crate(uuid_value="package-1")))
     result = validate_mediapkg(single_video_pkg)
-    assert any("./: The root data entity MUST have an identifier" in e for e in result.errors)
+    assert ("./", "mp:RootIdentifier") in _found(result)
 
 
 def test_root_without_license_is_an_error(single_video_pkg, no_network):
     """A root data entity without a license is an error on './'."""
     _replace_crate(single_video_pkg, json.dumps(_crate(licensed=False)))
     result = validate_mediapkg(single_video_pkg)
-    assert any("./: The root data entity MUST have a license" in e for e in result.errors)
+    assert ("./", "mp:RootLicense") in _found(result)
 
 
 def test_root_without_video_is_an_error(single_video_pkg, no_network):
     """A root data entity that is about no video is an error on './'."""
     _replace_crate(single_video_pkg, json.dumps(_crate(videos=())))
     result = validate_mediapkg(single_video_pkg)
-    assert any("./: The root data entity MUST be about at least one video" in e
-               for e in result.errors)
+    assert ("./", "mp:RootAbout") in _found(result)
 
 
 def test_root_about_something_else_than_a_video_is_an_error(single_video_pkg, no_network):
@@ -137,8 +141,7 @@ def test_root_about_something_else_than_a_video_is_an_error(single_video_pkg, no
     crate["@graph"].append(person)
     _replace_crate(single_video_pkg, json.dumps(crate))
     result = validate_mediapkg(single_video_pkg)
-    assert any("./: The root data entity MUST only be about VideoObjects" in e
-               for e in result.errors)
+    assert ("./", "mp:RootAboutVideos") in _found(result)
 
 
 def test_video_without_content_url_is_an_error(single_video_pkg, no_network):
@@ -146,8 +149,7 @@ def test_video_without_content_url_is_an_error(single_video_pkg, no_network):
     video = {k: v for k, v in _video().items() if k != "contentUrl"}
     _replace_crate(single_video_pkg, json.dumps(_crate(videos=(video,))))
     result = validate_mediapkg(single_video_pkg)
-    assert any("#v001: A VideoObject MUST have exactly one contentUrl" in e
-               for e in result.errors)
+    assert ("#v001", "mp:VideoContentUrl") in _found(result)
 
 
 def test_frame_rate_that_is_not_a_decimal_is_an_error(single_video_pkg, no_network):
@@ -155,7 +157,7 @@ def test_frame_rate_that_is_not_a_decimal_is_an_error(single_video_pkg, no_netwo
     video = {**_video(), "frameRate": "fast"}
     _replace_crate(single_video_pkg, json.dumps(_crate(videos=(video,))))
     result = validate_mediapkg(single_video_pkg)
-    assert any("#v001: A VideoObject MAY have one frameRate" in e for e in result.errors)
+    assert ("#v001", "mp:VideoFrameRate") in _found(result)
 
 
 def test_several_videos_in_order_are_valid(single_video_pkg, no_network):
@@ -179,9 +181,8 @@ def test_some_videos_without_position_is_an_error(single_video_pkg, no_network):
     videos = (_video("v001", 0), _video("v002", None))
     _replace_crate(single_video_pkg, json.dumps(_crate(videos=videos)))
     result = validate_mediapkg(single_video_pkg)
-    assert any("#v002: If one video has a position, all videos MUST have one" in e
-               for e in result.errors)
-    assert not any("#v001: If one video has a position" in e for e in result.errors)
+    assert ("#v002", "mp:VideoPositionAllOrNone") in _found(result)
+    assert ("#v001", "mp:VideoPositionAllOrNone") not in _found(result)
 
 
 @pytest.mark.parametrize("position", [-1, "0", 1.5])
@@ -189,8 +190,7 @@ def test_video_with_an_invalid_position_is_an_error(single_video_pkg, no_network
     """A negative, text or non-integer position is an error on the video."""
     _replace_crate(single_video_pkg, json.dumps(_crate(videos=(_video("v001", position),))))
     result = validate_mediapkg(single_video_pkg)
-    assert any("#v001: A VideoObject MAY have one position, an integer >= 0" in e
-               for e in result.errors)
+    assert ("#v001", "mp:VideoPosition") in _found(result)
 
 
 @pytest.mark.parametrize("positions", [(0, 2), (1, 2), (5, 0)])
@@ -208,7 +208,7 @@ def test_duplicate_video_positions_are_an_error(single_video_pkg, no_network):
     _replace_crate(single_video_pkg, json.dumps(_crate(videos=videos)))
     result = validate_mediapkg(single_video_pkg)
     reported = [video_id for video_id in ("#v001", "#v002", "#v003")
-                if any(f"{video_id}: Video positions MUST be unique" in e for e in result.errors)]
+                if (video_id, "mp:VideoPositionUnique") in _found(result)]
     assert reported == ["#v002", "#v003"]
 
 
@@ -218,17 +218,15 @@ def test_video_not_in_the_root_about_is_an_error(single_video_pkg, no_network):
     crate = _crate(videos=videos, about=[{"@id": "#v001"}])
     _replace_crate(single_video_pkg, json.dumps(crate))
     result = validate_mediapkg(single_video_pkg)
-    assert any("#v002: A VideoObject MUST be listed in the root data entity's about" in e
-               for e in result.errors)
-    assert not any("#v001: A VideoObject MUST be listed" in e for e in result.errors)
+    assert ("#v002", "mp:VideoInRoot") in _found(result)
+    assert ("#v001", "mp:VideoInRoot") not in _found(result)
 
 
-def _series_errors(pkg, crate: dict, text: str) -> list[str]:
-    """Replace the crate, validate, and return the ids of entities with that error."""
+def _series_found(pkg, crate: dict, rule: str) -> list[str]:
+    """Replace the crate, validate, and return the ids of entities that rule found."""
     _replace_crate(pkg, json.dumps(crate))
-    errors = validate_mediapkg(pkg).errors
-    ids = [entity["@id"] for entity in crate["@graph"]]
-    return [i for i in ids if any(f" {i}: {text}" in e for e in errors)]
+    found = _found(validate_mediapkg(pkg))
+    return [entity["@id"] for entity in crate["@graph"] if (entity["@id"], rule) in found]
 
 
 def test_crate_with_series_is_valid(single_video_pkg, no_network):
@@ -245,7 +243,7 @@ def test_series_not_typed_file_is_an_error(single_video_pkg, no_network):
     """A series that is not also a File is an error on the series."""
     series = {**_series(), "@type": "AnnotationSeries"}
     crate = _crate(series=(series,))
-    assert _series_errors(single_video_pkg, crate, "A series MUST also be typed File") == [
+    assert _series_found(single_video_pkg, crate, "mp:SeriesIsFile") == [
         "v001/transcript.parquet"]
 
 
@@ -253,7 +251,7 @@ def test_series_without_name_is_an_error(single_video_pkg, no_network):
     """A series without a name is an error on the series."""
     series = {k: v for k, v in _series().items() if k != "name"}
     crate = _crate(series=(series,))
-    assert _series_errors(single_video_pkg, crate, "A series MUST have exactly one name") == [
+    assert _series_found(single_video_pkg, crate, "mp:SeriesName") == [
         "v001/transcript.parquet"]
 
 
@@ -264,8 +262,7 @@ def test_series_not_about_exactly_one_video_is_an_error(single_video_pkg, no_net
     if about is not None:
         series["about"] = about
     crate = _crate(videos=(_video("v001", 0), _video("v002", 1)), series=(series,))
-    assert _series_errors(single_video_pkg, crate,
-                          "A series MUST be about exactly one VideoObject") == [
+    assert _series_found(single_video_pkg, crate, "mp:SeriesAbout") == [
         "v001/transcript.parquet"]
 
 
@@ -273,8 +270,7 @@ def test_series_not_in_the_root_has_part_is_an_error(single_video_pkg, no_networ
     """A series the root's hasPart does not list is an error on that series."""
     crate = _crate(series=(_series("a", position=0), _series("b", position=1)),
                    has_part=[{"@id": "v001/a.parquet"}])
-    assert _series_errors(single_video_pkg, crate,
-                          "A series MUST be listed in the root data entity's hasPart") == [
+    assert _series_found(single_video_pkg, crate, "mp:SeriesInHasPart") == [
         "v001/b.parquet"]
 
 
@@ -283,8 +279,7 @@ def test_series_positions_are_all_or_none_per_video(single_video_pkg, no_network
     crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
                    series=(_series("a", "v001", 0), _series("b", "v001", None),
                            _series("a", "v002", None)))
-    assert _series_errors(single_video_pkg, crate,
-                          "If one series of a video has a position") == ["v001/b.parquet"]
+    assert _series_found(single_video_pkg, crate, "mp:SeriesPositionAllOrNone") == ["v001/b.parquet"]
 
 
 def test_series_positions_are_unique_per_video(single_video_pkg, no_network):
@@ -292,8 +287,7 @@ def test_series_positions_are_unique_per_video(single_video_pkg, no_network):
     crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
                    series=(_series("a", "v001", 0), _series("b", "v001", 0),
                            _series("a", "v002", 0)))
-    assert _series_errors(single_video_pkg, crate,
-                          "Series positions MUST be unique within a video") == [
+    assert _series_found(single_video_pkg, crate, "mp:SeriesPositionUnique") == [
         "v001/a.parquet", "v001/b.parquet"]
 
 
@@ -301,7 +295,7 @@ def test_series_positions_are_unique_per_video(single_video_pkg, no_network):
 def test_series_with_an_invalid_position_is_an_error(single_video_pkg, no_network, position):
     """A negative, text or non-integer series position is an error on the series."""
     crate = _crate(series=(_series(position=position),))
-    assert _series_errors(single_video_pkg, crate, "A series MAY have one position") == [
+    assert _series_found(single_video_pkg, crate, "mp:SeriesPosition") == [
         "v001/transcript.parquet"]
 
 
@@ -339,3 +333,49 @@ def test_shapes_require_the_profile_iri_the_writer_writes():
     """The profile IRI in the shapes and in the writer are the same (no drift)."""
     shapes = Graph().parse(PROFILE_SHAPES, format="turtle")
     assert URIRef(PROFILE_IRI) in set(shapes.objects(None, SH.hasValue))
+
+
+def test_finding_names_rule_entity_and_property(single_video_pkg, no_network):
+    """A finding has the rule, the entity, the property and no value for a missing property."""
+    _replace_crate(single_video_pkg, json.dumps(_crate(licensed=False)))
+    result = validate_mediapkg(single_video_pkg)
+    [finding] = [f for f in result.findings if f.rule == "mp:RootLicense"]
+    assert finding == ProfileFinding(
+        rule="mp:RootLicense", focus="./", path="schema:license", value=None,
+        message=finding.message)
+    assert f"./: {finding.message}" in result.errors[0]
+
+
+def test_finding_of_a_sequence_path_shows_both_steps(single_video_pkg, no_network):
+    """The package-id rule checks identifier/value: the finding's path shows both."""
+    _replace_crate(single_video_pkg, json.dumps(_crate(uuid_value="package-1")))
+    [finding] = validate_mediapkg(single_video_pkg).findings
+    assert (finding.rule, finding.path) == ("mp:RootIdentifier", "schema:identifier/schema:value")
+
+
+def test_finding_of_a_sparql_rule_has_the_value(single_video_pkg, no_network):
+    """A SPARQL rule has no property; its finding has the value the query returned."""
+    videos = (_video("v001", 1), _video("v002", 1))
+    _replace_crate(single_video_pkg, json.dumps(_crate(videos=videos)))
+    findings = validate_mediapkg(single_video_pkg).findings
+    assert [(f.focus, f.rule, f.path, f.value) for f in findings] == [
+        ("#v001", "mp:VideoPositionUnique", None, "1"),
+        ("#v002", "mp:VideoPositionUnique", None, "1"),
+    ]
+
+
+def test_every_rule_has_one_name():
+    """Every rule (NodeShape) has exactly one sh:name: it says what the rule checks."""
+    shapes = Graph().parse(PROFILE_SHAPES, format="turtle")
+    rules = set(shapes.subjects(RDF.type, SH.NodeShape))
+    assert rules
+    assert [r for r in rules if len(list(shapes.objects(r, SH.name))) != 1] == []
+
+
+def test_every_rule_has_a_target():
+    """Every rule (NodeShape) has a target: a rule without one checks nothing, silently."""
+    shapes = Graph().parse(PROFILE_SHAPES, format="turtle")
+    targets = (SH.target, SH.targetClass, SH.targetNode, SH.targetSubjectsOf, SH.targetObjectsOf)
+    rules = set(shapes.subjects(RDF.type, SH.NodeShape))
+    assert rules
+    assert [r for r in rules if not any(shapes.value(r, t) for t in targets)] == []

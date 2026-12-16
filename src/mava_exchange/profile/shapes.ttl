@@ -12,6 +12,11 @@
 #
 # They check the RDF graph of ro-crate-metadata.json. A violation is an error;
 # a shape with sh:severity sh:Warning is a warning.
+#
+# One rule per NodeShape: its IRI is the rule's id in validation findings, and
+# sh:name says what it checks. The rule carries its own target, so a rule
+# reads, changes and moves on its own (as in the RO-Crate profiles of
+# rocrate-validator).
 
 mp:prefixes a owl:Ontology ;
     sh:declare [
@@ -22,27 +27,46 @@ mp:prefixes a owl:Ontology ;
         sh:namespace "https://w3id.org/mava/ontology#"^^xsd:anyURI ;
     ] .
 
-# ── Root data entity ────────────────────────────────────────────────────────
-# The root data entity is the one ro-crate-metadata.json is about.
+# ── Targets ─────────────────────────────────────────────────────────────────
+# Named once, used by several rules.
 
-mp:RootDataEntity a sh:NodeShape ;
-    sh:name "MAVA root data entity" ;
-    sh:target [
-        a sh:SPARQLTarget ;
-        sh:prefixes mp:prefixes ;
-        sh:select """
-            SELECT ?this WHERE {
-                ?descriptor schema:about ?this .
-                FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
-            }
-        """ ;
-    ] ;
+# The root data entity: the one ro-crate-metadata.json is about.
+mp:RootTarget a sh:SPARQLTarget ;
+    sh:prefixes mp:prefixes ;
+    sh:select """
+        SELECT ?this WHERE {
+            ?descriptor schema:about ?this .
+            FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
+        }
+    """ .
+
+# Every series, whatever its series class. A new track type is added here (and
+# in the FILTER of the series position rules below).
+mp:SeriesTarget a sh:SPARQLTarget ;
+    sh:prefixes mp:prefixes ;
+    sh:select """
+        SELECT ?this WHERE {
+            ?this a ?type .
+            FILTER(?type IN (mava:AnnotationSeries, mava:AnnotationListSeries,
+                             mava:ObservationSeries, mava:RegionSeries))
+        }
+    """ .
+
+# ── Root data entity ────────────────────────────────────────────────────────
+
+mp:RootConformsTo a sh:NodeShape ;
+    sh:name "Root: conforms to the MAVA profile 0.3" ;
+    sh:target mp:RootTarget ;
     sh:property [
         sh:path     dcterms:conformsTo ;
         sh:hasValue <https://w3id.org/mava/profile/0.3> ;
         sh:message  "The root data entity MUST conform to https://w3id.org/mava/profile/0.3" ;
-    ] ;
-    # At least one identifier is the package UUID; others (e.g. a DOI) may follow.
+    ] .
+
+# At least one identifier is the package UUID; others (e.g. a DOI) may follow.
+mp:RootIdentifier a sh:NodeShape ;
+    sh:name "Root: package UUID as identifier" ;
+    sh:target mp:RootTarget ;
     sh:property [
         sh:path              ( schema:identifier schema:value ) ;
         sh:qualifiedValueShape [
@@ -50,20 +74,32 @@ mp:RootDataEntity a sh:NodeShape ;
         ] ;
         sh:qualifiedMinCount 1 ;
         sh:message "The root data entity MUST have an identifier PropertyValue whose value is urn:uuid:<uuid>" ;
-    ] ;
-    # Repeated from RO-Crate 1.2, so mediapkg-validate catches a package
-    # without terms of use on its own.
+    ] .
+
+# Repeated from RO-Crate 1.2, so mediapkg-validate catches a package
+# without terms of use on its own.
+mp:RootLicense a sh:NodeShape ;
+    sh:name "Root: license" ;
+    sh:target mp:RootTarget ;
     sh:property [
         sh:path     schema:license ;
         sh:minCount 1 ;
         sh:message  "The root data entity MUST have a license (a license URL or a CreativeWork describing the terms of use)" ;
-    ] ;
-    # The videos the package holds annotations for.
+    ] .
+
+# The videos the package holds annotations for.
+mp:RootAbout a sh:NodeShape ;
+    sh:name "Root: about at least one video" ;
+    sh:target mp:RootTarget ;
     sh:property [
         sh:path     schema:about ;
         sh:minCount 1 ;
         sh:message  "The root data entity MUST be about at least one video" ;
-    ] ;
+    ] .
+
+mp:RootAboutVideos a sh:NodeShape ;
+    sh:name "Root: about only videos" ;
+    sh:target mp:RootTarget ;
     sh:property [
         sh:path     schema:about ;
         sh:class    schema:VideoObject ;
@@ -72,34 +108,46 @@ mp:RootDataEntity a sh:NodeShape ;
 
 # ── Videos ──────────────────────────────────────────────────────────────────
 
-mp:Video a sh:NodeShape ;
-    sh:name "MAVA video" ;
+mp:VideoContentUrl a sh:NodeShape ;
+    sh:name "Video: exactly one contentUrl" ;
     sh:targetClass schema:VideoObject ;
     sh:property [
         sh:path     schema:contentUrl ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:message  "A VideoObject MUST have exactly one contentUrl (where the video can be found)" ;
-    ] ;
+    ] .
+
+mp:VideoFrameRate a sh:NodeShape ;
+    sh:name "Video: frameRate is a decimal" ;
+    sh:targetClass schema:VideoObject ;
     sh:property [
         sh:path     ma:frameRate ;
         sh:maxCount 1 ;
         sh:datatype xsd:decimal ;
         sh:message  "A VideoObject MAY have one frameRate, a decimal number of frames per second" ;
-    ] ;
-    # RDF does not keep the order of JSON arrays: position carries the order
-    # of the videos in the package. It is optional (a tool that handles a
-    # single video need not write it), but all or none of the videos have one.
+    ] .
+
+# RDF does not keep the order of JSON arrays: position carries the order of the
+# videos in the package. It is optional (a tool that handles a single video
+# need not write it), but all or none of the videos have one.
+mp:VideoPosition a sh:NodeShape ;
+    sh:name "Video: position is an integer >= 0" ;
+    sh:targetClass schema:VideoObject ;
     sh:property [
         sh:path         schema:position ;
         sh:maxCount     1 ;
         sh:datatype     xsd:integer ;
         sh:minInclusive 0 ;
         sh:message      "A VideoObject MAY have one position, an integer >= 0 (its order in the package)" ;
-    ] ;
-    # The SPARQL constraints below find the root data entity as the root target
-    # does: the entity the metadata descriptor is about. Every row a query
-    # returns is one violation for the video $this.
+    ] .
+
+# The SPARQL rules below find the root data entity as mp:RootTarget does: the
+# entity the metadata descriptor is about. Every row a query returns is one
+# violation for the video $this.
+mp:VideoInRoot a sh:NodeShape ;
+    sh:name "Video: listed in the root's about" ;
+    sh:targetClass schema:VideoObject ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:prefixes mp:prefixes ;
@@ -113,8 +161,12 @@ mp:Video a sh:NodeShape ;
                 }
             }
         """ ;
-    ] ;
-    # All or none: a video without a position, while another video has one.
+    ] .
+
+# All or none: a video without a position, while another video has one.
+mp:VideoPositionAllOrNone a sh:NodeShape ;
+    sh:name "Video: positions all or none" ;
+    sh:targetClass schema:VideoObject ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:prefixes mp:prefixes ;
@@ -132,9 +184,13 @@ mp:Video a sh:NodeShape ;
                 }
             }
         """ ;
-    ] ;
-    # Unique: no other video has the same position, so the order is not
-    # ambiguous. Gaps are allowed (0, 2, 5 sorts as well as 0, 1, 2).
+    ] .
+
+# Unique: no other video has the same position, so the order is not
+# ambiguous. Gaps are allowed (0, 2, 5 sorts as well as 0, 1, 2).
+mp:VideoPositionUnique a sh:NodeShape ;
+    sh:name "Video: positions unique" ;
+    sh:targetClass schema:VideoObject ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:prefixes mp:prefixes ;
@@ -156,36 +212,51 @@ mp:Video a sh:NodeShape ;
 # ── Series ──────────────────────────────────────────────────────────────────
 # Every series is a Parquet File typed with its series class, about one video.
 
-mp:Series a sh:NodeShape ;
-    sh:name "MAVA series" ;
-    sh:targetClass mava:AnnotationSeries, mava:AnnotationListSeries,
-                   mava:ObservationSeries, mava:RegionSeries ;
+mp:SeriesIsFile a sh:NodeShape ;
+    sh:name "Series: typed File" ;
+    sh:target mp:SeriesTarget ;
     sh:property [
         sh:path     rdf:type ;
         sh:hasValue schema:MediaObject ;
         sh:message  "A series MUST also be typed File" ;
-    ] ;
+    ] .
+
+mp:SeriesName a sh:NodeShape ;
+    sh:name "Series: exactly one name" ;
+    sh:target mp:SeriesTarget ;
     sh:property [
         sh:path     schema:name ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:message  "A series MUST have exactly one name (the track name)" ;
-    ] ;
+    ] .
+
+mp:SeriesAbout a sh:NodeShape ;
+    sh:name "Series: about exactly one video" ;
+    sh:target mp:SeriesTarget ;
     sh:property [
         sh:path     schema:about ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:class    schema:VideoObject ;
         sh:message  "A series MUST be about exactly one VideoObject" ;
-    ] ;
-    # Order of the series within their video: optional, as for videos.
+    ] .
+
+# Order of the series within their video: optional, as for videos.
+mp:SeriesPosition a sh:NodeShape ;
+    sh:name "Series: position is an integer >= 0" ;
+    sh:target mp:SeriesTarget ;
     sh:property [
         sh:path         schema:position ;
         sh:maxCount     1 ;
         sh:datatype     xsd:integer ;
         sh:minInclusive 0 ;
         sh:message      "A series MAY have one position, an integer >= 0 (its order within its video)" ;
-    ] ;
+    ] .
+
+mp:SeriesInHasPart a sh:NodeShape ;
+    sh:name "Series: listed in the root's hasPart" ;
+    sh:target mp:SeriesTarget ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:prefixes mp:prefixes ;
@@ -199,9 +270,13 @@ mp:Series a sh:NodeShape ;
                 }
             }
         """ ;
-    ] ;
-    # All or none within a video: a series without a position, while another
-    # series of the same video has one.
+    ] .
+
+# All or none within a video: a series without a position, while another
+# series of the same video has one.
+mp:SeriesPositionAllOrNone a sh:NodeShape ;
+    sh:name "Series: positions all or none per video" ;
+    sh:target mp:SeriesTarget ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:prefixes mp:prefixes ;
@@ -219,8 +294,12 @@ mp:Series a sh:NodeShape ;
                 }
             }
         """ ;
-    ] ;
-    # Unique within a video; gaps are allowed.
+    ] .
+
+# Unique within a video; gaps are allowed.
+mp:SeriesPositionUnique a sh:NodeShape ;
+    sh:name "Series: positions unique per video" ;
+    sh:target mp:SeriesTarget ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:prefixes mp:prefixes ;
