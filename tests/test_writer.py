@@ -333,6 +333,11 @@ class TestWriterCrateSeries:
             "encodingFormat": "application/vnd.apache.parquet",
             "contentSize": str(size),
             "about": {"@id": "#v001"},
+            "variableMeasured": [
+                {"@id": "#v001/emotions/start_seconds"},
+                {"@id": "#v001/emotions/angry"},
+                {"@id": "#v001/emotions/neutral"},
+            ],
             "samplingInterval": 0.5,
         }
 
@@ -399,6 +404,80 @@ class TestWriterCrateSeries:
                 URIRef(MAVA_NS + "ObservationSeries")} <= types
         assert list(graph.objects(series, URIRef(MAVA_NS + "samplingInterval"))) == [
             Literal(0.5, datatype=XSD.double)]
+
+
+
+class TestWriterCrateColumns:
+    """Columns in ro-crate-metadata.json: one PropertyValue per Parquet column of a series."""
+
+    def test_column_entities(self, single_video_pkg):
+        """Each column has its name, its place in the Parquet file and its MAVA property."""
+        entities = _crate_entities(single_video_pkg)
+        assert [entities[ref["@id"]] for ref in
+                entities["v001/emotions.parquet"]["variableMeasured"]] == [
+            {"@id": "#v001/emotions/start_seconds", "@type": "PropertyValue",
+             "name": "start_seconds", "position": 0, "propertyID": {"@id": "mava:atTime"}},
+            {"@id": "#v001/emotions/angry", "@type": "PropertyValue",
+             "name": "angry", "position": 1, "propertyID": {"@id": "mava:numericValue"}},
+            {"@id": "#v001/emotions/neutral", "@type": "PropertyValue",
+             "name": "neutral", "position": 2, "propertyID": {"@id": "mava:numericValue"}},
+        ]
+
+    def test_columns_follow_their_series(self, single_video_pkg):
+        """In the @graph, each series is followed by its columns."""
+        with zipfile.ZipFile(single_video_pkg) as zf:
+            ids = [e["@id"] for e in json.loads(zf.read("ro-crate-metadata.json"))["@graph"]]
+        start = ids.index("v001/emotions.parquet")
+        assert ids[start:start + 4] == [
+            "v001/emotions.parquet", "#v001/emotions/start_seconds",
+            "#v001/emotions/angry", "#v001/emotions/neutral"]
+
+    @pytest.mark.parametrize(("track_fixture", "df_fixture", "expected"), [
+        ("transcript_track", "transcript_df",
+         {"start_seconds": "mava:startTime", "end_seconds": "mava:endTime",
+          "annotations": "mava:stringValue"}),
+        ("scene_tags_track", "scene_tags_df",
+         {"start_seconds": "mava:startTime", "end_seconds": "mava:endTime",
+          "annotations": "mava:listValue"}),
+        ("region_track", "region_df",
+         {"start_seconds": "mava:atTime", "x": "mava:x", "y": "mava:y", "w": "mava:width",
+          "h": "mava:height", "det_score": "mava:detectionScore",
+          "cluster_id": "mava:clusterId", "label": "mava:identityLabel"}),
+    ])
+    def test_property_per_series_type(self, request, tmp_path, track_fixture, df_fixture,
+                                      expected):
+        """start_seconds is startTime in interval series and atTime otherwise; and so on."""
+        track = request.getfixturevalue(track_fixture)
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", track, request.getfixturevalue(df_fixture))
+        entities = _crate_entities(path)
+        refs = entities[f"v001/{track.name}.parquet"]["variableMeasured"]
+        assert {entities[r["@id"]]["name"]: entities[r["@id"]]["propertyID"]["@id"]
+                for r in refs} == expected
+
+    def test_column_name_is_percent_encoded_in_the_id(self, tmp_path):
+        """A column name is any text: in the @id it is percent-encoded."""
+        track = ObservationSeries(name="scores", description="Scores",
+                                  dimensions=[DimensionSpec("a b/c", "Odd name", "[0,1]")])
+        df = pd.DataFrame({"start_seconds": [0.0, 0.5], "a b/c": [0.1, 0.2]})
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", track, df)
+        column = _crate_entities(path)["#v001/scores/a%20b%2Fc"]
+        assert column["name"] == "a b/c"
+
+    def test_property_is_a_mava_iri_in_the_graph(self, single_video_pkg):
+        """The compact propertyID expands to the MAVA ontology IRI."""
+        with zipfile.ZipFile(single_video_pkg) as zf:
+            crate = json.loads(zf.read("ro-crate-metadata.json"))
+        base = "https://example.org/package/"
+        graph = crate_graph(crate, base=base)
+        column = URIRef(base + "#v001/emotions/start_seconds")
+        assert list(graph.objects(column, URIRef("http://schema.org/propertyID"))) == [
+            URIRef(MAVA_NS + "atTime")]
 
 
 #: Names that are not safe as folder or file names in the ZIP.

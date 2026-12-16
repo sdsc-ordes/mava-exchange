@@ -173,6 +173,44 @@
       "contentSize": "2448",
       "about": {
         "@id": "#silent_child"
+      },
+      "variableMeasured": [
+        {
+          "@id": "#silent_child/shots/start_seconds"
+        },
+        {
+          "@id": "#silent_child/shots/end_seconds"
+        },
+        {
+          "@id": "#silent_child/shots/annotations"
+        }
+      ]
+    },
+    {
+      "@id": "#silent_child/shots/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:startTime"
+      }
+    },
+    {
+      "@id": "#silent_child/shots/end_seconds",
+      "@type": "PropertyValue",
+      "name": "end_seconds",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:endTime"
+      }
+    },
+    {
+      "@id": "#silent_child/shots/annotations",
+      "@type": "PropertyValue",
+      "name": "annotations",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:stringValue"
       }
     },
     {
@@ -188,6 +226,44 @@
       "contentSize": "2448",
       "about": {
         "@id": "#silent_child"
+      },
+      "variableMeasured": [
+        {
+          "@id": "#silent_child/person_identification/start_seconds"
+        },
+        {
+          "@id": "#silent_child/person_identification/end_seconds"
+        },
+        {
+          "@id": "#silent_child/person_identification/annotations"
+        }
+      ]
+    },
+    {
+      "@id": "#silent_child/person_identification/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:startTime"
+      }
+    },
+    {
+      "@id": "#silent_child/person_identification/end_seconds",
+      "@type": "PropertyValue",
+      "name": "end_seconds",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:endTime"
+      }
+    },
+    {
+      "@id": "#silent_child/person_identification/annotations",
+      "@type": "PropertyValue",
+      "name": "annotations",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:stringValue"
       }
     },
     {
@@ -204,7 +280,33 @@
       "about": {
         "@id": "#silent_child"
       },
+      "variableMeasured": [
+        {
+          "@id": "#silent_child/joanne/start_seconds"
+        },
+        {
+          "@id": "#silent_child/joanne/score"
+        }
+      ],
       "samplingInterval": 0.5
+    },
+    {
+      "@id": "#silent_child/joanne/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#silent_child/joanne/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "silent_child/paul.parquet",
@@ -220,7 +322,33 @@
       "about": {
         "@id": "#silent_child"
       },
+      "variableMeasured": [
+        {
+          "@id": "#silent_child/paul/start_seconds"
+        },
+        {
+          "@id": "#silent_child/paul/score"
+        }
+      ],
       "samplingInterval": 0.5
+    },
+    {
+      "@id": "#silent_child/paul/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#silent_child/paul/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "silent_child/face_regions.parquet",
@@ -236,7 +364,105 @@
       "about": {
         "@id": "#silent_child"
       },
+      "variableMeasured": [
+        {
+          "@id": "#silent_child/face_regions/start_seconds"
+        },
+        {
+          "@id": "#silent_child/face_regions/x"
+        },
+        {
+          "@id": "#silent_child/face_regions/y"
+        },
+        {
+          "@id": "#silent_child/face_regions/w"
+        },
+        {
+          "@id": "#silent_child/face_regions/h"
+        },
+        {
+          "@id": "#silent_child/face_regions/det_score"
+        },
+        {
+          "@id": "#silent_child/face_regions/cluster_id"
+        },
+        {
+          "@id": "#silent_child/face_regions/label"
+        }
+      ],
       "samplingInterval": 0.5
+    },
+    {
+      "@id": "#silent_child/face_regions/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#silent_child/face_regions/x",
+      "@type": "PropertyValue",
+      "name": "x",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:x"
+      }
+    },
+    {
+      "@id": "#silent_child/face_regions/y",
+      "@type": "PropertyValue",
+      "name": "y",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:y"
+      }
+    },
+    {
+      "@id": "#silent_child/face_regions/w",
+      "@type": "PropertyValue",
+      "name": "w",
+      "position": 3,
+      "propertyID": {
+        "@id": "mava:width"
+      }
+    },
+    {
+      "@id": "#silent_child/face_regions/h",
+      "@type": "PropertyValue",
+      "name": "h",
+      "position": 4,
+      "propertyID": {
+        "@id": "mava:height"
+      }
+    },
+    {
+      "@id": "#silent_child/face_regions/det_score",
+      "@type": "PropertyValue",
+      "name": "det_score",
+      "position": 5,
+      "propertyID": {
+        "@id": "mava:detectionScore"
+      }
+    },
+    {
+      "@id": "#silent_child/face_regions/cluster_id",
+      "@type": "PropertyValue",
+      "name": "cluster_id",
+      "position": 6,
+      "propertyID": {
+        "@id": "mava:clusterId"
+      }
+    },
+    {
+      "@id": "#silent_child/face_regions/label",
+      "@type": "PropertyValue",
+      "name": "label",
+      "position": 7,
+      "propertyID": {
+        "@id": "mava:identityLabel"
+      }
     },
     {
       "@id": "tagesschau/shots.parquet",
@@ -251,6 +477,44 @@
       "contentSize": "2504",
       "about": {
         "@id": "#tagesschau"
+      },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/shots/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/shots/end_seconds"
+        },
+        {
+          "@id": "#tagesschau/shots/annotations"
+        }
+      ]
+    },
+    {
+      "@id": "#tagesschau/shots/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:startTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/shots/end_seconds",
+      "@type": "PropertyValue",
+      "name": "end_seconds",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:endTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/shots/annotations",
+      "@type": "PropertyValue",
+      "name": "annotations",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:stringValue"
       }
     },
     {
@@ -267,7 +531,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/shot_density/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/shot_density/density"
+        }
+      ],
       "samplingInterval": 0.1
+    },
+    {
+      "@id": "#tagesschau/shot_density/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/shot_density/density",
+      "@type": "PropertyValue",
+      "name": "density",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/dominant_colors.parquet",
@@ -283,7 +573,57 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/dominant_colors/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/dominant_colors/r"
+        },
+        {
+          "@id": "#tagesschau/dominant_colors/g"
+        },
+        {
+          "@id": "#tagesschau/dominant_colors/b"
+        }
+      ],
       "samplingInterval": 0.5
+    },
+    {
+      "@id": "#tagesschau/dominant_colors/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/dominant_colors/r",
+      "@type": "PropertyValue",
+      "name": "r",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
+    },
+    {
+      "@id": "#tagesschau/dominant_colors/g",
+      "@type": "PropertyValue",
+      "name": "g",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
+    },
+    {
+      "@id": "#tagesschau/dominant_colors/b",
+      "@type": "PropertyValue",
+      "name": "b",
+      "position": 3,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/shot_sizes.parquet",
@@ -298,6 +638,44 @@
       "contentSize": "2632",
       "about": {
         "@id": "#tagesschau"
+      },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/shot_sizes/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/shot_sizes/end_seconds"
+        },
+        {
+          "@id": "#tagesschau/shot_sizes/annotations"
+        }
+      ]
+    },
+    {
+      "@id": "#tagesschau/shot_sizes/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:startTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/shot_sizes/end_seconds",
+      "@type": "PropertyValue",
+      "name": "end_seconds",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:endTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/shot_sizes/annotations",
+      "@type": "PropertyValue",
+      "name": "annotations",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:stringValue"
       }
     },
     {
@@ -314,7 +692,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/close_up/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/close_up/score"
+        }
+      ],
       "samplingInterval": 0.2
+    },
+    {
+      "@id": "#tagesschau/close_up/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/close_up/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/medium_shot.parquet",
@@ -330,7 +734,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/medium_shot/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/medium_shot/score"
+        }
+      ],
       "samplingInterval": 0.2
+    },
+    {
+      "@id": "#tagesschau/medium_shot/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/medium_shot/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/long_shot.parquet",
@@ -346,7 +776,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/long_shot/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/long_shot/score"
+        }
+      ],
       "samplingInterval": 0.2
+    },
+    {
+      "@id": "#tagesschau/long_shot/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/long_shot/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/whisper_transcript.parquet",
@@ -361,6 +817,44 @@
       "contentSize": "4119",
       "about": {
         "@id": "#tagesschau"
+      },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/whisper_transcript/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/whisper_transcript/end_seconds"
+        },
+        {
+          "@id": "#tagesschau/whisper_transcript/annotations"
+        }
+      ]
+    },
+    {
+      "@id": "#tagesschau/whisper_transcript/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:startTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/whisper_transcript/end_seconds",
+      "@type": "PropertyValue",
+      "name": "end_seconds",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:endTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/whisper_transcript/annotations",
+      "@type": "PropertyValue",
+      "name": "annotations",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:stringValue"
       }
     },
     {
@@ -377,7 +871,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/rms_volume/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/rms_volume/rms"
+        }
+      ],
       "samplingInterval": 0.064
+    },
+    {
+      "@id": "#tagesschau/rms_volume/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/rms_volume/rms",
+      "@type": "PropertyValue",
+      "name": "rms",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/face_emotions.parquet",
@@ -392,6 +912,44 @@
       "contentSize": "2608",
       "about": {
         "@id": "#tagesschau"
+      },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/face_emotions/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/face_emotions/end_seconds"
+        },
+        {
+          "@id": "#tagesschau/face_emotions/annotations"
+        }
+      ]
+    },
+    {
+      "@id": "#tagesschau/face_emotions/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:startTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/face_emotions/end_seconds",
+      "@type": "PropertyValue",
+      "name": "end_seconds",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:endTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/face_emotions/annotations",
+      "@type": "PropertyValue",
+      "name": "annotations",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:stringValue"
       }
     },
     {
@@ -408,7 +966,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/happy/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/happy/score"
+        }
+      ],
       "samplingInterval": 0.5
+    },
+    {
+      "@id": "#tagesschau/happy/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/happy/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/sad.parquet",
@@ -424,7 +1008,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/sad/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/sad/score"
+        }
+      ],
       "samplingInterval": 0.5
+    },
+    {
+      "@id": "#tagesschau/sad/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/sad/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/neutral.parquet",
@@ -440,7 +1050,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/neutral/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/neutral/score"
+        }
+      ],
       "samplingInterval": 0.5
+    },
+    {
+      "@id": "#tagesschau/neutral/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/neutral/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/anchor_daubner.parquet",
@@ -456,7 +1092,33 @@
       "about": {
         "@id": "#tagesschau"
       },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/anchor_daubner/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/anchor_daubner/score"
+        }
+      ],
       "samplingInterval": 0.5
+    },
+    {
+      "@id": "#tagesschau/anchor_daubner/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:atTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/anchor_daubner/score",
+      "@type": "PropertyValue",
+      "name": "score",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:numericValue"
+      }
     },
     {
       "@id": "tagesschau/shots_modified.parquet",
@@ -471,6 +1133,44 @@
       "contentSize": "2504",
       "about": {
         "@id": "#tagesschau"
+      },
+      "variableMeasured": [
+        {
+          "@id": "#tagesschau/shots_modified/start_seconds"
+        },
+        {
+          "@id": "#tagesschau/shots_modified/end_seconds"
+        },
+        {
+          "@id": "#tagesschau/shots_modified/annotations"
+        }
+      ]
+    },
+    {
+      "@id": "#tagesschau/shots_modified/start_seconds",
+      "@type": "PropertyValue",
+      "name": "start_seconds",
+      "position": 0,
+      "propertyID": {
+        "@id": "mava:startTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/shots_modified/end_seconds",
+      "@type": "PropertyValue",
+      "name": "end_seconds",
+      "position": 1,
+      "propertyID": {
+        "@id": "mava:endTime"
+      }
+    },
+    {
+      "@id": "#tagesschau/shots_modified/annotations",
+      "@type": "PropertyValue",
+      "name": "annotations",
+      "position": 2,
+      "propertyID": {
+        "@id": "mava:stringValue"
       }
     }
   ]

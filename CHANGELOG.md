@@ -74,6 +74,15 @@ and this project adheres to
   When a sampling interval is given, it must be a single number (an error
   otherwise). Each finding in `ValidationResult.findings` has a `severity`
   (`error` or `warning`).
+- `ro-crate-metadata.json` describes the columns of each series: the series
+  lists them in `variableMeasured`, one `PropertyValue` per Parquet column with
+  its `name`, its `position` in the file and, as `propertyID`, the MAVA property
+  it holds (for example `mava:startTime` for `start_seconds` in an
+  AnnotationSeries, `mava:atTime` in an ObservationSeries, `mava:numericValue`
+  for a dimension). `mediapkg-validate` checks that each series lists its
+  columns with `start_seconds` first, that names and positions are unique within
+  a series, and that each column has one name, one position and one
+  `propertyID`.
 
 ### Fixed
 

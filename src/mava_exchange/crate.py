@@ -38,3 +38,34 @@ MAVA_CONTEXT = {
     "RegionSeries": "mava:RegionSeries",
     "samplingInterval": {"@id": "mava:samplingInterval", "@type": "xsd:double"},
 }
+
+#: The MAVA property a fixed column holds, per series type: the column's
+#: propertyID. Any other column is a dimension (see DIMENSION_PROPERTY).
+COLUMN_PROPERTIES: dict[str, dict[str, str]] = {
+    "mava:AnnotationSeries": {
+        "start_seconds": "mava:startTime",
+        "end_seconds": "mava:endTime",
+        "annotations": "mava:stringValue",
+    },
+    "mava:AnnotationListSeries": {
+        "start_seconds": "mava:startTime",
+        "end_seconds": "mava:endTime",
+        "annotations": "mava:listValue",
+    },
+    "mava:ObservationSeries": {
+        "start_seconds": "mava:atTime",
+    },
+    "mava:RegionSeries": {
+        "start_seconds": "mava:atTime",
+        "x": "mava:x",
+        "y": "mava:y",
+        "w": "mava:width",
+        "h": "mava:height",
+        "det_score": "mava:detectionScore",
+        "cluster_id": "mava:clusterId",
+        "label": "mava:identityLabel",
+    },
+}
+
+#: The MAVA property of a dimension column (one measured quantity).
+DIMENSION_PROPERTY = "mava:numericValue"
