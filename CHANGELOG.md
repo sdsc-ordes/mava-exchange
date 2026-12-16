@@ -68,9 +68,19 @@ and this project adheres to
   `mp:VideoPositionUnique`, and `ValidationResult.findings` lists each finding
   of the profile check with its rule, the entity at fault (its `@id`), the
   property and the value. The error messages are unchanged.
+- `mediapkg-validate --strict` also reports the SHOULD rules of the MAVA
+  profile, as warnings; without `--strict` they are not checked. The first one:
+  an ObservationSeries or RegionSeries should declare its `samplingInterval`.
+  When a sampling interval is given, it must be a single number (an error
+  otherwise). Each finding in `ValidationResult.findings` has a `severity`
+  (`error` or `warning`).
 
 ### Fixed
 
+- `mediapkg-validate` crashed with an `AttributeError` when the MAVA profile
+  shapes could not be run (for example a SPARQL rule with `VALUES`). It now
+  raises a `RuntimeError` that says the shapes are broken: a bug in the library,
+  not in the package.
 - Example corpus: intervals are trimmed to the excerpt, so no Tagesschau track
   runs past the 90 s clip any more (shots, shot sizes, face emotions and the
   transcript ended up to 5.5 s after it). The Silent Child entry now declares
