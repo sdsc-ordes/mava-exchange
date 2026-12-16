@@ -1,6 +1,8 @@
 @prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix ma:      <http://www.w3.org/ns/ma-ont#> .
+@prefix mava:    <https://w3id.org/mava/ontology#> .
 @prefix mp:      <https://w3id.org/mava/profile/0.3/shapes#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix owl:     <http://www.w3.org/2002/07/owl#> .
 @prefix schema:  <http://schema.org/> .
 @prefix sh:    <http://www.w3.org/ns/shacl#> .
@@ -15,6 +17,9 @@ mp:prefixes a owl:Ontology ;
     sh:declare [
         sh:prefix    "schema" ;
         sh:namespace "http://schema.org/"^^xsd:anyURI ;
+    ] , [
+        sh:prefix    "mava" ;
+        sh:namespace "https://w3id.org/mava/ontology#"^^xsd:anyURI ;
     ] .
 
 # ── Root data entity ────────────────────────────────────────────────────────
@@ -143,6 +148,92 @@ mp:Video a sh:NodeShape ;
                 ?root schema:about ?other .
                 ?other a schema:VideoObject ;
                        schema:position ?value .
+                FILTER(?other != $this)
+            }
+        """ ;
+    ] .
+
+# ── Series ──────────────────────────────────────────────────────────────────
+# Every series is a Parquet File typed with its series class, about one video.
+
+mp:Series a sh:NodeShape ;
+    sh:name "MAVA series" ;
+    sh:targetClass mava:AnnotationSeries, mava:AnnotationListSeries,
+                   mava:ObservationSeries, mava:RegionSeries ;
+    sh:property [
+        sh:path     rdf:type ;
+        sh:hasValue schema:MediaObject ;
+        sh:message  "A series MUST also be typed File" ;
+    ] ;
+    sh:property [
+        sh:path     schema:name ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message  "A series MUST have exactly one name (the track name)" ;
+    ] ;
+    sh:property [
+        sh:path     schema:about ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class    schema:VideoObject ;
+        sh:message  "A series MUST be about exactly one VideoObject" ;
+    ] ;
+    # Order of the series within their video: optional, as for videos.
+    sh:property [
+        sh:path         schema:position ;
+        sh:maxCount     1 ;
+        sh:datatype     xsd:integer ;
+        sh:minInclusive 0 ;
+        sh:message      "A series MAY have one position, an integer >= 0 (its order within its video)" ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "A series MUST be listed in the root data entity's hasPart" ;
+        sh:select """
+            SELECT $this WHERE {
+                FILTER NOT EXISTS {
+                    ?descriptor schema:about ?root .
+                    FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
+                    ?root schema:hasPart $this .
+                }
+            }
+        """ ;
+    ] ;
+    # All or none within a video: a series without a position, while another
+    # series of the same video has one.
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "If one series of a video has a position, all series of that video MUST have one" ;
+        sh:select """
+            SELECT $this WHERE {
+                $this schema:about ?video .
+                FILTER NOT EXISTS { $this schema:position ?value . }
+                FILTER EXISTS {
+                    ?other schema:about ?video ;
+                           a ?type ;
+                           schema:position ?otherValue .
+                    FILTER(?type IN (mava:AnnotationSeries, mava:AnnotationListSeries,
+                                     mava:ObservationSeries, mava:RegionSeries))
+                }
+            }
+        """ ;
+    ] ;
+    # Unique within a video; gaps are allowed.
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "Series positions MUST be unique within a video" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this schema:about ?video ;
+                      schema:position ?value .
+                ?other schema:about ?video ;
+                       a ?type ;
+                       schema:position ?value .
+                FILTER(?type IN (mava:AnnotationSeries, mava:AnnotationListSeries,
+                                 mava:ObservationSeries, mava:RegionSeries))
                 FILTER(?other != $this)
             }
         """ ;

@@ -54,6 +54,16 @@ and this project adheres to
   `mediapkg-validate` checks this, that the positions are unique (gaps are
   allowed: positions only sort the videos), and that every video is listed in
   the root data entity's `about`.
+- `ro-crate-metadata.json` describes the series: each track of a video is a
+  Parquet `File` (`<video_id>/<track name>.parquet`), typed with its MAVA series
+  class (for example `ObservationSeries`), with name, description, media type,
+  size, the video it is `about`, its sampling interval (for ObservationSeries
+  and RegionSeries) and a `position` within its video. The root data entity
+  lists the series in `hasPart`. `mediapkg-validate` checks that each series is
+  a `File` about exactly one video with one name, that it is listed in
+  `hasPart`, and that positions within a video are all or none and unique.
+  Columns, the relations between series and the tool data model follow later;
+  `manifest.json` still has them.
 
 ### Fixed
 

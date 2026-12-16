@@ -12,15 +12,17 @@ from datetime import UTC, datetime
 import pandas as pd
 import pytest
 from rdflib import Literal, URIRef
-from rdflib.namespace import XSD
+from rdflib.namespace import RDF, XSD
 
 from mava_exchange import (
+    AnnotationSeries,
     DimensionSpec,
     MediaPackageWriter,
     ObservationSeries,
 )
 from mava_exchange.crate import MAVA_CONTEXT
 from mava_exchange.jsonld import RO_CRATE_CONTEXT, crate_graph
+from mava_exchange.namespaces import MAVA_NS
 from tests.conftest import TEST_LICENSE
 
 
@@ -313,6 +315,90 @@ class TestWriterCrateVideos:
         graph = crate_graph(crate, base="https://example.org/package/")
         frame_rates = list(graph.objects(None, URIRef("http://www.w3.org/ns/ma-ont#frameRate")))
         assert frame_rates == [Literal("29.97", datatype=XSD.decimal)]
+
+
+class TestWriterCrateSeries:
+    """Series in ro-crate-metadata.json: one Parquet File per track and video."""
+
+    def test_series_entity(self, single_video_pkg):
+        """A track becomes a File typed with its series class, about its video."""
+        with zipfile.ZipFile(single_video_pkg) as zf:
+            size = zf.getinfo("v001/emotions.parquet").file_size
+        assert _crate_entities(single_video_pkg)["v001/emotions.parquet"] == {
+            "@id": "v001/emotions.parquet",
+            "@type": ["File", "ObservationSeries"],
+            "position": 0,
+            "name": "emotions",
+            "description": "Face emotion scores",
+            "encodingFormat": "application/vnd.apache.parquet",
+            "contentSize": str(size),
+            "about": {"@id": "#v001"},
+            "samplingInterval": 0.5,
+        }
+
+    def test_series_without_sampling_interval(self, single_video_pkg):
+        """An AnnotationSeries has no samplingInterval."""
+        series = _crate_entities(single_video_pkg)["v001/transcript.parquet"]
+        assert series["@type"] == ["File", "AnnotationSeries"]
+        assert "samplingInterval" not in series
+
+    @pytest.mark.parametrize(("track_fixture", "df_fixture", "series_class"), [
+        ("scene_tags_track", "scene_tags_df", "AnnotationListSeries"),
+        ("region_track", "region_df", "RegionSeries"),
+    ])
+    def test_series_class_per_track_type(self, request, tmp_path, track_fixture,
+                                         df_fixture, series_class):
+        """Each track type is written as its series class."""
+        track = request.getfixturevalue(track_fixture)
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", track, request.getfixturevalue(df_fixture))
+        series = _crate_entities(path)[f"v001/{track.name}.parquet"]
+        assert series["@type"] == ["File", series_class]
+
+    def test_description_falls_back_to_the_name(self, tmp_path, transcript_df):
+        """A track without description is described by its name."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", AnnotationSeries(name="transcript", description=""),
+                        transcript_df)
+        assert _crate_entities(path)["v001/transcript.parquet"]["description"] == "transcript"
+
+    def test_positions_per_video_in_the_order_tracks_were_added(self, corpus_pkg):
+        """position counts from 0 within each video, in add_track order."""
+        entities = _crate_entities(corpus_pkg)
+        assert entities["v001/emotions.parquet"]["position"] == 0
+        assert entities["v001/transcript.parquet"]["position"] == 1
+        assert entities["v002/rms_volume.parquet"]["position"] == 0
+        assert entities["v002/transcript.parquet"]["position"] == 1
+
+    def test_root_has_part_lists_all_series(self, corpus_pkg):
+        """The root's hasPart lists every series file, video by video."""
+        assert _crate_entities(corpus_pkg)["./"]["hasPart"] == [
+            {"@id": "v001/emotions.parquet"},
+            {"@id": "v001/transcript.parquet"},
+            {"@id": "v002/rms_volume.parquet"},
+            {"@id": "v002/transcript.parquet"},
+        ]
+
+    def test_root_without_tracks_has_no_has_part(self, tmp_path):
+        """A package with videos but no tracks has no hasPart."""
+        assert "hasPart" not in _crate_entities(_write_minimal(tmp_path / "x.mediapkg"))["./"]
+
+    def test_series_class_and_sampling_interval_in_the_graph(self, single_video_pkg):
+        """The series is a schema:MediaObject and a mava:ObservationSeries with an xsd:double."""
+        with zipfile.ZipFile(single_video_pkg) as zf:
+            crate = json.loads(zf.read("ro-crate-metadata.json"))
+        base = "https://example.org/package/"
+        graph = crate_graph(crate, base=base)
+        series = URIRef(base + "v001/emotions.parquet")
+        types = set(graph.objects(series, RDF.type))
+        assert {URIRef("http://schema.org/MediaObject"),
+                URIRef(MAVA_NS + "ObservationSeries")} <= types
+        assert list(graph.objects(series, URIRef(MAVA_NS + "samplingInterval"))) == [
+            Literal(0.5, datatype=XSD.double)]
 
 
 #: Names that are not safe as folder or file names in the ZIP.

@@ -24,6 +24,7 @@ import pyarrow.parquet as pq
 from .crate import (
     CRATE_METADATA,
     MAVA_CONTEXT,
+    PARQUET_MEDIA_TYPE,
     PROFILE_IRI,
     PROFILE_VERSION,
     RO_CRATE_SPEC,
@@ -300,11 +301,34 @@ class MediaPackageWriter:
             ],
         }
 
-    def _build_crate(self, created: datetime) -> dict[str, Any]:
+    def _build_crate(
+        self,
+        created:   datetime,
+        files_map: dict[str, dict[str, str]],
+        parquet:   dict[str, bytes],
+    ) -> dict[str, Any]:
         """ro-crate-metadata.json: an RO-Crate 1.2 conforming to the MAVA profile."""
         license_ref, license_entity = _license_entity(self.license)
         videos = [_video_entity(video_id, meta, position)
                   for position, (video_id, meta) in enumerate(self._videos.items())]
+        series = [
+            _series_entity(self._tracks[track_name], video_id, path, len(parquet[path]), position)
+            for video_id, paths in files_map.items()
+            for position, (track_name, path) in enumerate(paths.items())
+        ]
+        root: dict[str, Any] = {
+            "@id": "./",
+            "@type": "Dataset",
+            "conformsTo": {"@id": PROFILE_IRI},
+            "identifier": {"@id": "#package-id"},
+            "name": self.name,
+            "description": self.description or self.name,
+            "datePublished": created.isoformat(),
+            "license": license_ref,
+            "about": _one_or_list([{"@id": video["@id"]} for video in videos]),
+        }
+        if series:
+            root["hasPart"] = _one_or_list([{"@id": entity["@id"]} for entity in series])
         return {
             "@context": [RO_CRATE_CONTEXT, MAVA_CONTEXT],
             "@graph": [
@@ -314,17 +338,7 @@ class MediaPackageWriter:
                     "conformsTo": {"@id": RO_CRATE_SPEC},
                     "about": {"@id": "./"},
                 },
-                {
-                    "@id": "./",
-                    "@type": "Dataset",
-                    "conformsTo": {"@id": PROFILE_IRI},
-                    "identifier": {"@id": "#package-id"},
-                    "name": self.name,
-                    "description": self.description or self.name,
-                    "datePublished": created.isoformat(),
-                    "license": license_ref,
-                    "about": _one_or_list([{"@id": video["@id"]} for video in videos]),
-                },
+                root,
                 {
                     "@id": PROFILE_IRI,
                     "@type": ["CreativeWork", "Profile"],
@@ -340,6 +354,7 @@ class MediaPackageWriter:
                 },
                 license_entity,
                 *videos,
+                *series,
             ],
         }
 
@@ -382,10 +397,16 @@ class MediaPackageWriter:
             for video_id, tracks in self._data.items()
         }
 
-        # Encode the manifest before opening the archive, so a manifest
-        # that cannot be written leaves no partial file behind.
+        # Encode the Parquet files and the metadata before opening the
+        # archive, so a package that cannot be written leaves no partial file
+        # behind. The crate records each file's size.
+        parquet = {
+            files_map[video_id][track_name]: _df_to_parquet_bytes(df)
+            for video_id, tracks in self._data.items()
+            for track_name, df in tracks.items()
+        }
         manifest = self._build_manifest(files_map, created)
-        crate = self._build_crate(created)
+        crate = self._build_crate(created, files_map, parquet)
         try:
             # The validator rejects NaN and Infinity, which are not valid
             # JSON; refuse to write them rather than produce an invalid package.
@@ -402,10 +423,8 @@ class MediaPackageWriter:
             self.path, "w", compression=zipfile.ZIP_DEFLATED
         ) as zf:
 
-            for video_id, tracks in self._data.items():
-                for track_name, df in tracks.items():
-                    _writestr(zf, files_map[video_id][track_name],
-                              _df_to_parquet_bytes(df))
+            for path, data in parquet.items():
+                _writestr(zf, path, data)
 
             _writestr(zf, "manifest.json", manifest_json)
             _writestr(zf, CRATE_METADATA, crate_json)
@@ -446,6 +465,32 @@ def _video_entity(video_id: str, meta: dict[str, Any], position: int) -> dict[st
     if "fps" in meta:
         video["frameRate"] = _decimal_text(meta["fps"], "fps")
     return video
+
+
+def _series_entity(
+    track: Track, video_id: str, path: str, size: int, position: int,
+) -> dict[str, Any]:
+    """
+    A track of one video as a Parquet File entity, typed with its series class.
+
+    The @id is the file's path in the package (names are safe, so no encoding
+    is needed). ``position`` is the series' 0-based order within its video
+    (the order of ``add_track`` calls).
+    """
+    series: dict[str, Any] = {
+        "@id": path,
+        "@type": ["File", track.type.removeprefix("mava:")],
+        "position": position,
+        "name": track.name,
+        "description": track.description or track.name,
+        "encodingFormat": PARQUET_MEDIA_TYPE,
+        "contentSize": str(size),
+        "about": {"@id": f"#{video_id}"},
+    }
+    interval = getattr(track, "sampling_interval", None)
+    if interval is not None:
+        series["samplingInterval"] = float(interval)
+    return series
 
 
 def _check_safe_name(what: str, value: str) -> None:
