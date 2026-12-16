@@ -4,9 +4,18 @@
     {
       "xsd": "http://www.w3.org/2001/XMLSchema#",
       "ma": "http://www.w3.org/ns/ma-ont#",
+      "mava": "https://w3id.org/mava/ontology#",
       "frameRate": {
         "@id": "ma:frameRate",
         "@type": "xsd:decimal"
+      },
+      "AnnotationSeries": "mava:AnnotationSeries",
+      "AnnotationListSeries": "mava:AnnotationListSeries",
+      "ObservationSeries": "mava:ObservationSeries",
+      "RegionSeries": "mava:RegionSeries",
+      "samplingInterval": {
+        "@id": "mava:samplingInterval",
+        "@type": "xsd:double"
       }
     }
   ],
@@ -42,6 +51,68 @@
         },
         {
           "@id": "#tagesschau"
+        }
+      ],
+      "hasPart": [
+        {
+          "@id": "silent_child/shots.parquet"
+        },
+        {
+          "@id": "silent_child/person_identification.parquet"
+        },
+        {
+          "@id": "silent_child/joanne.parquet"
+        },
+        {
+          "@id": "silent_child/paul.parquet"
+        },
+        {
+          "@id": "silent_child/face_regions.parquet"
+        },
+        {
+          "@id": "tagesschau/shots.parquet"
+        },
+        {
+          "@id": "tagesschau/shot_density.parquet"
+        },
+        {
+          "@id": "tagesschau/dominant_colors.parquet"
+        },
+        {
+          "@id": "tagesschau/shot_sizes.parquet"
+        },
+        {
+          "@id": "tagesschau/close_up.parquet"
+        },
+        {
+          "@id": "tagesschau/medium_shot.parquet"
+        },
+        {
+          "@id": "tagesschau/long_shot.parquet"
+        },
+        {
+          "@id": "tagesschau/whisper_transcript.parquet"
+        },
+        {
+          "@id": "tagesschau/rms_volume.parquet"
+        },
+        {
+          "@id": "tagesschau/face_emotions.parquet"
+        },
+        {
+          "@id": "tagesschau/happy.parquet"
+        },
+        {
+          "@id": "tagesschau/sad.parquet"
+        },
+        {
+          "@id": "tagesschau/neutral.parquet"
+        },
+        {
+          "@id": "tagesschau/anchor_daubner.parquet"
+        },
+        {
+          "@id": "tagesschau/shots_modified.parquet"
         }
       ]
     },
@@ -88,6 +159,319 @@
       "height": "720",
       "duration": "PT90.0S",
       "frameRate": "25.0"
+    },
+    {
+      "@id": "silent_child/shots.parquet",
+      "@type": [
+        "File",
+        "AnnotationSeries"
+      ],
+      "position": 0,
+      "name": "shots",
+      "description": "Shots",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "2448",
+      "about": {
+        "@id": "#silent_child"
+      }
+    },
+    {
+      "@id": "silent_child/person_identification.parquet",
+      "@type": [
+        "File",
+        "AnnotationSeries"
+      ],
+      "position": 1,
+      "name": "person_identification",
+      "description": "Person Identification",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "2448",
+      "about": {
+        "@id": "#silent_child"
+      }
+    },
+    {
+      "@id": "silent_child/joanne.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 2,
+      "name": "joanne",
+      "description": "Joanne",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "2365",
+      "about": {
+        "@id": "#silent_child"
+      },
+      "samplingInterval": 0.5
+    },
+    {
+      "@id": "silent_child/paul.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 3,
+      "name": "paul",
+      "description": "Paul",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "2365",
+      "about": {
+        "@id": "#silent_child"
+      },
+      "samplingInterval": 0.5
+    },
+    {
+      "@id": "silent_child/face_regions.parquet",
+      "@type": [
+        "File",
+        "RegionSeries"
+      ],
+      "position": 4,
+      "name": "face_regions",
+      "description": "Per-frame face bounding boxes, normalized to [0,1] of the frame, top-left origin. One row per detection.",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "6919",
+      "about": {
+        "@id": "#silent_child"
+      },
+      "samplingInterval": 0.5
+    },
+    {
+      "@id": "tagesschau/shots.parquet",
+      "@type": [
+        "File",
+        "AnnotationSeries"
+      ],
+      "position": 0,
+      "name": "shots",
+      "description": "Shots",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "2504",
+      "about": {
+        "@id": "#tagesschau"
+      }
+    },
+    {
+      "@id": "tagesschau/shot_density.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 1,
+      "name": "shot_density",
+      "description": "Shot Density",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "15958",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.1
+    },
+    {
+      "@id": "tagesschau/dominant_colors.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 2,
+      "name": "dominant_colors",
+      "description": "Dominant Color(s)",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "8443",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.5
+    },
+    {
+      "@id": "tagesschau/shot_sizes.parquet",
+      "@type": [
+        "File",
+        "AnnotationSeries"
+      ],
+      "position": 3,
+      "name": "shot_sizes",
+      "description": "Shot Sizes",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "2632",
+      "about": {
+        "@id": "#tagesschau"
+      }
+    },
+    {
+      "@id": "tagesschau/close_up.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 4,
+      "name": "close_up",
+      "description": "Close-Up",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "8038",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.2
+    },
+    {
+      "@id": "tagesschau/medium_shot.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 5,
+      "name": "medium_shot",
+      "description": "Medium Shot",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "8173",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.2
+    },
+    {
+      "@id": "tagesschau/long_shot.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 6,
+      "name": "long_shot",
+      "description": "Long Shot",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "6739",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.2
+    },
+    {
+      "@id": "tagesschau/whisper_transcript.parquet",
+      "@type": [
+        "File",
+        "AnnotationSeries"
+      ],
+      "position": 7,
+      "name": "whisper_transcript",
+      "description": "Whisper Transcript",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "4119",
+      "about": {
+        "@id": "#tagesschau"
+      }
+    },
+    {
+      "@id": "tagesschau/rms_volume.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 8,
+      "name": "rms_volume",
+      "description": "RMS Volume",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "22823",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.064
+    },
+    {
+      "@id": "tagesschau/face_emotions.parquet",
+      "@type": [
+        "File",
+        "AnnotationSeries"
+      ],
+      "position": 9,
+      "name": "face_emotions",
+      "description": "Face Emotions",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "2608",
+      "about": {
+        "@id": "#tagesschau"
+      }
+    },
+    {
+      "@id": "tagesschau/happy.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 10,
+      "name": "happy",
+      "description": "Happy",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "3786",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.5
+    },
+    {
+      "@id": "tagesschau/sad.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 11,
+      "name": "sad",
+      "description": "Sad",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "3939",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.5
+    },
+    {
+      "@id": "tagesschau/neutral.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 12,
+      "name": "neutral",
+      "description": "Neutral",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "3939",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.5
+    },
+    {
+      "@id": "tagesschau/anchor_daubner.parquet",
+      "@type": [
+        "File",
+        "ObservationSeries"
+      ],
+      "position": 13,
+      "name": "anchor_daubner",
+      "description": "Anchor: Daubner",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "3963",
+      "about": {
+        "@id": "#tagesschau"
+      },
+      "samplingInterval": 0.5
+    },
+    {
+      "@id": "tagesschau/shots_modified.parquet",
+      "@type": [
+        "File",
+        "AnnotationSeries"
+      ],
+      "position": 14,
+      "name": "shots_modified",
+      "description": "Shots-modified",
+      "encodingFormat": "application/vnd.apache.parquet",
+      "contentSize": "2504",
+      "about": {
+        "@id": "#tagesschau"
+      }
     }
   ]
 }

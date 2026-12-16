@@ -5,6 +5,8 @@ writer, the validator and the reader.
 
 from pathlib import Path
 
+from .namespaces import MAVA_NS
+
 #: The RO-Crate metadata file at the root of the package.
 CRATE_METADATA = "ro-crate-metadata.json"
 
@@ -18,11 +20,21 @@ PROFILE_IRI = f"https://w3id.org/mava/profile/{PROFILE_VERSION}"
 #: SHACL shapes of the MAVA profile (package data).
 PROFILE_SHAPES = Path(__file__).resolve().parent / "profile" / "shapes.ttl"
 
+#: Media type of the Parquet series files (IANA).
+PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
+
 #: Terms the MAVA profile adds to the RO-Crate context. frameRate reuses the
 #: W3C Ontology for Media Resources; it is a decimal, so the writer writes it
 #: as a string ("29.97"), which every JSON-LD parser reads as a valid decimal.
+#: The series classes and samplingInterval are MAVA ontology terms.
 MAVA_CONTEXT = {
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "ma": "http://www.w3.org/ns/ma-ont#",
+    "mava": MAVA_NS,
     "frameRate": {"@id": "ma:frameRate", "@type": "xsd:decimal"},
+    "AnnotationSeries": "mava:AnnotationSeries",
+    "AnnotationListSeries": "mava:AnnotationListSeries",
+    "ObservationSeries": "mava:ObservationSeries",
+    "RegionSeries": "mava:RegionSeries",
+    "samplingInterval": {"@id": "mava:samplingInterval", "@type": "xsd:double"},
 }

@@ -28,13 +28,24 @@ def _video(video_id: str = "v001", position: object = 0) -> dict:
     return video
 
 
+def _series(name: str = "transcript", video_id: str = "v001", position: object = 0) -> dict:
+    """An AnnotationSeries File <video_id>/<name>.parquet (position None: without)."""
+    series = {"@id": f"{video_id}/{name}.parquet", "@type": ["File", "AnnotationSeries"],
+              "name": name, "about": {"@id": f"#{video_id}"}}
+    if position is not None:
+        series["position"] = position
+    return series
+
+
 def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
            licensed: bool = True, videos: tuple[dict, ...] = (_video(),),
-           about: list[dict] | None = None) -> dict:
+           about: list[dict] | None = None, series: tuple[dict, ...] = (),
+           has_part: list[dict] | None = None) -> dict:
     """
-    A minimal crate: metadata descriptor, root data entity, package id and videos.
+    A minimal crate: metadata descriptor, root data entity, package id, videos and series.
 
-    The root is about all videos, or about ``about`` when given.
+    The root is about all videos, or about ``about`` when given; its hasPart
+    lists all series, or ``has_part`` when given.
     """
     root = {"@id": "./", "@type": "Dataset", "identifier": {"@id": "#package-id"}}
     if conforms:
@@ -45,6 +56,10 @@ def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
         about = [{"@id": video["@id"]} for video in videos]
     if about:
         root["about"] = about
+    if has_part is None:
+        has_part = [{"@id": entity["@id"]} for entity in series]
+    if has_part:
+        root["hasPart"] = has_part
     graph = [
         {
             "@id": CRATE_METADATA,
@@ -55,6 +70,7 @@ def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
         root,
         {"@id": "#package-id", "@type": "PropertyValue", "value": uuid_value},
         *videos,
+        *series,
     ]
     return {"@context": [RO_CRATE_CONTEXT, MAVA_CONTEXT], "@graph": graph}
 
@@ -70,9 +86,10 @@ def _replace_crate(pkg_path, text: str | None) -> None:
             zf.writestr(CRATE_METADATA, text)
 
 
-def test_written_crate_conforms_to_the_profile(single_video_pkg, no_network):
+@pytest.mark.parametrize("package", ["single_video_pkg", "corpus_pkg"])
+def test_written_crate_conforms_to_the_profile(request, package, no_network):
     """The crate the writer produces passes the profile check."""
-    result = validate_mediapkg(single_video_pkg)
+    result = validate_mediapkg(request.getfixturevalue(package))
     assert result.valid, result.summary()
 
 
@@ -204,6 +221,88 @@ def test_video_not_in_the_root_about_is_an_error(single_video_pkg, no_network):
     assert any("#v002: A VideoObject MUST be listed in the root data entity's about" in e
                for e in result.errors)
     assert not any("#v001: A VideoObject MUST be listed" in e for e in result.errors)
+
+
+def _series_errors(pkg, crate: dict, text: str) -> list[str]:
+    """Replace the crate, validate, and return the ids of entities with that error."""
+    _replace_crate(pkg, json.dumps(crate))
+    errors = validate_mediapkg(pkg).errors
+    ids = [entity["@id"] for entity in crate["@graph"]]
+    return [i for i in ids if any(f" {i}: {text}" in e for e in errors)]
+
+
+def test_crate_with_series_is_valid(single_video_pkg, no_network):
+    """Series of two videos, positions per video, all listed in hasPart: valid."""
+    crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
+                   series=(_series("a", "v001", 0), _series("b", "v001", 1),
+                           _series("a", "v002", 0)))
+    _replace_crate(single_video_pkg, json.dumps(crate))
+    result = validate_mediapkg(single_video_pkg)
+    assert result.valid, result.summary()
+
+
+def test_series_not_typed_file_is_an_error(single_video_pkg, no_network):
+    """A series that is not also a File is an error on the series."""
+    series = {**_series(), "@type": "AnnotationSeries"}
+    crate = _crate(series=(series,))
+    assert _series_errors(single_video_pkg, crate, "A series MUST also be typed File") == [
+        "v001/transcript.parquet"]
+
+
+def test_series_without_name_is_an_error(single_video_pkg, no_network):
+    """A series without a name is an error on the series."""
+    series = {k: v for k, v in _series().items() if k != "name"}
+    crate = _crate(series=(series,))
+    assert _series_errors(single_video_pkg, crate, "A series MUST have exactly one name") == [
+        "v001/transcript.parquet"]
+
+
+@pytest.mark.parametrize("about", [None, [{"@id": "#v001"}, {"@id": "#v002"}], {"@id": "./"}])
+def test_series_not_about_exactly_one_video_is_an_error(single_video_pkg, no_network, about):
+    """A series about no video, two videos, or something else than a video is an error."""
+    series = {k: v for k, v in _series().items() if k != "about"}
+    if about is not None:
+        series["about"] = about
+    crate = _crate(videos=(_video("v001", 0), _video("v002", 1)), series=(series,))
+    assert _series_errors(single_video_pkg, crate,
+                          "A series MUST be about exactly one VideoObject") == [
+        "v001/transcript.parquet"]
+
+
+def test_series_not_in_the_root_has_part_is_an_error(single_video_pkg, no_network):
+    """A series the root's hasPart does not list is an error on that series."""
+    crate = _crate(series=(_series("a", position=0), _series("b", position=1)),
+                   has_part=[{"@id": "v001/a.parquet"}])
+    assert _series_errors(single_video_pkg, crate,
+                          "A series MUST be listed in the root data entity's hasPart") == [
+        "v001/b.parquet"]
+
+
+def test_series_positions_are_all_or_none_per_video(single_video_pkg, no_network):
+    """Within a video all series or none have a position; other videos do not count."""
+    crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
+                   series=(_series("a", "v001", 0), _series("b", "v001", None),
+                           _series("a", "v002", None)))
+    assert _series_errors(single_video_pkg, crate,
+                          "If one series of a video has a position") == ["v001/b.parquet"]
+
+
+def test_series_positions_are_unique_per_video(single_video_pkg, no_network):
+    """The same position twice in a video is an error; in another video it is not."""
+    crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
+                   series=(_series("a", "v001", 0), _series("b", "v001", 0),
+                           _series("a", "v002", 0)))
+    assert _series_errors(single_video_pkg, crate,
+                          "Series positions MUST be unique within a video") == [
+        "v001/a.parquet", "v001/b.parquet"]
+
+
+@pytest.mark.parametrize("position", [-1, "0", 1.5])
+def test_series_with_an_invalid_position_is_an_error(single_video_pkg, no_network, position):
+    """A negative, text or non-integer series position is an error on the series."""
+    crate = _crate(series=(_series(position=position),))
+    assert _series_errors(single_video_pkg, crate, "A series MAY have one position") == [
+        "v001/transcript.parquet"]
 
 
 def test_unsupported_context_is_a_validation_error(single_video_pkg, no_network):
