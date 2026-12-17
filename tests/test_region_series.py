@@ -83,7 +83,11 @@ def test_relationship_fields_roundtrip(tmp_path):
     assert child.method == "argmax"
 
 
-def test_derived_from_on_observation_series(tmp_path):
+def test_derived_from_on_observation_series(tmp_path, region_track, region_df):
+    # The parent and the source track are in the same video, as the writer requires.
+    identification = AnnotationSeries(name="person_identification", description="People")
+    identification_df = pd.DataFrame(
+        {"start_seconds": [0.0], "end_seconds": [1.0], "annotations": ["Joanne"]})
     presence = ObservationSeries(
         name="joanne", description="Presence score", sampling_interval=0.5,
         dimensions=[DimensionSpec("score", "Presence", "[0,1]")],
@@ -91,7 +95,8 @@ def test_derived_from_on_observation_series(tmp_path):
         method="cluster_to_scalar",
     )
     df = pd.DataFrame({"start_seconds": [0.0, 0.5], "score": [0.6, 0.4]})
-    pkg = _write(tmp_path / "d.mediapkg", {}, (presence, df))
+    pkg = _write(tmp_path / "d.mediapkg", {}, (identification, identification_df),
+                 (region_track, region_df), (presence, df))
 
     with MediaPackageReader(pkg) as r:
         t = r.track_def("joanne")

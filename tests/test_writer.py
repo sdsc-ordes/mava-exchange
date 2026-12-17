@@ -542,6 +542,54 @@ class TestWriterCrateDimensions:
             Literal(0.0, datatype=XSD.double)]
 
 
+def _shots(**kwargs) -> AnnotationSeries:
+    """An AnnotationSeries named shots (or as given), for parent tests."""
+    return AnnotationSeries(**{"name": "shots", "description": "Shots", **kwargs})
+
+
+class TestWriterCrateParents:
+    """hasParent in ro-crate-metadata.json: the parent's file in the same video."""
+
+    def test_parent_is_the_file_in_the_same_video(self, tmp_path, transcript_df):
+        """Each video's child points to the parent of that video."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            for video_id in ("v001", "v002"):
+                w.add_video(video_id, f"https://example.org/{video_id}.mp4")
+                w.add_track(video_id, _shots(), transcript_df)
+                w.add_track(video_id, _shots(name="scenes", parent="shots"), transcript_df)
+        entities = _crate_entities(path)
+        assert entities["v001/scenes.parquet"]["hasParent"] == {"@id": "v001/shots.parquet"}
+        assert entities["v002/scenes.parquet"]["hasParent"] == {"@id": "v002/shots.parquet"}
+        assert "hasParent" not in entities["v001/shots.parquet"]
+
+    def test_parent_not_added_to_the_same_video_is_refused(self, tmp_path, transcript_df):
+        """A parent added only to another video cannot be referred to: the writer raises."""
+        path = tmp_path / "x.mediapkg"
+        refused = pytest.raises(ValueError,
+                                match="its parent 'shots' is not added to video 'v002'")
+        with refused, MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_video("v002", "https://example.org/v002.mp4")
+            w.add_track("v001", _shots(), transcript_df)
+            w.add_track("v002", _shots(name="scenes", parent="shots"), transcript_df)
+
+    def test_parent_is_mava_has_parent_in_the_graph(self, tmp_path, transcript_df):
+        """hasParent expands to mava:hasParent."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", _shots(), transcript_df)
+            w.add_track("v001", _shots(name="scenes", parent="shots"), transcript_df)
+        with zipfile.ZipFile(path) as zf:
+            crate = json.loads(zf.read("ro-crate-metadata.json"))
+        base = "https://example.org/package/"
+        graph = crate_graph(crate, base=base)
+        assert list(graph.objects(URIRef(base + "v001/scenes.parquet"),
+                                  URIRef(MAVA_NS + "hasParent"))) == [
+            URIRef(base + "v001/shots.parquet")]
+
+
 #: Names that are not safe as folder or file names in the ZIP.
 UNSAFE_NAMES = ["News", "news 1", "a/b", "../x", ".hidden", "-x", "ä", ""]
 

@@ -661,3 +661,49 @@ def test_dimension_range_that_is_not_one_number_is_an_error(
     """A minValue / maxValue that is text, or given twice, is an error on the dimension."""
     columns = _dimension(**{field: value})
     assert _dimension_rules(single_video_pkg, columns) == {("error", "#v001/rms/score", rule)}
+
+
+def test_series_with_a_parent_in_the_same_video_is_valid(single_video_pkg, no_network):
+    """A child under a parent of the same video, the parent without one: valid."""
+    child = {**_series("b", position=1), "hasParent": {"@id": "v001/a.parquet"}}
+    _replace_crate(single_video_pkg, json.dumps(_crate(series=(_series("a"), child))))
+    assert validate_mediapkg(single_video_pkg).findings == []
+
+
+def test_series_with_two_parents_is_an_error(single_video_pkg, no_network):
+    """At most one parent."""
+    child = {**_series("c", position=2),
+             "hasParent": [{"@id": "v001/a.parquet"}, {"@id": "v001/b.parquet"}]}
+    crate = _crate(series=(_series("a"), _series("b", position=1), child))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesParent") == ["v001/c.parquet"]
+
+
+@pytest.mark.parametrize("parent", ["v002/a.parquet", "#ghost", "./"])
+def test_parent_that_is_not_a_series_of_the_same_video_is_an_error(
+        single_video_pkg, no_network, parent):
+    """A series of another video, an undescribed entity, or the root: not a parent."""
+    child = {**_series("b", position=1), "hasParent": {"@id": parent}}
+    crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
+                   series=(_series("a"), child, _series("a", "v002")))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesParentSameVideo") == [
+        "v001/b.parquet"]
+
+
+def test_cycle_of_parents_is_an_error(single_video_pkg, no_network):
+    """a under b and b under a: both are reported; c under a is not."""
+    crate = _crate(series=(
+        {**_series("a"), "hasParent": {"@id": "v001/b.parquet"}},
+        {**_series("b", position=1), "hasParent": {"@id": "v001/a.parquet"}},
+        {**_series("c", position=2), "hasParent": {"@id": "v001/a.parquet"}},
+    ))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesParentNoCycle") == [
+        "v001/a.parquet", "v001/b.parquet"]
+
+
+def test_duplicate_series_names_in_a_video_are_an_error(single_video_pkg, no_network):
+    """Two series named a in v001 are reported; a in v002 is not."""
+    twin = {**_series("a", position=1), "@id": "v001/a-twin.parquet"}
+    crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
+                   series=(_series("a"), twin, _series("a", "v002")))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesNamesUnique") == [
+        "v001/a.parquet", "v001/a-twin.parquet"]

@@ -328,11 +328,14 @@ def test_valid_relationship_graph_passes(tmp_path):
 
 
 def test_dangling_parent_is_rejected(tmp_path):
-    track = AnnotationSeries(name="child", description="Orphan", parent="ghost")
+    # The writer refuses a parent that is not in the package (see test_writer),
+    # so the manifest of a written package is edited to name one.
+    track = AnnotationSeries(name="child", description="Orphan")
     pkg = tmp_path / "bad.mediapkg"
     with MediaPackageWriter(pkg, description="Bad parent", license=TEST_LICENSE) as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", track, _interval_df())
+    _rewrite_manifest(pkg, lambda m: m["tracks"]["child"].update(parent="ghost"))
     result = validate_mediapkg(pkg)
     assert not result.valid
     assert any("parent 'ghost'" in e for e in result.errors)
