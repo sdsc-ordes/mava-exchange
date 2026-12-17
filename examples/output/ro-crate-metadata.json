@@ -19,7 +19,9 @@
       },
       "Dimension": "mava:Dimension",
       "valueRange": "mava:valueRange",
-      "hasParent": "mava:hasParent"
+      "hasParent": "mava:hasParent",
+      "derivedFrom": "mava:derivedFrom",
+      "derivationMethod": "mava:derivationMethod"
     }
   ],
   "@graph": [
@@ -294,7 +296,13 @@
       "samplingInterval": 0.5,
       "hasParent": {
         "@id": "silent_child/person_identification.parquet"
-      }
+      },
+      "derivedFrom": [
+        {
+          "@id": "silent_child/face_regions.parquet"
+        }
+      ],
+      "derivationMethod": "cluster_to_scalar"
     },
     {
       "@id": "#silent_child/joanne/start_seconds",
@@ -345,7 +353,13 @@
       "samplingInterval": 0.5,
       "hasParent": {
         "@id": "silent_child/person_identification.parquet"
-      }
+      },
+      "derivedFrom": [
+        {
+          "@id": "silent_child/face_regions.parquet"
+        }
+      ],
+      "derivationMethod": "cluster_to_scalar"
     },
     {
       "@id": "#silent_child/paul/start_seconds",
@@ -733,7 +747,19 @@
       ],
       "hasParent": {
         "@id": "tagesschau/shots.parquet"
-      }
+      },
+      "derivedFrom": [
+        {
+          "@id": "tagesschau/close_up.parquet"
+        },
+        {
+          "@id": "tagesschau/medium_shot.parquet"
+        },
+        {
+          "@id": "tagesschau/long_shot.parquet"
+        }
+      ],
+      "derivationMethod": "argmax"
     },
     {
       "@id": "#tagesschau/shot_sizes/start_seconds",
@@ -1042,7 +1068,19 @@
         {
           "@id": "#tagesschau/face_emotions/annotations"
         }
-      ]
+      ],
+      "derivedFrom": [
+        {
+          "@id": "tagesschau/happy.parquet"
+        },
+        {
+          "@id": "tagesschau/sad.parquet"
+        },
+        {
+          "@id": "tagesschau/neutral.parquet"
+        }
+      ],
+      "derivationMethod": "argmax"
     },
     {
       "@id": "#tagesschau/face_emotions/start_seconds",
@@ -1296,7 +1334,13 @@
         {
           "@id": "#tagesschau/shots_modified/annotations"
         }
-      ]
+      ],
+      "derivedFrom": [
+        {
+          "@id": "tagesschau/shots.parquet"
+        }
+      ],
+      "derivationMethod": "manual"
     },
     {
       "@id": "#tagesschau/shots_modified/start_seconds",

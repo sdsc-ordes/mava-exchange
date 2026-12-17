@@ -402,6 +402,57 @@ mp:SeriesParentNoCycle a sh:NodeShape ;
         """ ;
     ] .
 
+# ── Derivation ──────────────────────────────────────────────────────────────
+# A series may be computed from other series of the same video (derivedFrom,
+# its sources) by a method (derivationMethod), e.g. argmax.
+
+# Like the parent: a source is a File about the same video, a series of that
+# video. A reference to an entity the crate does not describe is reported too.
+mp:SeriesSourceSameVideo a sh:NodeShape ;
+    sh:name "Series: sources are series of the same video" ;
+    sh:target mp:SeriesTarget ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "A series' sources (derivedFrom) MUST be series of the same video" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this mava:derivedFrom ?value .
+                FILTER NOT EXISTS {
+                    $this schema:about ?video .
+                    ?value schema:about ?video ;
+                           a schema:MediaObject .
+                }
+            }
+        """ ;
+    ] .
+
+# Only series with sources are checked: the method says how they were used.
+mp:SeriesMethod a sh:NodeShape ;
+    sh:name "Series: exactly one method when derived" ;
+    sh:targetSubjectsOf mava:derivedFrom ;
+    sh:property [
+        sh:path      mava:derivationMethod ;
+        sh:minCount  1 ;
+        sh:maxCount  1 ;
+        sh:minLength 1 ;
+        sh:message   "A series with sources (derivedFrom) MUST have exactly one non-empty derivationMethod" ;
+    ] .
+
+mp:SeriesDerivationNoCycle a sh:NodeShape ;
+    sh:name "Series: no cycle of sources" ;
+    sh:target mp:SeriesTarget ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "The sources of a series MUST NOT lead back to it (no cycle)" ;
+        sh:select """
+            SELECT $this WHERE {
+                $this mava:derivedFrom+ $this .
+            }
+        """ ;
+    ] .
+
 # ── Columns ─────────────────────────────────────────────────────────────────
 # A series lists the columns of its Parquet file in variableMeasured: one
 # PropertyValue per column, with its name, its place in the file (position)

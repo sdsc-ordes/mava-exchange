@@ -323,6 +323,12 @@ class MediaPackageWriter:
                 if track.parent is not None:
                     parent_path = _path_in_video(paths, track.parent, video_id, track_name, "parent")
                     series[-1]["hasParent"] = {"@id": parent_path}
+                if track.derived_from:
+                    series[-1]["derivedFrom"] = [
+                        {"@id": _path_in_video(paths, source, video_id, track_name, "source")}
+                        for source in track.derived_from]
+                if track.method is not None:
+                    series[-1]["derivationMethod"] = track.method
                 series_and_columns += [series[-1], *_column_entities(track, video_id)]
         root: dict[str, Any] = {
             "@id": "./",
