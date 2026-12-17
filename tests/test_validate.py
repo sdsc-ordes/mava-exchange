@@ -499,6 +499,66 @@ class TestParquetErrors:
 # ─────────────────────────────────────────────
 
 
+def _rewrite_entries(pkg: Path, changes: dict[str, bytes | None]) -> None:
+    """Rewrite the package with some entries replaced (None: removed)."""
+    with zipfile.ZipFile(pkg) as zf:
+        entries = {name: zf.read(name) for name in zf.namelist()}
+    for name, data in changes.items():
+        if data is None:
+            entries.pop(name)
+        else:
+            entries[name] = data
+    with zipfile.ZipFile(pkg, "w") as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+
+
+def _edit_crate(pkg: Path, edit) -> None:
+    """Apply edit(entities by @id) to the package's ro-crate-metadata.json."""
+    with zipfile.ZipFile(pkg) as zf:
+        crate = json.loads(zf.read("ro-crate-metadata.json"))
+    edit({entity["@id"]: entity for entity in crate["@graph"]}, crate["@graph"])
+    _rewrite_entries(pkg, {"ro-crate-metadata.json": json.dumps(crate).encode()})
+
+
+class TestParquetViaCrate:
+    """With a crate, its series say which Parquet files to check, and how."""
+
+    def test_parquet_error_is_found_via_the_crate(self, single_video_pkg, emotions_df):
+        """A Parquet file without a column its series declares is an error."""
+        _rewrite_entries(single_video_pkg, {
+            "v001/emotions.parquet": _write_parquet_bytes(emotions_df.drop(columns="neutral"))})
+        result = validate_mediapkg(single_video_pkg)
+        assert "  ✗ v001/emotions.parquet: missing columns: neutral" in result.errors
+
+    def test_columns_come_from_the_crate(self, single_video_pkg):
+        """A column only the crate declares is checked against the Parquet file."""
+        def add_column(entities, graph):
+            entities["v001/emotions.parquet"]["variableMeasured"].append({"@id": "#extra"})
+            graph.append({"@id": "#extra", "@type": "PropertyValue", "name": "fear",
+                          "position": 3, "propertyID": {"@id": "mava:numericValue"}})
+        _edit_crate(single_video_pkg, add_column)
+        result = validate_mediapkg(single_video_pkg)
+        assert "  ✗ v001/emotions.parquet: missing columns: fear" in result.errors
+
+    def test_series_without_its_file_is_an_error(self, single_video_pkg):
+        """A series the crate describes must have its Parquet file in the archive."""
+        _rewrite_entries(single_video_pkg, {"v001/transcript.parquet": None})
+        result = validate_mediapkg(single_video_pkg)
+        assert ("  ✗ ro-crate-metadata.json: series 'v001/transcript.parquet' "
+                "has no file in the archive") in result.errors
+
+    def test_crate_that_cannot_be_read_is_one_error(self, single_video_pkg):
+        """A dangling reference: one error, no Parquet checks, and the profile finding."""
+        def dangle(entities, graph):
+            entities["v001/emotions.parquet"]["hasParent"] = {"@id": "#ghost"}
+        _edit_crate(single_video_pkg, dangle)
+        result = validate_mediapkg(single_video_pkg)
+        assert any("cannot be read to check the Parquet files" in e for e in result.errors)
+        assert ("v001/emotions.parquet", "mp:SeriesParentSameVideo") in {
+            (f.focus, f.rule) for f in result.findings}
+
+
 class TestStrictMode:
 
     def test_missing_sampling_interval_warns_in_strict(self, tmp_path):

@@ -170,6 +170,13 @@ and this project adheres to
   `"[0, 1]"` or `"[0.0,1.0]"` reads back as `"[0,1]"`, a video title equal to
   the video id reads back as no title, and an empty track description reads back
   as the track name.
+- `mediapkg-validate` checks the Parquet files of a package with
+  `ro-crate-metadata.json` as its series describe them (columns, types, ranges,
+  times within the video); packages without it are checked from `manifest.json`
+  as before. A series whose Parquet file is missing from the archive is an
+  error. When the crate cannot be read (for example a reference to an entity it
+  does not describe), the Parquet files are not checked and one error says so,
+  next to the profile findings.
 - The hypothesis property tests (random packages per track type) are removed,
   and `hypothesis` is no longer a dev dependency. Every track type keeps its
   example roundtrip tests, and `just test` runs in less than half the time.

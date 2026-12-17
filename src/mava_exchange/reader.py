@@ -3,15 +3,14 @@ from __future__ import annotations
 
 import io
 import json
-import re
 import zipfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pandas as pd
 import pyarrow.parquet as pq
 
-from .crate import CRATE_METADATA
+from .crate import CRATE_METADATA, CrateIndex
 from .tracks import (
     AnnotationListSeries,
     AnnotationSeries,
@@ -109,131 +108,6 @@ def _track_from_dict(name: str, d: dict) -> Track:
         raise ValueError(f"Unknown track type '{track_type}' for track '{name}'")
 
 
-#: The series classes: a series File has one of them in its @type.
-_SERIES_CLASSES = ("ObservationSeries", "AnnotationSeries", "AnnotationListSeries", "RegionSeries")
-
-#: An ISO 8601 duration of hours, minutes and seconds, e.g. "PT90S" as the writer writes it.
-_DURATION = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
-
-
-def _as_list(value: Any) -> list[Any]:
-    """A JSON-LD value as a list: it may be absent, a single item or a list."""
-    if value is None:
-        return []
-    return value if isinstance(value, list) else [value]
-
-
-def _ref(value: Any) -> str:
-    """The @id a reference {"@id": ...} points to."""
-    return value["@id"] if isinstance(value, dict) else str(value)
-
-
-def _by_position(entities: list[dict]) -> list[dict]:
-    """Entities in the order of their position (without positions: as given)."""
-    return sorted(entities, key=lambda entity: entity.get("position", 0))
-
-
-def _number_text(value: float) -> str:
-    """A range bound as text: 0 and 1 rather than 0.0 and 1.0."""
-    return str(int(value)) if float(value).is_integer() else repr(float(value))
-
-
-def _range_text(column: dict) -> str:
-    """A dimension's range as text, as the manifest has it ("[0,1]", ">=0", "categorical")."""
-    low, high = column.get("minValue"), column.get("maxValue")
-    if low is not None and high is not None:
-        return f"[{_number_text(low)},{_number_text(high)}]"
-    if low is not None:
-        return f">={_number_text(low)}"
-    if high is not None:
-        return f"<={_number_text(high)}"
-    return column.get("valueRange", "")
-
-
-def _seconds(duration: str) -> float:
-    """An ISO 8601 duration such as "PT90S" in seconds."""
-    match = _DURATION.fullmatch(duration)
-    if not match:
-        raise ValueError(f"Unsupported duration {duration!r}: expected e.g. 'PT90S'")
-    hours, minutes, seconds = (float(part) if part else 0.0 for part in match.groups())
-    return hours * 3600 + minutes * 60 + seconds
-
-
-class _Crate:
-    """
-    ro-crate-metadata.json read as plain JSON.
-
-    An RO-Crate is a flat list of entities that refer to each other by @id,
-    so no RDF is needed: the videos are the root's about, the series its
-    hasPart, each about one video. Order comes from position.
-    """
-
-    def __init__(self, metadata: dict) -> None:
-        self.entities = {entity["@id"]: entity for entity in metadata["@graph"]}
-        root = self.entities[_ref(self.entities[CRATE_METADATA]["about"])]
-        videos = _by_position([self.entities[_ref(r)] for r in _as_list(root.get("about"))])
-        parts = [self.entities[_ref(r)] for r in _as_list(root.get("hasPart"))]
-        series = [part for part in parts
-                  if any(t in _SERIES_CLASSES for t in _as_list(part.get("@type")))]
-        #: video id -> VideoObject entity
-        self.videos = {video["@id"].removeprefix("#"): video for video in videos}
-        #: video id -> track name -> series entity, both in position order
-        self.series = {
-            video_id: {s["name"]: s for s in _by_position(
-                [s for s in series if _ref(s.get("about")) == video["@id"]])}
-            for video_id, video in self.videos.items()
-        }
-
-    def video_meta(self, video_id: str) -> dict:
-        """A VideoObject as the manifest's video entry (without files)."""
-        video = self.videos[video_id]
-        meta: dict[str, Any] = {"id": video_id, "src": video["contentUrl"]}
-        # Without a title the writer names the video after its id.
-        if video.get("name", video_id) != video_id:
-            meta["title"] = video["name"]
-        if "width" in video:
-            meta["width"] = int(video["width"])
-        if "height" in video:
-            meta["height"] = int(video["height"])
-        if "frameRate" in video:
-            meta["fps"] = float(video["frameRate"])
-        if "duration" in video:
-            meta["duration_seconds"] = _seconds(video["duration"])
-        return meta
-
-    def track_dict(self, series: dict) -> dict:
-        """A series entity as the manifest's track entry, for _track_from_dict."""
-        series_class = next(
-            (t for t in _as_list(series.get("@type")) if t in _SERIES_CLASSES), "")
-        columns = _by_position([self.entities[_ref(r)]
-                                for r in _as_list(series.get("variableMeasured"))])
-        d: dict[str, Any] = {
-            "type": f"mava:{series_class}" if series_class else "",
-            "description": series.get("description", ""),
-            "dimensions": {
-                column["name"]: {"description": column.get("description", ""),
-                                 "range": _range_text(column)}
-                for column in columns if "Dimension" in _as_list(column.get("@type"))
-            },
-        }
-        if "samplingInterval" in series:
-            d["sampling_interval_seconds"] = series["samplingInterval"]
-        if "hasParent" in series:
-            d["parent"] = self.entities[_ref(series["hasParent"])]["name"]
-        sources = _as_list(series.get("derivedFrom"))
-        if sources:
-            d["derived_from"] = [self.entities[_ref(source)]["name"] for source in sources]
-        if "derivationMethod" in series:
-            d["method"] = series["derivationMethod"]
-        models = [self.entities[_ref(r)] for r in _as_list(series.get("hasToolDataModel"))]
-        if models:
-            d["tool_data_model"] = {
-                model["toolName"]: json.loads(model.get("toolDataModelMetadata", "{}"))
-                for model in models
-            }
-        return d
-
-
 class MediaPackageReader:
     """
     Read .mediapkg archive files.
@@ -260,7 +134,7 @@ class MediaPackageReader:
         self.path = Path(path)
         self._zf: zipfile.ZipFile | None = None
         self._manifest: dict | None = None
-        self._crate: _Crate | None = None
+        self._crate: CrateIndex | None = None
 
     def open(self) -> Self:
         """Open the package for reading."""
@@ -273,7 +147,7 @@ class MediaPackageReader:
         # Videos and tracks come from ro-crate-metadata.json; packages written
         # before it existed are read from manifest.json.
         if CRATE_METADATA in self._zf.namelist():
-            self._crate = _Crate(json.loads(self._zf.read(CRATE_METADATA)))
+            self._crate = CrateIndex(json.loads(self._zf.read(CRATE_METADATA)))
         return self
 
     def close(self):

@@ -15,8 +15,8 @@ import pandas as pd
 import pytest
 
 from mava_exchange import AnnotationSeries, MediaPackageReader, ObservationSeries
-from mava_exchange.crate import CRATE_METADATA
-from mava_exchange.reader import _range_text, _seconds, file_stats
+from mava_exchange.crate import CRATE_METADATA, _range_text, _seconds
+from mava_exchange.reader import file_stats
 
 #: The example corpus: parents, derivations and tool data models in two videos.
 EXAMPLE_CORPUS = Path(__file__).resolve().parent.parent / "examples" / "output" / "corpus.mediapkg"
