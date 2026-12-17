@@ -650,6 +650,55 @@ class TestWriterCrateDerivation:
             Literal("merge")]
 
 
+class TestWriterCrateToolDataModels:
+    """tool_data_model in ro-crate-metadata.json: one ToolDataModel per tool per series."""
+
+    def test_one_tool_data_model_per_tool(self, tmp_path, transcript_df):
+        """Each tool gets an entity with its name and its metadata as compact JSON text."""
+        path = tmp_path / "x.mediapkg"
+        track = _shots(tool_data_model={"tibava": {"model": "SCALAR", "bins": 2},
+                                        "my tool": {}})
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", track, transcript_df)
+        entities = _crate_entities(path)
+        assert entities["v001/shots.parquet"]["hasToolDataModel"] == [
+            {"@id": "#v001/shots/tool-data-model/tibava"},
+            {"@id": "#v001/shots/tool-data-model/my%20tool"}]
+        assert entities["#v001/shots/tool-data-model/tibava"] == {
+            "@id": "#v001/shots/tool-data-model/tibava", "@type": "ToolDataModel",
+            "toolName": "tibava", "toolDataModelMetadata": '{"bins":2,"model":"SCALAR"}'}
+        assert entities["#v001/shots/tool-data-model/my%20tool"]["toolDataModelMetadata"] == "{}"
+
+    def test_track_without_tool_data_model_has_none(self, tmp_path, transcript_df):
+        """No tool_data_model: no hasToolDataModel and no ToolDataModel entity."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", _shots(), transcript_df)
+        entities = _crate_entities(path)
+        assert "hasToolDataModel" not in entities["v001/shots.parquet"]
+        assert not [e for e in entities.values() if e.get("@type") == "ToolDataModel"]
+
+    def test_metadata_is_rdf_json_in_the_graph(self, tmp_path, transcript_df):
+        """The metadata is a literal typed rdf:JSON; the entity is a mava:ToolDataModel."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", _shots(tool_data_model={"tibava": {"model": "SCALAR"}}),
+                        transcript_df)
+        with zipfile.ZipFile(path) as zf:
+            crate = json.loads(zf.read("ro-crate-metadata.json"))
+        base = "https://example.org/package/"
+        graph = crate_graph(crate, base=base)
+        model = URIRef(base + "#v001/shots/tool-data-model/tibava")
+        assert (URIRef(base + "v001/shots.parquet"), URIRef(MAVA_NS + "hasToolDataModel"),
+                model) in graph
+        assert (model, RDF.type, URIRef(MAVA_NS + "ToolDataModel")) in graph
+        assert list(graph.objects(model, URIRef(MAVA_NS + "toolDataModelMetadata"))) == [
+            Literal('{"model":"SCALAR"}', datatype=RDF.JSON)]
+
+
 #: Names that are not safe as folder or file names in the ZIP.
 UNSAFE_NAMES = ["News", "news 1", "a/b", "../x", ".hidden", "-x", "ä", ""]
 

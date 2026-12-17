@@ -103,6 +103,12 @@ and this project adheres to
   series of the same video, that a series with sources has exactly one non-empty
   method, and that the sources never lead back to a series (no cycle). A method
   without sources is accepted.
+- A series in `ro-crate-metadata.json` carries its `tool_data_model`: one
+  `ToolDataModel` per tool (`hasToolDataModel`), with the tool's name
+  (`toolName`) and its metadata as JSON text typed `rdf:JSON`
+  (`toolDataModelMetadata`), as in the RDF export. `mediapkg-validate` checks
+  that each has exactly one non-blank tool name and at most one JSON metadata,
+  and that no tool appears twice on a series.
 
 ### Fixed
 

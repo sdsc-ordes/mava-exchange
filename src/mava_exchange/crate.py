@@ -28,8 +28,10 @@ PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 #: as a string ("29.97"), which every JSON-LD parser reads as a valid decimal.
 #: The series classes, samplingInterval, Dimension (the type of a dimension
 #: column), valueRange (a value range given as text), hasParent (the series
-#: a series lives under), derivedFrom (the series a series is computed from) and
-#: derivationMethod (how) are MAVA ontology terms.
+#: a series lives under), derivedFrom (the series a series is computed from),
+#: derivationMethod (how) and ToolDataModel with its properties (a tool's record
+#: of the data model a series came from) are MAVA ontology terms. The tool's
+#: metadata is a JSON text typed rdf:JSON: a crate holds no nested objects.
 MAVA_CONTEXT = {
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "ma": "http://www.w3.org/ns/ma-ont#",
@@ -45,6 +47,10 @@ MAVA_CONTEXT = {
     "hasParent": "mava:hasParent",
     "derivedFrom": "mava:derivedFrom",
     "derivationMethod": "mava:derivationMethod",
+    "ToolDataModel": "mava:ToolDataModel",
+    "hasToolDataModel": "mava:hasToolDataModel",
+    "toolName": "mava:toolName",
+    "toolDataModelMetadata": {"@id": "mava:toolDataModelMetadata", "@type": "rdf:JSON"},
 }
 
 #: The MAVA property a fixed column holds, per series type: the column's
