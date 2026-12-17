@@ -62,8 +62,6 @@ and this project adheres to
   lists the series in `hasPart`. `mediapkg-validate` checks that each series is
   a `File` about exactly one video with one name, that it is listed in
   `hasPart`, and that positions within a video are all or none and unique.
-  Columns, the relations between series and the tool data model follow later;
-  `manifest.json` still has them.
 - Every rule of the MAVA profile has a name, such as `mp:RootLicense` or
   `mp:VideoPositionUnique`, and `ValidationResult.findings` lists each finding
   of the profile check with its rule, the entity at fault (its `@id`), the
@@ -83,6 +81,15 @@ and this project adheres to
   columns with `start_seconds` first, that names and positions are unique within
   a series, and that each column has one name, one position and one
   `propertyID`.
+- Dimension columns in `ro-crate-metadata.json` are also typed `Dimension`, with
+  the dimension's description and value range: `[lo,hi]`, `>=lo` and `<=hi`
+  become `minValue` / `maxValue`, any other range text (for example
+  `categorical`) is kept as `valueRange`. `mediapkg-validate` checks that each
+  series has exactly one description, that interval series have `end_seconds`
+  and `annotations` columns, that RegionSeries have `cluster_id` and `label`
+  columns, that ObservationSeries and RegionSeries have at least one dimension,
+  and that `minValue` / `maxValue` are single numbers. With `--strict` it warns
+  about a dimension without a description.
 
 ### Fixed
 

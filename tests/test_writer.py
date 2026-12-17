@@ -417,10 +417,12 @@ class TestWriterCrateColumns:
                 entities["v001/emotions.parquet"]["variableMeasured"]] == [
             {"@id": "#v001/emotions/start_seconds", "@type": "PropertyValue",
              "name": "start_seconds", "position": 0, "propertyID": {"@id": "mava:atTime"}},
-            {"@id": "#v001/emotions/angry", "@type": "PropertyValue",
-             "name": "angry", "position": 1, "propertyID": {"@id": "mava:numericValue"}},
-            {"@id": "#v001/emotions/neutral", "@type": "PropertyValue",
-             "name": "neutral", "position": 2, "propertyID": {"@id": "mava:numericValue"}},
+            {"@id": "#v001/emotions/angry", "@type": ["PropertyValue", "Dimension"],
+             "name": "angry", "position": 1, "propertyID": {"@id": "mava:numericValue"},
+             "description": "Anger probability", "minValue": 0.0, "maxValue": 1.0},
+            {"@id": "#v001/emotions/neutral", "@type": ["PropertyValue", "Dimension"],
+             "name": "neutral", "position": 2, "propertyID": {"@id": "mava:numericValue"},
+             "description": "Neutral expression", "minValue": 0.0, "maxValue": 1.0},
         ]
 
     def test_columns_follow_their_series(self, single_video_pkg):
@@ -478,6 +480,66 @@ class TestWriterCrateColumns:
         column = URIRef(base + "#v001/emotions/start_seconds")
         assert list(graph.objects(column, URIRef("http://schema.org/propertyID"))) == [
             URIRef(MAVA_NS + "atTime")]
+
+
+def _dimension_column(tmp_path, dim: DimensionSpec) -> dict:
+    """Write a package with one ObservationSeries of that dimension: its column entity."""
+    track = ObservationSeries(name="scores", description="Scores", dimensions=[dim])
+    df = pd.DataFrame({"start_seconds": [0.0, 0.5], dim.name: [0.1, 0.2]})
+    path = tmp_path / "x.mediapkg"
+    with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+        w.add_video("v001", "https://example.org/v001.mp4")
+        w.add_track("v001", track, df)
+    return _crate_entities(path)[f"#v001/scores/{dim.name}"]
+
+
+class TestWriterCrateDimensions:
+    """Dimension columns: also typed Dimension, with description and value range."""
+
+    @pytest.mark.parametrize(("value_range", "fields"), [
+        ("[0,1]", {"minValue": 0.0, "maxValue": 1.0}),
+        ("[ -1 , 1 ]", {"minValue": -1.0, "maxValue": 1.0}),
+        (">=0", {"minValue": 0.0}),
+        ("<= 5", {"maxValue": 5.0}),
+        ("categorical", {"valueRange": "categorical"}),
+        ("[0,inf]", {"valueRange": "[0,inf]"}),
+        ("[0,1,2]", {"valueRange": "[0,1,2]"}),
+    ])
+    def test_range_as_min_max_or_text(self, tmp_path, value_range, fields):
+        """[lo,hi], >=lo and <=hi become minValue/maxValue; other text is a valueRange."""
+        column = _dimension_column(tmp_path, DimensionSpec("score", "Score", value_range))
+        range_keys = {"minValue", "maxValue", "valueRange"}
+        assert {k: v for k, v in column.items() if k in range_keys} == fields
+
+    def test_dimension_without_description_or_range(self, tmp_path):
+        """No description and no range: the column has neither."""
+        column = _dimension_column(tmp_path, DimensionSpec("score"))
+        assert column["@type"] == ["PropertyValue", "Dimension"]
+        assert not {"description", "minValue", "maxValue", "valueRange"} & column.keys()
+
+    def test_region_dimensions_are_dimensions_and_fixed_columns_are_not(
+            self, tmp_path, region_track, region_df):
+        """In a RegionSeries, x/y/w/h/det_score are dimensions; cluster_id and label are not."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", region_track, region_df)
+        entities = _crate_entities(path)
+        dimensions = sorted(e["name"] for e in entities.values()
+                            if e.get("@type") == ["PropertyValue", "Dimension"])
+        assert dimensions == ["det_score", "h", "w", "x", "y"]
+        assert entities["#v001/face_regions/cluster_id"]["@type"] == "PropertyValue"
+
+    def test_dimension_and_range_in_the_graph(self, single_video_pkg):
+        """A dimension column is a mava:Dimension; its minValue is a number."""
+        with zipfile.ZipFile(single_video_pkg) as zf:
+            crate = json.loads(zf.read("ro-crate-metadata.json"))
+        base = "https://example.org/package/"
+        graph = crate_graph(crate, base=base)
+        column = URIRef(base + "#v001/emotions/angry")
+        assert URIRef(MAVA_NS + "Dimension") in set(graph.objects(column, RDF.type))
+        assert list(graph.objects(column, URIRef("http://schema.org/minValue"))) == [
+            Literal(0.0, datatype=XSD.double)]
 
 
 #: Names that are not safe as folder or file names in the ZIP.

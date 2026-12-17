@@ -234,6 +234,17 @@ mp:SeriesName a sh:NodeShape ;
         sh:message  "A series MUST have exactly one name (the track name)" ;
     ] .
 
+# As in manifest.json, every track has a description.
+mp:SeriesDescription a sh:NodeShape ;
+    sh:name "Series: exactly one description" ;
+    sh:target mp:SeriesTarget ;
+    sh:property [
+        sh:path     schema:description ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message  "A series MUST have exactly one description" ;
+    ] .
+
 mp:SeriesAbout a sh:NodeShape ;
     sh:name "Series: about exactly one video" ;
     sh:target mp:SeriesTarget ;
@@ -417,6 +428,92 @@ mp:ColumnPropertyID a sh:NodeShape ;
         sh:maxCount 1 ;
         sh:nodeKind sh:IRI ;
         sh:message  "A column MUST have exactly one propertyID, the IRI of the MAVA property it holds" ;
+    ] .
+
+# ── Required columns per series type ────────────────────────────────────────
+
+mp:IntervalEndColumn a sh:NodeShape ;
+    sh:name "Interval series: end_seconds column" ;
+    sh:targetClass mava:AnnotationSeries, mava:AnnotationListSeries ;
+    sh:property [
+        sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:path schema:name ; sh:hasValue "end_seconds" ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "An AnnotationSeries / AnnotationListSeries MUST have an end_seconds column" ;
+    ] .
+
+mp:IntervalAnnotationsColumn a sh:NodeShape ;
+    sh:name "Interval series: annotations column" ;
+    sh:targetClass mava:AnnotationSeries, mava:AnnotationListSeries ;
+    sh:property [
+        sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:path schema:name ; sh:hasValue "annotations" ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "An AnnotationSeries / AnnotationListSeries MUST have an annotations column" ;
+    ] .
+
+mp:RegionClusterColumn a sh:NodeShape ;
+    sh:name "Region series: cluster_id column" ;
+    sh:targetClass mava:RegionSeries ;
+    sh:property [
+        sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:path schema:name ; sh:hasValue "cluster_id" ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "A RegionSeries MUST have a cluster_id column" ;
+    ] .
+
+mp:RegionLabelColumn a sh:NodeShape ;
+    sh:name "Region series: label column" ;
+    sh:targetClass mava:RegionSeries ;
+    sh:property [
+        sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:path schema:name ; sh:hasValue "label" ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "A RegionSeries MUST have a label column" ;
+    ] .
+
+mp:SampledDimensionColumn a sh:NodeShape ;
+    sh:name "Sampled series: at least one dimension column" ;
+    sh:targetClass mava:ObservationSeries, mava:RegionSeries ;
+    sh:property [
+        sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [ sh:class mava:Dimension ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "An ObservationSeries / RegionSeries MUST have at least one dimension column" ;
+    ] .
+
+# ── Dimensions ──────────────────────────────────────────────────────────────
+# A dimension column (typed Dimension) is one measured quantity. Its range is
+# minValue / maxValue, or text in valueRange (e.g. "categorical").
+
+mp:DimensionDescription a sh:NodeShape ;
+    sh:name "Dimension: description" ;
+    sh:targetClass mava:Dimension ;
+    sh:property [
+        sh:path     schema:description ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message  "A dimension SHOULD have a description" ;
+    ] .
+
+mp:DimensionMinValue a sh:NodeShape ;
+    sh:name "Dimension: minValue is a number" ;
+    sh:targetClass mava:Dimension ;
+    sh:property [
+        sh:path     schema:minValue ;
+        sh:maxCount 1 ;
+        sh:or ( [ sh:datatype xsd:integer ] [ sh:datatype xsd:decimal ] [ sh:datatype xsd:double ] ) ;
+        sh:message  "A dimension MAY have one minValue, a number" ;
+    ] .
+
+mp:DimensionMaxValue a sh:NodeShape ;
+    sh:name "Dimension: maxValue is a number" ;
+    sh:targetClass mava:Dimension ;
+    sh:property [
+        sh:path     schema:maxValue ;
+        sh:maxCount 1 ;
+        sh:or ( [ sh:datatype xsd:integer ] [ sh:datatype xsd:decimal ] [ sh:datatype xsd:double ] ) ;
+        sh:message  "A dimension MAY have one maxValue, a number" ;
     ] .
 
 # ── Sampled series ──────────────────────────────────────────────────────────

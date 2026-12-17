@@ -16,7 +16,9 @@
       "samplingInterval": {
         "@id": "mava:samplingInterval",
         "@type": "xsd:double"
-      }
+      },
+      "Dimension": "mava:Dimension",
+      "valueRange": "mava:valueRange"
     }
   ],
   "@graph": [
@@ -301,12 +303,18 @@
     },
     {
       "@id": "#silent_child/joanne/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Joanne",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "silent_child/paul.parquet",
@@ -343,12 +351,18 @@
     },
     {
       "@id": "#silent_child/paul/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Paul",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "silent_child/face_regions.parquet",
@@ -403,48 +417,78 @@
     },
     {
       "@id": "#silent_child/face_regions/x",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "x",
       "position": 1,
       "propertyID": {
         "@id": "mava:x"
-      }
+      },
+      "description": "Box left edge (normalized)",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "#silent_child/face_regions/y",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "y",
       "position": 2,
       "propertyID": {
         "@id": "mava:y"
-      }
+      },
+      "description": "Box top edge (normalized)",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "#silent_child/face_regions/w",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "w",
       "position": 3,
       "propertyID": {
         "@id": "mava:width"
-      }
+      },
+      "description": "Box width (normalized)",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "#silent_child/face_regions/h",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "h",
       "position": 4,
       "propertyID": {
         "@id": "mava:height"
-      }
+      },
+      "description": "Box height (normalized)",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "#silent_child/face_regions/det_score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "det_score",
       "position": 5,
       "propertyID": {
         "@id": "mava:detectionScore"
-      }
+      },
+      "description": "Detection confidence",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "#silent_child/face_regions/cluster_id",
@@ -552,12 +596,18 @@
     },
     {
       "@id": "#tagesschau/shot_density/density",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "density",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Shot Density",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/dominant_colors.parquet",
@@ -600,30 +650,48 @@
     },
     {
       "@id": "#tagesschau/dominant_colors/r",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "r",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Component r",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "#tagesschau/dominant_colors/g",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "g",
       "position": 2,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Component g",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "#tagesschau/dominant_colors/b",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "b",
       "position": 3,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Component b",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/shot_sizes.parquet",
@@ -713,12 +781,18 @@
     },
     {
       "@id": "#tagesschau/close_up/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Close-Up",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/medium_shot.parquet",
@@ -755,12 +829,18 @@
     },
     {
       "@id": "#tagesschau/medium_shot/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Medium Shot",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/long_shot.parquet",
@@ -797,12 +877,18 @@
     },
     {
       "@id": "#tagesschau/long_shot/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Long Shot",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/whisper_transcript.parquet",
@@ -892,12 +978,17 @@
     },
     {
       "@id": "#tagesschau/rms_volume/rms",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "rms",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "RMS Volume",
+      "minValue": 0.0
     },
     {
       "@id": "tagesschau/face_emotions.parquet",
@@ -987,12 +1078,18 @@
     },
     {
       "@id": "#tagesschau/happy/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Happy",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/sad.parquet",
@@ -1029,12 +1126,18 @@
     },
     {
       "@id": "#tagesschau/sad/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Sad",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/neutral.parquet",
@@ -1071,12 +1174,18 @@
     },
     {
       "@id": "#tagesschau/neutral/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Neutral",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/anchor_daubner.parquet",
@@ -1113,12 +1222,18 @@
     },
     {
       "@id": "#tagesschau/anchor_daubner/score",
-      "@type": "PropertyValue",
+      "@type": [
+        "PropertyValue",
+        "Dimension"
+      ],
       "name": "score",
       "position": 1,
       "propertyID": {
         "@id": "mava:numericValue"
-      }
+      },
+      "description": "Anchor: Daubner",
+      "minValue": 0.0,
+      "maxValue": 1.0
     },
     {
       "@id": "tagesschau/shots_modified.parquet",

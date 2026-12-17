@@ -505,19 +505,55 @@ def _column_entities(track: Track, video_id: str) -> list[dict[str, Any]]:
     The Parquet columns of a track of one video, as PropertyValue entities.
 
     ``position`` is the column's 0-based place in the Parquet file;
-    ``propertyID`` the MAVA property the column holds (by series type).
+    ``propertyID`` the MAVA property the column holds (by series type). A
+    dimension column is also typed Dimension, with its description and range.
     """
     properties = COLUMN_PROPERTIES[track.type]
-    return [
-        {
+    dimensions = {dim.name: dim for dim in getattr(track, "dimensions", [])}
+    entities = []
+    for position, column in enumerate(track.columns):
+        entity: dict[str, Any] = {
             "@id": _column_id(video_id, track.name, column),
             "@type": "PropertyValue",
             "name": column,
             "position": position,
             "propertyID": {"@id": properties.get(column, DIMENSION_PROPERTY)},
         }
-        for position, column in enumerate(track.columns)
-    ]
+        if column in dimensions:
+            dim = dimensions[column]
+            entity["@type"] = ["PropertyValue", "Dimension"]
+            if dim.description:
+                entity["description"] = dim.description
+            if dim.range:
+                entity.update(_range_fields(dim.range))
+        entities.append(entity)
+    return entities
+
+
+def _range_fields(text: str) -> dict[str, Any]:
+    """
+    A dimension's value range as entity fields.
+
+    "[lo,hi]", ">=lo" and "<=hi" (spaces allowed) become minValue / maxValue;
+    any other text, such as "categorical", is kept as valueRange.
+    """
+    compact = text.replace(" ", "")
+    try:
+        if compact.startswith(">="):
+            fields = {"minValue": float(compact[2:])}
+        elif compact.startswith("<="):
+            fields = {"maxValue": float(compact[2:])}
+        elif compact.startswith("[") and compact.endswith("]"):
+            low, high = compact[1:-1].split(",")
+            fields = {"minValue": float(low), "maxValue": float(high)}
+        else:
+            fields = {}
+    except ValueError:
+        fields = {}
+    # float() also reads "inf" and "nan", which JSON cannot hold.
+    if not fields or not all(math.isfinite(value) for value in fields.values()):
+        return {"valueRange": text}
+    return fields
 
 
 def _column_id(video_id: str, track_name: str, column: str) -> str:
