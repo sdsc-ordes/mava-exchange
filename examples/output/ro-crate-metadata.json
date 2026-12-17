@@ -21,7 +21,14 @@
       "valueRange": "mava:valueRange",
       "hasParent": "mava:hasParent",
       "derivedFrom": "mava:derivedFrom",
-      "derivationMethod": "mava:derivationMethod"
+      "derivationMethod": "mava:derivationMethod",
+      "ToolDataModel": "mava:ToolDataModel",
+      "hasToolDataModel": "mava:hasToolDataModel",
+      "toolName": "mava:toolName",
+      "toolDataModelMetadata": {
+        "@id": "mava:toolDataModelMetadata",
+        "@type": "rdf:JSON"
+      }
     }
   ],
   "@graph": [
@@ -302,7 +309,12 @@
           "@id": "silent_child/face_regions.parquet"
         }
       ],
-      "derivationMethod": "cluster_to_scalar"
+      "derivationMethod": "cluster_to_scalar",
+      "hasToolDataModel": [
+        {
+          "@id": "#silent_child/joanne/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#silent_child/joanne/start_seconds",
@@ -327,6 +339,12 @@
       "description": "Joanne",
       "minValue": 0.0,
       "maxValue": 1.0
+    },
+    {
+      "@id": "#silent_child/joanne/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
     },
     {
       "@id": "silent_child/paul.parquet",
@@ -359,7 +377,12 @@
           "@id": "silent_child/face_regions.parquet"
         }
       ],
-      "derivationMethod": "cluster_to_scalar"
+      "derivationMethod": "cluster_to_scalar",
+      "hasToolDataModel": [
+        {
+          "@id": "#silent_child/paul/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#silent_child/paul/start_seconds",
@@ -384,6 +407,12 @@
       "description": "Paul",
       "minValue": 0.0,
       "maxValue": 1.0
+    },
+    {
+      "@id": "#silent_child/paul/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
     },
     {
       "@id": "silent_child/face_regions.parquet",
@@ -607,7 +636,12 @@
       "samplingInterval": 0.1,
       "hasParent": {
         "@id": "tagesschau/shots.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/shot_density/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/shot_density/start_seconds",
@@ -632,6 +666,12 @@
       "description": "Shot Density",
       "minValue": 0.0,
       "maxValue": 1.0
+    },
+    {
+      "@id": "#tagesschau/shot_density/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
     },
     {
       "@id": "tagesschau/dominant_colors.parquet",
@@ -664,7 +704,12 @@
       "samplingInterval": 0.5,
       "hasParent": {
         "@id": "tagesschau/shots.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/dominant_colors/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/dominant_colors/start_seconds",
@@ -719,6 +764,12 @@
       "description": "Component b",
       "minValue": 0.0,
       "maxValue": 1.0
+    },
+    {
+      "@id": "#tagesschau/dominant_colors/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"RGB_HIST\"}"
     },
     {
       "@id": "tagesschau/shot_sizes.parquet",
@@ -813,7 +864,12 @@
       "samplingInterval": 0.2,
       "hasParent": {
         "@id": "tagesschau/shot_sizes.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/close_up/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/close_up/start_seconds",
@@ -840,6 +896,12 @@
       "maxValue": 1.0
     },
     {
+      "@id": "#tagesschau/close_up/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
+    },
+    {
       "@id": "tagesschau/medium_shot.parquet",
       "@type": [
         "File",
@@ -864,7 +926,12 @@
       "samplingInterval": 0.2,
       "hasParent": {
         "@id": "tagesschau/shot_sizes.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/medium_shot/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/medium_shot/start_seconds",
@@ -891,6 +958,12 @@
       "maxValue": 1.0
     },
     {
+      "@id": "#tagesschau/medium_shot/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
+    },
+    {
       "@id": "tagesschau/long_shot.parquet",
       "@type": [
         "File",
@@ -915,7 +988,12 @@
       "samplingInterval": 0.2,
       "hasParent": {
         "@id": "tagesschau/shot_sizes.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/long_shot/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/long_shot/start_seconds",
@@ -940,6 +1018,12 @@
       "description": "Long Shot",
       "minValue": 0.0,
       "maxValue": 1.0
+    },
+    {
+      "@id": "#tagesschau/long_shot/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
     },
     {
       "@id": "tagesschau/whisper_transcript.parquet",
@@ -1019,7 +1103,12 @@
       "samplingInterval": 0.064,
       "hasParent": {
         "@id": "tagesschau/whisper_transcript.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/rms_volume/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/rms_volume/start_seconds",
@@ -1043,6 +1132,12 @@
       },
       "description": "RMS Volume",
       "minValue": 0.0
+    },
+    {
+      "@id": "#tagesschau/rms_volume/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
     },
     {
       "@id": "tagesschau/face_emotions.parquet",
@@ -1134,7 +1229,12 @@
       "samplingInterval": 0.5,
       "hasParent": {
         "@id": "tagesschau/face_emotions.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/happy/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/happy/start_seconds",
@@ -1161,6 +1261,12 @@
       "maxValue": 1.0
     },
     {
+      "@id": "#tagesschau/happy/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
+    },
+    {
       "@id": "tagesschau/sad.parquet",
       "@type": [
         "File",
@@ -1185,7 +1291,12 @@
       "samplingInterval": 0.5,
       "hasParent": {
         "@id": "tagesschau/face_emotions.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/sad/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/sad/start_seconds",
@@ -1212,6 +1323,12 @@
       "maxValue": 1.0
     },
     {
+      "@id": "#tagesschau/sad/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
+    },
+    {
       "@id": "tagesschau/neutral.parquet",
       "@type": [
         "File",
@@ -1236,7 +1353,12 @@
       "samplingInterval": 0.5,
       "hasParent": {
         "@id": "tagesschau/face_emotions.parquet"
-      }
+      },
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/neutral/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/neutral/start_seconds",
@@ -1263,6 +1385,12 @@
       "maxValue": 1.0
     },
     {
+      "@id": "#tagesschau/neutral/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
+    },
+    {
       "@id": "tagesschau/anchor_daubner.parquet",
       "@type": [
         "File",
@@ -1284,7 +1412,12 @@
           "@id": "#tagesschau/anchor_daubner/score"
         }
       ],
-      "samplingInterval": 0.5
+      "samplingInterval": 0.5,
+      "hasToolDataModel": [
+        {
+          "@id": "#tagesschau/anchor_daubner/tool-data-model/tibava"
+        }
+      ]
     },
     {
       "@id": "#tagesschau/anchor_daubner/start_seconds",
@@ -1309,6 +1442,12 @@
       "description": "Anchor: Daubner",
       "minValue": 0.0,
       "maxValue": 1.0
+    },
+    {
+      "@id": "#tagesschau/anchor_daubner/tool-data-model/tibava",
+      "@type": "ToolDataModel",
+      "toolName": "tibava",
+      "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
     },
     {
       "@id": "tagesschau/shots_modified.parquet",

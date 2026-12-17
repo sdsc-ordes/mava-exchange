@@ -453,6 +453,59 @@ mp:SeriesDerivationNoCycle a sh:NodeShape ;
         """ ;
     ] .
 
+# ── Tool data models ────────────────────────────────────────────────────────
+# A series may record, per tool, which of the tool's data models it came from
+# (hasToolDataModel): one ToolDataModel per tool, with the tool's name and its
+# metadata as JSON text (rdf:JSON). The content of the JSON is not checked.
+
+mp:SeriesToolDataModel a sh:NodeShape ;
+    sh:name "Series: tool data models are ToolDataModels" ;
+    sh:target mp:SeriesTarget ;
+    sh:property [
+        sh:path    mava:hasToolDataModel ;
+        sh:class   mava:ToolDataModel ;
+        sh:message "A series' hasToolDataModel MUST refer to ToolDataModel entities" ;
+    ] .
+
+mp:SeriesToolNamesUnique a sh:NodeShape ;
+    sh:name "Series: one tool data model per tool" ;
+    sh:target mp:SeriesTarget ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "A series MUST NOT have two tool data models with the same toolName" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this mava:hasToolDataModel ?a , ?b .
+                ?a mava:toolName ?value .
+                ?b mava:toolName ?value .
+                FILTER(?a != ?b)
+            }
+        """ ;
+    ] .
+
+mp:ToolDataModelName a sh:NodeShape ;
+    sh:name "Tool data model: exactly one tool name" ;
+    sh:targetObjectsOf mava:hasToolDataModel ;
+    sh:property [
+        sh:path      mava:toolName ;
+        sh:minCount  1 ;
+        sh:maxCount  1 ;
+        sh:datatype  xsd:string ;
+        sh:pattern   "\\S" ;
+        sh:message   "A ToolDataModel MUST have exactly one toolName that is not empty or blank" ;
+    ] .
+
+mp:ToolDataModelMetadata a sh:NodeShape ;
+    sh:name "Tool data model: metadata is JSON" ;
+    sh:targetObjectsOf mava:hasToolDataModel ;
+    sh:property [
+        sh:path     mava:toolDataModelMetadata ;
+        sh:maxCount 1 ;
+        sh:datatype rdf:JSON ;
+        sh:message  "A ToolDataModel MAY have one toolDataModelMetadata, typed rdf:JSON" ;
+    ] .
+
 # ── Columns ─────────────────────────────────────────────────────────────────
 # A series lists the columns of its Parquet file in variableMeasured: one
 # PropertyValue per column, with its name, its place in the file (position)

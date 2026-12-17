@@ -762,3 +762,73 @@ def test_cycle_of_sources_is_an_error(single_video_pkg, no_network):
     ))
     assert _series_found(single_video_pkg, crate, "mp:SeriesDerivationNoCycle") == [
         "v001/a.parquet", "v001/b.parquet", "v001/d.parquet"]
+
+
+def _tool_model(tool: object = "tibava", metadata: object = '{"model":"SCALAR"}',
+                series: str = "a") -> dict:
+    """A ToolDataModel of v001/<series> for the given tool (None: without that field)."""
+    model = {"@id": f"#v001/{series}/tool-data-model/{tool}", "@type": "ToolDataModel"}
+    if tool is not None:
+        model["toolName"] = tool
+    if metadata is not None:
+        model["toolDataModelMetadata"] = metadata
+    return model
+
+
+def _tool_crate(*models: dict) -> dict:
+    """A crate whose series v001/a has the given tool data models."""
+    series = {**_series("a"), "hasToolDataModel": [{"@id": m["@id"]} for m in models]}
+    crate = _crate(series=(series,))
+    crate["@graph"] += [m for m in models if m["@id"].startswith("#v001/a/tool")]
+    return crate
+
+
+def test_series_with_tool_data_models_is_valid(single_video_pkg, no_network):
+    """One ToolDataModel per tool, with a name and JSON metadata: valid, even with strict."""
+    crate = _tool_crate(_tool_model("tibava"), _tool_model("vian", "{}"))
+    _replace_crate(single_video_pkg, json.dumps(crate))
+    assert validate_mediapkg(single_video_pkg, strict=True).findings == []
+
+
+@pytest.mark.parametrize("target", ["#v001", "#ghost"])
+def test_tool_data_model_that_is_not_a_tool_data_model_is_an_error(
+        single_video_pkg, no_network, target):
+    """hasToolDataModel referring to a video or an undescribed entity is an error."""
+    series = {**_series("a"), "hasToolDataModel": [{"@id": target}]}
+    crate = _crate(series=(series,))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesToolDataModel") == [
+        "v001/a.parquet"]
+
+
+def test_two_tool_data_models_of_one_tool_are_an_error(single_video_pkg, no_network):
+    """The same toolName twice on a series is an error on the series."""
+    twin = {**_tool_model("tibava"), "@id": "#v001/a/tool-data-model/tibava-2"}
+    crate = _tool_crate(_tool_model("tibava"), twin)
+    assert _series_found(single_video_pkg, crate, "mp:SeriesToolNamesUnique") == [
+        "v001/a.parquet"]
+
+
+@pytest.mark.parametrize("tool", [None, "", "  ", ["tibava", "vian"]])
+def test_tool_data_model_without_exactly_one_name_is_an_error(
+        single_video_pkg, no_network, tool):
+    """A missing, empty or blank toolName, or two, is an error on the ToolDataModel."""
+    model = {**_tool_model(), "@id": "#v001/a/tool-data-model/x"}
+    if tool is None:
+        del model["toolName"]
+    else:
+        model["toolName"] = tool
+    crate = _tool_crate(model)
+    assert _series_found(single_video_pkg, crate, "mp:ToolDataModelName") == [
+        "#v001/a/tool-data-model/x"]
+
+
+@pytest.mark.parametrize("metadata", [
+    {"@value": '{"a":1}', "@type": "xsd:string"},
+    ['{"a":1}', '{"b":2}'],
+])
+def test_tool_data_model_metadata_that_is_not_one_json_text_is_an_error(
+        single_video_pkg, no_network, metadata):
+    """Metadata typed as a plain string (not rdf:JSON), or given twice, is an error."""
+    crate = _tool_crate(_tool_model(metadata=metadata))
+    assert _series_found(single_video_pkg, crate, "mp:ToolDataModelMetadata") == [
+        "#v001/a/tool-data-model/tibava"]

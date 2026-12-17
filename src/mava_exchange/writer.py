@@ -329,7 +329,12 @@ class MediaPackageWriter:
                         for source in track.derived_from]
                 if track.method is not None:
                     series[-1]["derivationMethod"] = track.method
-                series_and_columns += [series[-1], *_column_entities(track, video_id)]
+                tool_data_models = _tool_data_model_entities(track, video_id)
+                if tool_data_models:
+                    series[-1]["hasToolDataModel"] = [
+                        {"@id": entity["@id"]} for entity in tool_data_models]
+                series_and_columns += [series[-1], *_column_entities(track, video_id),
+                                       *tool_data_models]
         root: dict[str, Any] = {
             "@id": "./",
             "@type": "Dataset",
@@ -555,6 +560,26 @@ def _column_entities(track: Track, video_id: str) -> list[dict[str, Any]]:
                 entity.update(_range_fields(dim.range))
         entities.append(entity)
     return entities
+
+
+def _tool_data_model_entities(track: Track, video_id: str) -> list[dict[str, Any]]:
+    """
+    The track's tool_data_model as one ToolDataModel entity per tool.
+
+    The @id is #<video_id>/<track name>/tool-data-model/<tool name>, as in the
+    RDF export; a tool name may be any text, so it is percent-encoded. The
+    metadata is written as compact JSON text with sorted keys, so it is stable.
+    """
+    return [
+        {
+            "@id": f"#{video_id}/{track.name}/tool-data-model/{quote(tool, safe='')}",
+            "@type": "ToolDataModel",
+            "toolName": tool,
+            "toolDataModelMetadata": json.dumps(
+                metadata, sort_keys=True, separators=(",", ":"), allow_nan=False),
+        }
+        for tool, metadata in (track.tool_data_model or {}).items()
+    ]
 
 
 def _range_fields(text: str) -> dict[str, Any]:
