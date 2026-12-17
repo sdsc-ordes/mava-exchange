@@ -1,15 +1,25 @@
 """
 Tests for MediaPackageReader (reader.py).
 
-Checks that the reader correctly reconstructs manifest metadata,
-track definitions, and DataFrames from a written .mediapkg.
+Checks that the reader correctly reconstructs video metadata, track
+definitions, and DataFrames from a written .mediapkg: from
+ro-crate-metadata.json, or from manifest.json for packages without it.
 """
+
+import json
+import shutil
+import zipfile
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from mava_exchange import AnnotationSeries, MediaPackageReader, ObservationSeries
-from mava_exchange.reader import file_stats
+from mava_exchange.crate import CRATE_METADATA
+from mava_exchange.reader import _range_text, _seconds, file_stats
+
+#: The example corpus: parents, derivations and tool data models in two videos.
+EXAMPLE_CORPUS = Path(__file__).resolve().parent.parent / "examples" / "output" / "corpus.mediapkg"
 
 
 class TestReaderManifest:
@@ -145,3 +155,99 @@ class TestReaderErrors:
             pass
         with pytest.raises(RuntimeError, match="not open"):
             _ = r.video_ids
+
+
+def _without_crate(pkg: Path, copy: Path) -> Path:
+    """A copy of the package without ro-crate-metadata.json, as older packages are."""
+    with zipfile.ZipFile(pkg) as src, zipfile.ZipFile(copy, "w") as dst:
+        for name in src.namelist():
+            if name != CRATE_METADATA:
+                dst.writestr(name, src.read(name))
+    return copy
+
+
+def _contents(pkg: Path) -> dict:
+    """Everything the reader gives about a package, except the Parquet data."""
+    with MediaPackageReader(pkg) as r:
+        return {
+            "video_ids": r.video_ids,
+            "track_names": r.track_names,
+            "videos": {v: (r.video_meta(v), r.tracks_for_video(v)) for v in r.video_ids},
+            "tracks": {t: r.track_def(t).to_dict() for t in r.track_names},
+        }
+
+
+class TestReaderCrate:
+    """The reader reads ro-crate-metadata.json, and manifest.json for packages without it."""
+
+    @pytest.mark.parametrize("package", ["corpus_pkg", "example"])
+    def test_crate_and_manifest_give_the_same(self, request, tmp_path, package):
+        """Transition check until the switch: the crate holds what the manifest holds."""
+        pkg = EXAMPLE_CORPUS if package == "example" else request.getfixturevalue(package)
+        old = _without_crate(pkg, tmp_path / "old.mediapkg")
+        assert _contents(pkg) == _contents(old)
+
+    def test_example_crate_has_every_kind_of_track_field(self):
+        """The example exercises parents, sources, methods and tool data models."""
+        tracks = _contents(EXAMPLE_CORPUS)["tracks"].values()
+        for field in ("parent", "derived_from", "method", "tool_data_model"):
+            assert any(field in track for track in tracks), field
+
+    def test_package_without_crate_is_read_from_the_manifest(
+            self, tmp_path, single_video_pkg, emotions_df):
+        """Packages written before the crate existed stay readable."""
+        old = _without_crate(single_video_pkg, tmp_path / "old.mediapkg")
+        with MediaPackageReader(old) as r:
+            assert r.video_ids == ["v001"]
+            assert len(r.read_track("v001", "emotions")) == len(emotions_df)
+
+    def test_tracks_follow_position_not_json_order(self, tmp_path, single_video_pkg):
+        """Order comes from position: reversing the series in the JSON changes nothing."""
+        copy = tmp_path / "reversed.mediapkg"
+        shutil.copy(single_video_pkg, copy)
+        with MediaPackageReader(single_video_pkg) as r:
+            expected = r.tracks_for_video("v001")
+        _reverse_graph(copy)
+        with MediaPackageReader(copy) as r:
+            assert r.tracks_for_video("v001") == expected
+
+
+def _reverse_graph(pkg: Path) -> None:
+    """Rewrite the package with the crate's @graph (and root hasPart) in reverse order."""
+    with zipfile.ZipFile(pkg) as zf:
+        entries = {name: zf.read(name) for name in zf.namelist()}
+    crate = json.loads(entries[CRATE_METADATA])
+    crate["@graph"].reverse()
+    for entity in crate["@graph"]:
+        if isinstance(entity.get("hasPart"), list):
+            entity["hasPart"].reverse()
+    entries[CRATE_METADATA] = json.dumps(crate).encode()
+    with zipfile.ZipFile(pkg, "w") as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+
+
+@pytest.mark.parametrize(("column", "text"), [
+    ({"minValue": 0, "maxValue": 1}, "[0,1]"),
+    ({"minValue": 0.0, "maxValue": 1.0}, "[0,1]"),
+    ({"minValue": -0.5}, ">=-0.5"),
+    ({"maxValue": 100}, "<=100"),
+    ({"valueRange": "categorical"}, "categorical"),
+    ({}, ""),
+])
+def test_range_text_is_the_manifest_form(column, text):
+    """minValue / maxValue become the manifest's range text; other text is kept."""
+    assert _range_text(column) == text
+
+
+@pytest.mark.parametrize(("duration", "seconds"), [
+    ("PT90S", 90.0), ("PT0.04S", 0.04), ("PT1M30.5S", 90.5), ("PT1H", 3600.0)])
+def test_duration_in_seconds(duration, seconds):
+    """ISO 8601 durations of hours, minutes and seconds."""
+    assert _seconds(duration) == seconds
+
+
+def test_unsupported_duration_raises():
+    """Days or years are not video durations the writer writes."""
+    with pytest.raises(ValueError, match="Unsupported duration"):
+        _seconds("P1D")
