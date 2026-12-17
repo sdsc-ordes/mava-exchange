@@ -21,7 +21,7 @@ from rdflib.collection import Collection
 from rdflib.namespace import SH
 from rdflib.term import BNode, Node, URIRef
 
-from .crate import CRATE_METADATA, PROFILE_SHAPES
+from .crate import CRATE_METADATA, PROFILE_SHAPES, CrateIndex
 from .jsonld import crate_graph
 
 # Relative @ids are resolved against this base for validation only; the result
@@ -599,11 +599,12 @@ def _reject_non_json_constant(token: str) -> None:
 # ─────────────────────────────────────────────
 
 
-def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult, strict: bool) -> None:
+def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult, strict: bool) -> dict | None:
     """
     Check ro-crate-metadata.json against the MAVA profile shapes (pyshacl).
 
     MUST rules give errors. SHOULD rules give warnings, only when strict.
+    Returns the parsed crate, or None when it is not a JSON-LD object.
     """
     from pyshacl import validate as shacl_validate  # noqa: PLC0415  (slow import)
     from pyshacl.errors import ValidationFailure  # noqa: PLC0415
@@ -612,15 +613,15 @@ def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult, strict: bool)
         metadata = json.loads(zf.read(CRATE_METADATA), parse_constant=_reject_non_json_constant)
     except ValueError as err:
         result.error(f"{CRATE_METADATA} is not valid JSON: {err}")
-        return
+        return None
     if not isinstance(metadata, dict):
         result.error(f"{CRATE_METADATA}: must be a JSON object")
-        return
+        return None
     try:
         graph = crate_graph(metadata, _VALIDATION_BASE)
     except ValueError as err:
         result.error(f"{CRATE_METADATA}: {err}")
-        return
+        return None
 
     # Only the prefixes shapes.ttl declares, so findings compact to schema:, mp:.
     shapes = Graph(bind_namespaces="none").parse(PROFILE_SHAPES, format="turtle")
@@ -640,11 +641,41 @@ def _validate_crate(zf: zipfile.ZipFile, result: ValidationResult, strict: bool)
         findings = [f for f in findings if f.severity == "error"]
     if not findings:
         result.ok()
-        return
+        return metadata
     result.findings.extend(findings)
     for severity, record in (("error", result.error), ("warning", result.warning)):
         for msg in sorted({f"{f.focus}: {f.message}" for f in findings if f.severity == severity}):
             record(msg)
+    return metadata
+
+
+def _parquet_files_in_crate(
+    metadata: dict, zip_names: set[str], result: ValidationResult,
+) -> list[tuple[str, dict, dict]]:
+    """
+    The Parquet files the crate describes, each with its track and video.
+
+    Track and video come as the manifest has them, so the Parquet checks are
+    the same for both. A crate that cannot be read (e.g. a reference to an
+    entity it does not describe) gives one error and no files: the profile
+    findings say what is wrong. A series without its file is an error.
+    """
+    try:
+        crate = CrateIndex(metadata)
+        files = [(series["@id"], crate.track_dict(series), crate.video_meta(video_id))
+                 for video_id, by_name in crate.series.items()
+                 for series in by_name.values()]
+    except (KeyError, TypeError, ValueError) as err:
+        result.error(f"{CRATE_METADATA}: cannot be read to check the Parquet files ({err!r})")
+        return []
+    present = []
+    for path, track_def, video in files:
+        if path in zip_names:
+            result.ok()
+            present.append((path, track_def, video))
+        else:
+            result.error(f"{CRATE_METADATA}: series '{path}' has no file in the archive")
+    return present
 
 
 def _finding(report: Graph, node: Node, shapes: Graph) -> ProfileFinding:
@@ -757,18 +788,26 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
         print("\nManifest:")
         _validate_manifest(manifest, zip_names, result, strict)
 
+        crate = None
         if CRATE_METADATA in zip_names:
             print(f"\n{CRATE_METADATA} (MAVA profile):")
-            _validate_crate(zf, result, strict)
+            crate = _validate_crate(zf, result, strict)
 
         print("\nParquet files:")
-        seen: set[str] = set()
-        for video in manifest.get("videos", []):
-            for track_name, path in video.get("files", {}).items():
-                if path in seen or path not in zip_names:
-                    continue
-                seen.add(path)
-                track_def = manifest.get("tracks", {}).get(track_name, {})
-                _validate_parquet(zf, path, track_def, video, result)
+        if CRATE_METADATA in zip_names:
+            # Packages with a crate: its series say which files to check, and how.
+            files = [] if crate is None else _parquet_files_in_crate(crate, zip_names, result)
+        else:
+            # Packages written before the crate existed: the manifest says.
+            files = []
+            seen: set[str] = set()
+            for video in manifest.get("videos", []):
+                for track_name, path in video.get("files", {}).items():
+                    if path in seen or path not in zip_names:
+                        continue
+                    seen.add(path)
+                    files.append((path, manifest.get("tracks", {}).get(track_name, {}), video))
+        for path, track_def, video in files:
+            _validate_parquet(zf, path, track_def, video, result)
 
     return result

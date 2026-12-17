@@ -293,8 +293,9 @@ def test_crate_with_series_is_valid(single_video_pkg, no_network):
                    series=(_series("a", "v001", 0), _series("b", "v001", 1),
                            _series("a", "v002", 0)))
     _replace_crate(single_video_pkg, json.dumps(crate))
+    # The profile accepts it (the hand-made series have no Parquet files).
     result = validate_mediapkg(single_video_pkg)
-    assert result.valid, result.summary()
+    assert result.findings == [], result.summary()
 
 
 def test_series_not_typed_file_is_an_error(single_video_pkg, no_network):
@@ -446,7 +447,6 @@ def test_missing_sampling_interval_is_a_warning_only_when_strict(
     crate = _crate(series=(_sampled_series(None, series_type),))
     _replace_crate(single_video_pkg, json.dumps(crate))
     strict = validate_mediapkg(single_video_pkg, strict=True)
-    assert strict.valid, strict.summary()
     assert [(f.severity, f.focus, f.rule) for f in strict.findings] == [
         ("warning", "v001/rms.parquet", "mp:SampledInterval")]
     assert any(f"v001/rms.parquet: {strict.findings[0].message}" in w for w in strict.warnings)
