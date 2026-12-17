@@ -321,6 +321,104 @@ mp:SeriesPositionUnique a sh:NodeShape ;
         """ ;
     ] .
 
+# ── Columns ─────────────────────────────────────────────────────────────────
+# A series lists the columns of its Parquet file in variableMeasured: one
+# PropertyValue per column, with its name, its place in the file (position)
+# and the MAVA property it holds (propertyID). The column rules target what a
+# series lists, not every PropertyValue: the package id is one too.
+
+mp:SeriesColumns a sh:NodeShape ;
+    sh:name "Series: lists its columns" ;
+    sh:target mp:SeriesTarget ;
+    sh:property [
+        sh:path     schema:variableMeasured ;
+        sh:minCount 1 ;
+        sh:message  "A series MUST list its columns in variableMeasured" ;
+    ] .
+
+mp:SeriesStartColumn a sh:NodeShape ;
+    sh:name "Series: start_seconds is the first column" ;
+    sh:target mp:SeriesTarget ;
+    sh:property [
+        sh:path schema:variableMeasured ;
+        sh:qualifiedValueShape [
+            sh:and (
+                [ sh:path schema:name ; sh:hasValue "start_seconds" ]
+                [ sh:path schema:position ; sh:hasValue 0 ]
+            )
+        ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "A series MUST have start_seconds as its first column (position 0)" ;
+    ] .
+
+mp:SeriesColumnNamesUnique a sh:NodeShape ;
+    sh:name "Series: column names unique" ;
+    sh:target mp:SeriesTarget ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "Column names MUST be unique within a series" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this schema:variableMeasured ?column, ?other .
+                ?column schema:name ?value .
+                ?other schema:name ?value .
+                FILTER(?other != ?column)
+            }
+        """ ;
+    ] .
+
+# Unique within a series; gaps are allowed, as for videos and series.
+mp:SeriesColumnPositionsUnique a sh:NodeShape ;
+    sh:name "Series: column positions unique" ;
+    sh:target mp:SeriesTarget ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "Column positions MUST be unique within a series" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this schema:variableMeasured ?column, ?other .
+                ?column schema:position ?value .
+                ?other schema:position ?value .
+                FILTER(?other != ?column)
+            }
+        """ ;
+    ] .
+
+mp:ColumnName a sh:NodeShape ;
+    sh:name "Column: exactly one name" ;
+    sh:targetObjectsOf schema:variableMeasured ;
+    sh:property [
+        sh:path     schema:name ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message  "A column MUST have exactly one name (the Parquet column name)" ;
+    ] .
+
+mp:ColumnPosition a sh:NodeShape ;
+    sh:name "Column: position is an integer >= 0" ;
+    sh:targetObjectsOf schema:variableMeasured ;
+    sh:property [
+        sh:path         schema:position ;
+        sh:minCount     1 ;
+        sh:maxCount     1 ;
+        sh:datatype     xsd:integer ;
+        sh:minInclusive 0 ;
+        sh:message      "A column MUST have exactly one position, an integer >= 0 (its place in the Parquet file)" ;
+    ] .
+
+mp:ColumnPropertyID a sh:NodeShape ;
+    sh:name "Column: propertyID is an IRI" ;
+    sh:targetObjectsOf schema:variableMeasured ;
+    sh:property [
+        sh:path     schema:propertyID ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message  "A column MUST have exactly one propertyID, the IRI of the MAVA property it holds" ;
+    ] .
+
 # ── Sampled series ──────────────────────────────────────────────────────────
 # ObservationSeries and RegionSeries hold samples taken at a regular interval.
 

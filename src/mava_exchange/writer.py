@@ -16,13 +16,16 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Self
+from urllib.parse import quote
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from .crate import (
+    COLUMN_PROPERTIES,
     CRATE_METADATA,
+    DIMENSION_PROPERTY,
     MAVA_CONTEXT,
     PARQUET_MEDIA_TYPE,
     PROFILE_IRI,
@@ -311,11 +314,13 @@ class MediaPackageWriter:
         license_ref, license_entity = _license_entity(self.license)
         videos = [_video_entity(video_id, meta, position)
                   for position, (video_id, meta) in enumerate(self._videos.items())]
-        series = [
-            _series_entity(self._tracks[track_name], video_id, path, len(parquet[path]), position)
-            for video_id, paths in files_map.items()
-            for position, (track_name, path) in enumerate(paths.items())
-        ]
+        series: list[dict[str, Any]] = []
+        series_and_columns: list[dict[str, Any]] = []   # each series, then its columns
+        for video_id, paths in files_map.items():
+            for position, (track_name, path) in enumerate(paths.items()):
+                track = self._tracks[track_name]
+                series.append(_series_entity(track, video_id, path, len(parquet[path]), position))
+                series_and_columns += [series[-1], *_column_entities(track, video_id)]
         root: dict[str, Any] = {
             "@id": "./",
             "@type": "Dataset",
@@ -354,7 +359,7 @@ class MediaPackageWriter:
                 },
                 license_entity,
                 *videos,
-                *series,
+                *series_and_columns,
             ],
         }
 
@@ -486,11 +491,43 @@ def _series_entity(
         "encodingFormat": PARQUET_MEDIA_TYPE,
         "contentSize": str(size),
         "about": {"@id": f"#{video_id}"},
+        "variableMeasured": _one_or_list(
+            [{"@id": _column_id(video_id, track.name, column)} for column in track.columns]),
     }
     interval = getattr(track, "sampling_interval", None)
     if interval is not None:
         series["samplingInterval"] = float(interval)
     return series
+
+
+def _column_entities(track: Track, video_id: str) -> list[dict[str, Any]]:
+    """
+    The Parquet columns of a track of one video, as PropertyValue entities.
+
+    ``position`` is the column's 0-based place in the Parquet file;
+    ``propertyID`` the MAVA property the column holds (by series type).
+    """
+    properties = COLUMN_PROPERTIES[track.type]
+    return [
+        {
+            "@id": _column_id(video_id, track.name, column),
+            "@type": "PropertyValue",
+            "name": column,
+            "position": position,
+            "propertyID": {"@id": properties.get(column, DIMENSION_PROPERTY)},
+        }
+        for position, column in enumerate(track.columns)
+    ]
+
+
+def _column_id(video_id: str, track_name: str, column: str) -> str:
+    """
+    The @id of a column: #<video_id>/<track name>/<column>.
+
+    Video ids and track names are safe names; a column name may be any text,
+    so it is percent-encoded.
+    """
+    return f"#{video_id}/{track_name}/{quote(column, safe='')}"
 
 
 def _check_safe_name(what: str, value: str) -> None:

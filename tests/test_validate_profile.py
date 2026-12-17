@@ -28,10 +28,22 @@ def _video(video_id: str = "v001", position: object = 0) -> dict:
     return video
 
 
+def _column(column_id: str, name: str = "start_seconds", position: int = 0,
+            property_id: str = "mava:startTime") -> dict:
+    """A column (PropertyValue) entity, by default start_seconds as mava:startTime."""
+    return {"@id": column_id, "@type": "PropertyValue", "name": name, "position": position,
+            "propertyID": {"@id": property_id}}
+
+
 def _series(name: str = "transcript", video_id: str = "v001", position: object = 0) -> dict:
-    """An AnnotationSeries File <video_id>/<name>.parquet (position None: without)."""
+    """
+    An AnnotationSeries File <video_id>/<name>.parquet (position None: without).
+
+    It lists one column, #<video_id>/<name>/start_seconds, which _crate adds.
+    """
     series = {"@id": f"{video_id}/{name}.parquet", "@type": ["File", "AnnotationSeries"],
-              "name": name, "about": {"@id": f"#{video_id}"}}
+              "name": name, "about": {"@id": f"#{video_id}"},
+              "variableMeasured": {"@id": f"#{video_id}/{name}/start_seconds"}}
     if position is not None:
         series["position"] = position
     return series
@@ -48,12 +60,14 @@ def _sampled_series(interval: object = 0.5, series_type: str = "ObservationSerie
 def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
            licensed: bool = True, videos: tuple[dict, ...] = (_video(),),
            about: list[dict] | None = None, series: tuple[dict, ...] = (),
-           has_part: list[dict] | None = None) -> dict:
+           has_part: list[dict] | None = None,
+           columns: tuple[dict, ...] | None = None) -> dict:
     """
     A minimal crate: metadata descriptor, root data entity, package id, videos and series.
 
     The root is about all videos, or about ``about`` when given; its hasPart
-    lists all series, or ``has_part`` when given.
+    lists all series, or ``has_part`` when given. Each series gets its
+    start_seconds column, or the crate has ``columns`` when given.
     """
     root = {"@id": "./", "@type": "Dataset", "identifier": {"@id": "#package-id"}}
     if conforms:
@@ -79,6 +93,8 @@ def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
         {"@id": "#package-id", "@type": "PropertyValue", "value": uuid_value},
         *videos,
         *series,
+        *(columns if columns is not None else
+          tuple(_column(s["variableMeasured"]["@id"]) for s in series)),
     ]
     return {"@context": [RO_CRATE_CONTEXT, MAVA_CONTEXT], "@graph": graph}
 
@@ -454,3 +470,69 @@ def test_broken_shapes_raise_instead_of_blaming_the_package(
     """)
     with pytest.raises(RuntimeError, match="MAVA profile shapes are broken"):
         validate_mediapkg(single_video_pkg)
+
+
+SERIES = "v001/transcript.parquet"
+
+
+def _columns_found(pkg, columns: tuple[dict, ...],
+                   series: dict | None = None) -> set[tuple[str, str]]:
+    """Validate a crate with one series listing these columns: the (entity, rule) found."""
+    series = series or {**_series(), "variableMeasured": [{"@id": c["@id"]} for c in columns]}
+    _replace_crate(pkg, json.dumps(_crate(series=(series,), columns=columns)))
+    return _found(validate_mediapkg(pkg))
+
+
+def test_series_with_several_columns_is_valid(single_video_pkg, no_network):
+    """start_seconds first, the others in any JSON order, positions with a gap: valid."""
+    columns = (_column("#c/annotations", "annotations", 3, "mava:stringValue"),
+               _column("#c/start_seconds"),
+               _column("#c/end_seconds", "end_seconds", 1, "mava:endTime"))
+    assert _columns_found(single_video_pkg, columns) == set()
+
+
+def test_series_without_columns_is_an_error(single_video_pkg, no_network):
+    """A series that lists no columns is an error on the series."""
+    series = {k: v for k, v in _series().items() if k != "variableMeasured"}
+    assert (SERIES, "mp:SeriesColumns") in _columns_found(single_video_pkg, (), series)
+
+
+@pytest.mark.parametrize("columns", [
+    (_column("#c/score", "score", 0, "mava:numericValue"),),
+    (_column("#c/score", "score", 0, "mava:numericValue"),
+     _column("#c/start_seconds", position=1)),
+])
+def test_series_whose_first_column_is_not_start_seconds_is_an_error(
+        single_video_pkg, no_network, columns):
+    """start_seconds missing, or not at position 0: an error on the series."""
+    assert (SERIES, "mp:SeriesStartColumn") in _columns_found(single_video_pkg, columns)
+
+
+def test_duplicate_column_names_are_an_error(single_video_pkg, no_network):
+    """Two columns with the same name in one series: an error on the series."""
+    columns = (_column("#c/start_seconds"), _column("#c/again", position=1))
+    assert (SERIES, "mp:SeriesColumnNamesUnique") in _columns_found(single_video_pkg, columns)
+
+
+def test_duplicate_column_positions_are_an_error(single_video_pkg, no_network):
+    """Two columns at the same position in one series: an error on the series."""
+    columns = (_column("#c/start_seconds"), _column("#c/end_seconds", "end_seconds", 0))
+    assert (SERIES, "mp:SeriesColumnPositionsUnique") in _columns_found(single_video_pkg, columns)
+
+
+@pytest.mark.parametrize(("key", "value", "rule"), [
+    ("name", None, "mp:ColumnName"),
+    ("position", None, "mp:ColumnPosition"),
+    ("position", -1, "mp:ColumnPosition"),
+    ("position", "1", "mp:ColumnPosition"),
+    ("position", 1.5, "mp:ColumnPosition"),
+    ("propertyID", None, "mp:ColumnPropertyID"),
+    ("propertyID", "endTime", "mp:ColumnPropertyID"),
+])
+def test_column_without_name_position_or_property_is_an_error(
+        single_video_pkg, no_network, key, value, rule):
+    """A column needs one name, one integer position >= 0 and one propertyID IRI (None: left out)."""
+    column = _column("#c/end_seconds", "end_seconds", 1, "mava:endTime")
+    column = {k: v for k, v in {**column, key: value}.items() if v is not None}
+    columns = (_column("#c/start_seconds"), column)
+    assert ("#c/end_seconds", rule) in _columns_found(single_video_pkg, columns)
