@@ -25,8 +25,6 @@
 .ruff_cache
 # Python Cache
 __pycache*
-# Hypothesis example database
-.hypothesis
 # pytest coverage data
 .coverage
 .coverage.*

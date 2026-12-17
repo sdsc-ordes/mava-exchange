@@ -53,16 +53,16 @@ Use these statuses:
 - **⚠ Partial** — implementation partially satisfies the clause
 - **? Unclear** — spec is ambiguous; note the ambiguity
 
-### 4. Check the roundtrip property tests
+### 4. Check the tests
 
-Verify that `tests/test_roundtrip.py` has coverage for the changed behaviour:
+Verify that the tests cover the changed behaviour:
 
-- Is there a hypothesis strategy that generates inputs exercising the changed
-  code path?
-- Does the `validate_mediapkg` oracle catch the type of error that the changed
-  code path could introduce?
+- Is there a test that exercises the changed code path (a written package, or a
+  hand-made crate in `tests/test_validate_profile.py`)?
+- Does `validate_mediapkg` catch the type of error that the changed code path
+  could introduce?
 
-If not, note what strategy or test is missing.
+If not, note what test is missing.
 
 ### 5. Report
 

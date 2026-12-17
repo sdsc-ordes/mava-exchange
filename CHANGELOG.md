@@ -157,6 +157,9 @@ and this project adheres to
   `just examples::check` rebuilds input and corpus and fails if they differ from
   what is committed. The extractor now also generates `tool_data_model` and
   finds result blobs by type, so it works on fresh TIBAVA exports.
+- The hypothesis property tests (random packages per track type) are removed,
+  and `hypothesis` is no longer a dev dependency. Every track type keeps its
+  example roundtrip tests, and `just test` runs in less than half the time.
 
 ## [0.3.0] - 2026-12-07
 
