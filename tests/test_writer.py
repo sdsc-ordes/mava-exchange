@@ -590,6 +590,66 @@ class TestWriterCrateParents:
             URIRef(base + "v001/shots.parquet")]
 
 
+class TestWriterCrateDerivation:
+    """derivedFrom and derivationMethod in ro-crate-metadata.json: sources in the same video."""
+
+    def test_sources_are_a_list_of_files_in_the_same_video(self, tmp_path, transcript_df):
+        """Each video's series points to its sources in that video, as a list even for one."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            for video_id in ("v001", "v002"):
+                w.add_video(video_id, f"https://example.org/{video_id}.mp4")
+                w.add_track(video_id, _shots(), transcript_df)
+                w.add_track(video_id, _shots(name="scenes", derived_from=["shots"],
+                                             method="merge"), transcript_df)
+        entities = _crate_entities(path)
+        assert entities["v001/scenes.parquet"]["derivedFrom"] == [{"@id": "v001/shots.parquet"}]
+        assert entities["v002/scenes.parquet"]["derivedFrom"] == [{"@id": "v002/shots.parquet"}]
+        assert entities["v001/scenes.parquet"]["derivationMethod"] == "merge"
+        assert "derivedFrom" not in entities["v001/shots.parquet"]
+        assert "derivationMethod" not in entities["v001/shots.parquet"]
+
+    def test_source_not_added_to_the_same_video_is_refused(self, tmp_path, transcript_df):
+        """A source added only to another video cannot be referred to: the writer raises."""
+        path = tmp_path / "x.mediapkg"
+        refused = pytest.raises(ValueError,
+                                match="its source 'shots' is not added to video 'v002'")
+        with refused, MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_video("v002", "https://example.org/v002.mp4")
+            w.add_track("v001", _shots(), transcript_df)
+            w.add_track("v002", _shots(name="scenes", derived_from=["shots"], method="merge"),
+                        transcript_df)
+
+    def test_method_without_sources_is_written(self, tmp_path, transcript_df):
+        """A method alone is written as it is, without derivedFrom."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", _shots(method="manual"), transcript_df)
+        series = _crate_entities(path)["v001/shots.parquet"]
+        assert series["derivationMethod"] == "manual"
+        assert "derivedFrom" not in series
+
+    def test_derivation_is_mava_terms_in_the_graph(self, tmp_path, transcript_df):
+        """derivedFrom and derivationMethod expand to their MAVA terms."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", _shots(), transcript_df)
+            w.add_track("v001", _shots(name="scenes", derived_from=["shots"], method="merge"),
+                        transcript_df)
+        with zipfile.ZipFile(path) as zf:
+            crate = json.loads(zf.read("ro-crate-metadata.json"))
+        base = "https://example.org/package/"
+        graph = crate_graph(crate, base=base)
+        scenes = URIRef(base + "v001/scenes.parquet")
+        assert list(graph.objects(scenes, URIRef(MAVA_NS + "derivedFrom"))) == [
+            URIRef(base + "v001/shots.parquet")]
+        assert list(graph.objects(scenes, URIRef(MAVA_NS + "derivationMethod"))) == [
+            Literal("merge")]
+
+
 #: Names that are not safe as folder or file names in the ZIP.
 UNSAFE_NAMES = ["News", "news 1", "a/b", "../x", ".hidden", "-x", "ä", ""]
 

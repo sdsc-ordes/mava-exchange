@@ -342,14 +342,14 @@ def test_dangling_parent_is_rejected(tmp_path):
 
 
 def test_dangling_derived_from_is_rejected(tmp_path):
-    track = AnnotationSeries(
-        name="child", description="Bad provenance",
-        derived_from=["ghost"], method="argmax",
-    )
+    # The writer refuses a source that is not in the package (see test_writer),
+    # so the manifest of a written package is edited to name one.
+    track = AnnotationSeries(name="child", description="Bad provenance", method="argmax")
     pkg = tmp_path / "bad.mediapkg"
     with MediaPackageWriter(pkg, description="Bad derived_from", license=TEST_LICENSE) as w:
         w.add_video("v1", "https://example.org/v1.mp4")
         w.add_track("v1", track, _interval_df())
+    _rewrite_manifest(pkg, lambda m: m["tracks"]["child"].update(derived_from=["ghost"]))
     result = validate_mediapkg(pkg)
     assert not result.valid
     assert any("derived_from 'ghost'" in e for e in result.errors)
@@ -368,6 +368,7 @@ def test_derived_from_without_method_is_rejected(tmp_path):
     result = validate_mediapkg(pkg)
     assert not result.valid
     assert any("'method' is required" in e for e in result.errors)
+    assert ("v1/child.parquet", "mp:SeriesMethod") in {(f.focus, f.rule) for f in result.findings}
 
 
 def test_parent_cycle_is_rejected(tmp_path):

@@ -96,6 +96,13 @@ and this project adheres to
   checks that a series has at most one parent, that the parent is a series of
   the same video, that the parents never lead back to a series (no cycle), and
   that series names are unique within a video.
+- A series in `ro-crate-metadata.json` names the series it is computed from
+  (`derivedFrom`, always a list of files in the same video) and how
+  (`derivationMethod`). The writer raises an error when a track's source is not
+  added to the same video. `mediapkg-validate` checks that the sources are
+  series of the same video, that a series with sources has exactly one non-empty
+  method, and that the sources never lead back to a series (no cycle). A method
+  without sources is accepted.
 
 ### Fixed
 

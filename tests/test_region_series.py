@@ -69,7 +69,11 @@ def test_relationship_fields_roundtrip(tmp_path):
         "end_seconds": [2.0, 4.0],
         "annotations": ["Close-Up", "Long Shot"],
     })
-    pkg = _write(tmp_path / "h.mediapkg", {}, (shots, interval), (shot_sizes, sizes))
+    # The source tracks are in the same video, as the writer requires.
+    close_up = AnnotationSeries(name="close_up", description="Close-up shots")
+    long_shot = AnnotationSeries(name="long_shot", description="Long shots")
+    pkg = _write(tmp_path / "h.mediapkg", {}, (shots, interval), (shot_sizes, sizes),
+                 (close_up, interval), (long_shot, interval))
 
     with MediaPackageReader(pkg) as r:
         parent = r.track_def("shots")

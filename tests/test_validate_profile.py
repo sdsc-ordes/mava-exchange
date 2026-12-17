@@ -707,3 +707,58 @@ def test_duplicate_series_names_in_a_video_are_an_error(single_video_pkg, no_net
                    series=(_series("a"), twin, _series("a", "v002")))
     assert _series_found(single_video_pkg, crate, "mp:SeriesNamesUnique") == [
         "v001/a.parquet", "v001/a-twin.parquet"]
+
+
+def _derived(name: str, *sources: str, position: int = 1, **fields) -> dict:
+    """Series <name> of v001 derived from the given source @ids (by argmax, unless overridden)."""
+    return {**_series(name, position=position),
+            "derivedFrom": [{"@id": source} for source in sources],
+            "derivationMethod": "argmax", **fields}
+
+
+def test_series_derived_from_a_series_of_the_same_video_is_valid(single_video_pkg, no_network):
+    """Sources in the same video and one method: valid, even with strict."""
+    crate = _crate(series=(_series("a"), _series("b", position=1),
+                           _derived("c", "v001/a.parquet", "v001/b.parquet", position=2)))
+    _replace_crate(single_video_pkg, json.dumps(crate))
+    assert validate_mediapkg(single_video_pkg, strict=True).findings == []
+
+
+@pytest.mark.parametrize("source", ["v002/a.parquet", "#ghost", "./"])
+def test_source_that_is_not_a_series_of_the_same_video_is_an_error(
+        single_video_pkg, no_network, source):
+    """A series of another video, an undescribed entity, or the root: not a source."""
+    crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
+                   series=(_series("a"), _derived("b", source), _series("a", "v002")))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesSourceSameVideo") == [
+        "v001/b.parquet"]
+
+
+@pytest.mark.parametrize("method", [None, "", ["argmax", "mean"]])
+def test_sources_without_exactly_one_method_are_an_error(
+        single_video_pkg, no_network, method):
+    """Sources need one non-empty method: missing, empty, or two are errors."""
+    derived = _derived("b", "v001/a.parquet", derivationMethod=method)
+    if method is None:
+        del derived["derivationMethod"]
+    crate = _crate(series=(_series("a"), derived))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesMethod") == ["v001/b.parquet"]
+
+
+def test_method_without_sources_is_valid(single_video_pkg, no_network):
+    """A method alone is accepted, even with strict."""
+    crate = _crate(series=({**_series("a"), "derivationMethod": "manual"},))
+    _replace_crate(single_video_pkg, json.dumps(crate))
+    assert validate_mediapkg(single_video_pkg, strict=True).findings == []
+
+
+def test_cycle_of_sources_is_an_error(single_video_pkg, no_network):
+    """a from b and b from a, and d from itself, are reported; c from a is not."""
+    crate = _crate(series=(
+        _derived("a", "v001/b.parquet", position=0),
+        _derived("b", "v001/a.parquet", position=1),
+        _derived("c", "v001/a.parquet", position=2),
+        _derived("d", "v001/d.parquet", position=3),
+    ))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesDerivationNoCycle") == [
+        "v001/a.parquet", "v001/b.parquet", "v001/d.parquet"]
