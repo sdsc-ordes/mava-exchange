@@ -28,22 +28,55 @@ def _video(video_id: str = "v001", position: object = 0) -> dict:
     return video
 
 
+#: The columns a hand-written series of each type lists: the required ones.
+_COLUMNS = {
+    "AnnotationSeries": ("start_seconds", "end_seconds", "annotations"),
+    "AnnotationListSeries": ("start_seconds", "end_seconds", "annotations"),
+    "ObservationSeries": ("start_seconds", "score"),
+    "RegionSeries": ("start_seconds", "x", "cluster_id", "label"),
+}
+#: The propertyID of a column by name (the rules do not check which one).
+_PROPERTIES = {"start_seconds": "mava:startTime", "end_seconds": "mava:endTime",
+               "annotations": "mava:stringValue", "x": "mava:x",
+               "cluster_id": "mava:clusterId", "label": "mava:identityLabel"}
+#: The dimension columns among them.
+_DIMENSIONS = {"score", "x"}
+
+
 def _column(column_id: str, name: str = "start_seconds", position: int = 0,
-            property_id: str = "mava:startTime") -> dict:
-    """A column (PropertyValue) entity, by default start_seconds as mava:startTime."""
-    return {"@id": column_id, "@type": "PropertyValue", "name": name, "position": position,
-            "propertyID": {"@id": property_id}}
-
-
-def _series(name: str = "transcript", video_id: str = "v001", position: object = 0) -> dict:
+            property_id: str = "mava:startTime", dimension: bool = False) -> dict:
     """
-    An AnnotationSeries File <video_id>/<name>.parquet (position None: without).
+    A column (PropertyValue) entity, by default start_seconds as mava:startTime.
 
-    It lists one column, #<video_id>/<name>/start_seconds, which _crate adds.
+    A dimension column is also typed Dimension, with a description.
     """
-    series = {"@id": f"{video_id}/{name}.parquet", "@type": ["File", "AnnotationSeries"],
-              "name": name, "about": {"@id": f"#{video_id}"},
-              "variableMeasured": {"@id": f"#{video_id}/{name}/start_seconds"}}
+    column = {"@id": column_id, "@type": "PropertyValue", "name": name, "position": position,
+              "propertyID": {"@id": property_id}}
+    if dimension:
+        column["@type"] = ["PropertyValue", "Dimension"]
+        column["description"] = f"The {name}"
+    return column
+
+
+def _default_column(column_id: str, position: int) -> dict:
+    """The column entity for an @id #<video>/<series>/<column name> that _series lists."""
+    name = column_id.rsplit("/", 1)[-1]
+    return _column(column_id, name, position, _PROPERTIES.get(name, "mava:numericValue"),
+                   dimension=name in _DIMENSIONS)
+
+
+def _series(name: str = "transcript", video_id: str = "v001", position: object = 0,
+            series_type: str = "AnnotationSeries") -> dict:
+    """
+    A series File <video_id>/<name>.parquet with a description (position None: without).
+
+    It lists the required columns of its type as #<video_id>/<name>/<column>;
+    _crate adds their entities.
+    """
+    series = {"@id": f"{video_id}/{name}.parquet", "@type": ["File", series_type],
+              "name": name, "description": f"The {name} track", "about": {"@id": f"#{video_id}"},
+              "variableMeasured": [{"@id": f"#{video_id}/{name}/{column}"}
+                                   for column in _COLUMNS[series_type]]}
     if position is not None:
         series["position"] = position
     return series
@@ -51,7 +84,7 @@ def _series(name: str = "transcript", video_id: str = "v001", position: object =
 
 def _sampled_series(interval: object = 0.5, series_type: str = "ObservationSeries") -> dict:
     """A sampled series File v001/rms.parquet with that samplingInterval (None: without)."""
-    series = {**_series("rms"), "@type": ["File", series_type]}
+    series = _series("rms", series_type=series_type)
     if interval is not None:
         series["samplingInterval"] = interval
     return series
@@ -66,8 +99,8 @@ def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
     A minimal crate: metadata descriptor, root data entity, package id, videos and series.
 
     The root is about all videos, or about ``about`` when given; its hasPart
-    lists all series, or ``has_part`` when given. Each series gets its
-    start_seconds column, or the crate has ``columns`` when given.
+    lists all series, or ``has_part`` when given. Each series gets the
+    columns it lists (see _default_column), or the crate has ``columns`` when given.
     """
     root = {"@id": "./", "@type": "Dataset", "identifier": {"@id": "#package-id"}}
     if conforms:
@@ -94,7 +127,8 @@ def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
         *videos,
         *series,
         *(columns if columns is not None else
-          tuple(_column(s["variableMeasured"]["@id"]) for s in series)),
+          tuple(_default_column(ref["@id"], position) for s in series
+                for position, ref in enumerate(s.get("variableMeasured", [])))),
     ]
     return {"@context": [RO_CRATE_CONTEXT, MAVA_CONTEXT], "@graph": graph}
 
@@ -536,3 +570,94 @@ def test_column_without_name_position_or_property_is_an_error(
     column = {k: v for k, v in {**column, key: value}.items() if v is not None}
     columns = (_column("#c/start_seconds"), column)
     assert ("#c/end_seconds", rule) in _columns_found(single_video_pkg, columns)
+
+
+def _without_column(series: dict, column: str) -> dict:
+    """The series, not listing that column."""
+    return {**series, "variableMeasured": [ref for ref in series["variableMeasured"]
+                                           if not ref["@id"].endswith(f"/{column}")]}
+
+
+def _series_rules(pkg, series: dict, *, strict: bool = False) -> set[tuple[str, str, str]]:
+    """Validate a crate with this one series: the (severity, entity, rule) found."""
+    _replace_crate(pkg, json.dumps(_crate(series=(series,))))
+    return {(f.severity, f.focus, f.rule) for f in validate_mediapkg(pkg, strict=strict).findings}
+
+
+@pytest.mark.parametrize("series_type", list(_COLUMNS))
+def test_series_with_the_required_columns_is_valid(single_video_pkg, no_network, series_type):
+    """Each series type with its required columns gives no finding, also when strict."""
+    series = _series(series_type=series_type)
+    if series_type in ("ObservationSeries", "RegionSeries"):
+        series["samplingInterval"] = 0.5
+    assert _series_rules(single_video_pkg, series, strict=True) == set()
+
+
+@pytest.mark.parametrize("description", [None, ["One", "Two"]])
+def test_series_without_exactly_one_description_is_an_error(
+        single_video_pkg, no_network, description):
+    """A series without a description, or with two, is an error on the series."""
+    series = {k: v for k, v in _series().items() if k != "description"}
+    if description is not None:
+        series["description"] = description
+    assert _series_rules(single_video_pkg, series) == {
+        ("error", SERIES, "mp:SeriesDescription")}
+
+
+@pytest.mark.parametrize(("series_type", "column", "rule"), [
+    ("AnnotationSeries", "end_seconds", "mp:IntervalEndColumn"),
+    ("AnnotationSeries", "annotations", "mp:IntervalAnnotationsColumn"),
+    ("AnnotationListSeries", "end_seconds", "mp:IntervalEndColumn"),
+    ("AnnotationListSeries", "annotations", "mp:IntervalAnnotationsColumn"),
+    ("RegionSeries", "cluster_id", "mp:RegionClusterColumn"),
+    ("RegionSeries", "label", "mp:RegionLabelColumn"),
+    ("RegionSeries", "x", "mp:SampledDimensionColumn"),
+    ("ObservationSeries", "score", "mp:SampledDimensionColumn"),
+])
+def test_series_without_a_required_column_is_an_error(
+        single_video_pkg, no_network, series_type, column, rule):
+    """A series that does not list a column its type requires: an error on the series."""
+    series = _without_column(_series(series_type=series_type), column)
+    assert _series_rules(single_video_pkg, series) == {("error", SERIES, rule)}
+
+
+def _dimension(**change) -> tuple[dict, ...]:
+    """The columns of an ObservationSeries v001/rms: start_seconds and a changed score."""
+    score = _column("#v001/rms/score", "score", 1, "mava:numericValue", dimension=True)
+    score = {k: v for k, v in {**score, **change}.items() if v is not None}
+    return _column("#v001/rms/start_seconds", property_id="mava:atTime"), score
+
+
+def _dimension_rules(pkg, columns: tuple[dict, ...], *, strict: bool = False) -> set:
+    """Validate a crate with an ObservationSeries with these columns: (severity, entity, rule)."""
+    _replace_crate(pkg, json.dumps(_crate(series=(_sampled_series(),), columns=columns)))
+    return {(f.severity, f.focus, f.rule) for f in validate_mediapkg(pkg, strict=strict).findings}
+
+
+def test_dimension_without_description_is_a_warning_only_when_strict(
+        single_video_pkg, no_network):
+    """A dimension SHOULD have a description: a warning when strict, else nothing."""
+    columns = _dimension(description=None)
+    assert _dimension_rules(single_video_pkg, columns, strict=True) == {
+        ("warning", "#v001/rms/score", "mp:DimensionDescription")}
+    assert _dimension_rules(single_video_pkg, columns) == set()
+
+
+@pytest.mark.parametrize("value", [0, 0.5, -3])
+def test_dimension_range_with_numbers_is_valid(single_video_pkg, no_network, value):
+    """minValue and maxValue may be integers or decimals."""
+    columns = _dimension(minValue=value, maxValue=value + 1)
+    assert _dimension_rules(single_video_pkg, columns) == set()
+
+
+@pytest.mark.parametrize(("field", "value", "rule"), [
+    ("minValue", "low", "mp:DimensionMinValue"),
+    ("minValue", [0, 0.1], "mp:DimensionMinValue"),
+    ("maxValue", "high", "mp:DimensionMaxValue"),
+    ("maxValue", [1, 2], "mp:DimensionMaxValue"),
+])
+def test_dimension_range_that_is_not_one_number_is_an_error(
+        single_video_pkg, no_network, field, value, rule):
+    """A minValue / maxValue that is text, or given twice, is an error on the dimension."""
+    columns = _dimension(**{field: value})
+    assert _dimension_rules(single_video_pkg, columns) == {("error", "#v001/rms/score", rule)}

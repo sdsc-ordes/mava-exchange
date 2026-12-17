@@ -26,7 +26,8 @@ PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 #: Terms the MAVA profile adds to the RO-Crate context. frameRate reuses the
 #: W3C Ontology for Media Resources; it is a decimal, so the writer writes it
 #: as a string ("29.97"), which every JSON-LD parser reads as a valid decimal.
-#: The series classes and samplingInterval are MAVA ontology terms.
+#: The series classes, samplingInterval, Dimension (the type of a dimension
+#: column) and valueRange (a value range given as text) are MAVA ontology terms.
 MAVA_CONTEXT = {
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "ma": "http://www.w3.org/ns/ma-ont#",
@@ -37,6 +38,8 @@ MAVA_CONTEXT = {
     "ObservationSeries": "mava:ObservationSeries",
     "RegionSeries": "mava:RegionSeries",
     "samplingInterval": {"@id": "mava:samplingInterval", "@type": "xsd:double"},
+    "Dimension": "mava:Dimension",
+    "valueRange": "mava:valueRange",
 }
 
 #: The MAVA property a fixed column holds, per series type: the column's
