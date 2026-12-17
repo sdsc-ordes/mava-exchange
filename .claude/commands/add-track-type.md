@@ -63,21 +63,14 @@ constraints), add a `_check_<type>` function in `validate.py` and call it from
 Only add a check if it enforces something the spec requires. Do not add
 defensive checks for things that "might be nice."
 
-### 5. Add a hypothesis strategy and roundtrip tests
+### 5. Add roundtrip tests
 
-In `tests/test_roundtrip.py`:
+In a test file for the new type (see `tests/test_region_series.py`,
+`tests/test_annotation_list_series.py`), with an example track and DataFrame as
+fixtures in `tests/conftest.py`:
 
-1. Add a `@st.composite` strategy `<type_name>_with_data(draw)` following the
-   pattern of the existing strategies (see `observation_series_with_data`,
-   `annotation_series_with_data`).
-
-2. Add two property tests:
-   - `test_<type_name>_roundtrip_clean` — write → `validate_mediapkg` → no
-     errors
-   - `test_<type_name>_roundtrip_fidelity` — write → read → DataFrame matches
-
-Use
-`@settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.too_slow])`.
+- write → `validate_mediapkg` → no errors
+- write → read → DataFrame matches
 
 ### 6. Run the guard layers
 
@@ -94,8 +87,7 @@ Do not declare the task done until all three pass.
 - [ ] New class follows the `@dataclass` conventions in `tracks.py`
 - [ ] `type` literal is in `KNOWN_TRACK_TYPES` in `validate.py`
 - [ ] Exported from `__init__.py` and in `__all__`
-- [ ] Hypothesis strategy generates valid DataFrames (no manual construction)
-- [ ] Both roundtrip property tests pass
+- [ ] Both roundtrip tests pass
 - [ ] `just test` passes with coverage gate
 - [ ] `just lint` and `just typecheck` pass clean
 - [ ] If a new ontology term is needed: flagged for human review, not added

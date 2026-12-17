@@ -49,7 +49,7 @@ flowchart TD
     subgraph CI["CI: each a separate job, all must pass"]
         lint["Ruff, incl. Bandit security rules<br/>just lint"]
         mypy["mypy strict<br/>just typecheck"]
-        test["pytest + hypothesis, 85% coverage<br/>just test"]
+        test["pytest, 85% coverage<br/>just test"]
         audit["pip-audit<br/>just audit"]
         build["package build<br/>just build"]
     end
@@ -57,13 +57,12 @@ flowchart TD
     oracle[("validate_mediapkg()<br/>spec oracle")]
 
     change --> lint & mypy & test & audit & build
-    test <-->|"generated packages must pass"| oracle
+    test <-->|"written packages must pass"| oracle
 ```
 
-The roundtrip property tests in `tests/test_roundtrip.py` generate random
-packages and check them with `validate_mediapkg`: if a change to the writer
-breaks the format, they fail. Weakening the validator would weaken every test
-that relies on it, so its checks are only ever tightened.
+The tests write packages and check them with `validate_mediapkg`: if a change to
+the writer breaks the format, they fail. Weakening the validator would weaken
+every test that relies on it, so its checks are only ever tightened.
 
 ## Commit Convention
 

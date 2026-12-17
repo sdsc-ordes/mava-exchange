@@ -90,7 +90,8 @@ Use `/project:add-track-type` — it encodes the complete safe workflow:
 1. Check the ontology (`spec/mava.ttl`) for existing patterns
 2. Add the class to `tracks.py` following the dataclass conventions
 3. Export from `__init__.py`
-4. Add a hypothesis strategy + roundtrip test in `tests/test_roundtrip.py`
+4. Add a roundtrip test: write → `validate_mediapkg` → no errors, and write →
+   read → DataFrame matches
 5. Run `just test` — must pass before done
 6. Flag if a new ontology term is needed
 
@@ -102,10 +103,9 @@ Use `/project:check-spec-compliance` on any PR touching `writer.py`,
 ## Correctness oracle
 
 `validate_mediapkg(path)` (in `validate.py`) is the ground truth for what a
-valid `.mediapkg` looks like. The roundtrip property tests in
-`tests/test_roundtrip.py` use it as the oracle. If you change the validator, run
-the full test suite — any regression in the property tests means a format
-contract was broken.
+valid `.mediapkg` looks like. The tests check written packages with it. If you
+change the validator, run the full test suite — a test that now fails means a
+format contract was broken.
 
 ## Conventions
 

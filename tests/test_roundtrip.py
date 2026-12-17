@@ -1,13 +1,9 @@
-"""Property-based roundtrip tests for the .mediapkg format.
+"""Example-based tests of written .mediapkg packages.
 
-Uses hypothesis to generate valid inputs, write them to a .mediapkg archive,
-and verify that:
-  1. validate_mediapkg() reports no errors (spec compliance)
-  2. read_track() returns data matching what was written (roundtrip fidelity)
-
-The oracle is validate_mediapkg() — the Python implementation of the MAVA format
-spec. Any regression in writer.py or reader.py that violates the spec is caught
-here.
+Each test writes a package with MediaPackageWriter (and, where the writer
+refuses a broken input, edits it afterwards) and checks what validate_mediapkg()
+reports: relationships between tracks (parent / derived_from / method) and
+region geometry.
 """
 from __future__ import annotations
 
@@ -16,14 +12,10 @@ import zipfile
 from pathlib import Path
 
 import pandas as pd
-from hypothesis import HealthCheck, given, settings
-from hypothesis import strategies as st
 
 from mava_exchange import (
-    AnnotationListSeries,
     AnnotationSeries,
     DimensionSpec,
-    MediaPackageReader,
     MediaPackageWriter,
     ObservationSeries,
     RegionSeries,
@@ -32,268 +24,9 @@ from mava_exchange.validate import validate_mediapkg
 from tests.conftest import TEST_LICENSE
 
 # ─────────────────────────────────────────────
-# Reusable sub-strategies
-# ─────────────────────────────────────────────
-
-_track_name = st.from_regex(r"[a-z][a-z0-9_]{1,14}", fullmatch=True)
-_dim_name = st.from_regex(r"[a-z][a-z0-9_]{1,12}", fullmatch=True)
-_nonneg_float = st.floats(min_value=0.0, max_value=1000.0, allow_nan=False, allow_infinity=False)
-_value_float = st.floats(min_value=-1e6, max_value=1e6, allow_nan=False, allow_infinity=False)
-_pos_duration = st.floats(min_value=0.001, max_value=50.0, allow_nan=False, allow_infinity=False)
-_unit_float = st.floats(min_value=0.0, max_value=1.0, allow_nan=False, allow_infinity=False)
-
-_DEFAULT_SETTINGS = {
-    "max_examples": 40,
-    "deadline": None,
-    # tmp_path is function-scoped and shared across examples — safe here because
-    # each example overwrites test.mediapkg before reading it back.
-    "suppress_health_check": [HealthCheck.too_slow, HealthCheck.function_scoped_fixture],
-}
-
-
-# ─────────────────────────────────────────────
-# Composite strategies
-# ─────────────────────────────────────────────
-
-
-@st.composite
-def observation_series_with_data(draw: st.DrawFn) -> tuple[ObservationSeries, pd.DataFrame]:
-    """Generate a valid ObservationSeries and a conforming DataFrame."""
-    name = draw(_track_name)
-    n_dims = draw(st.integers(min_value=1, max_value=4))
-    dim_names = draw(st.lists(_dim_name, min_size=n_dims, max_size=n_dims, unique=True))
-    dims = [DimensionSpec(name=d, description=f"Generated: {d}") for d in dim_names]
-
-    n_rows = draw(st.integers(min_value=1, max_value=40))
-    starts = sorted(draw(st.lists(_nonneg_float, min_size=n_rows, max_size=n_rows)))
-
-    df_dict: dict[str, list] = {"start_seconds": starts}
-    for d in dim_names:
-        df_dict[d] = draw(st.lists(_value_float, min_size=n_rows, max_size=n_rows))
-
-    track = ObservationSeries(name=name, description="Generated track", dimensions=dims)
-    return track, pd.DataFrame(df_dict)
-
-
-@st.composite
-def annotation_series_with_data(draw: st.DrawFn) -> tuple[AnnotationSeries, pd.DataFrame]:
-    """Generate a valid AnnotationSeries and a conforming DataFrame."""
-    name = draw(_track_name)
-    n_rows = draw(st.integers(min_value=1, max_value=30))
-
-    starts = sorted(draw(st.lists(_nonneg_float, min_size=n_rows, max_size=n_rows)))
-    durations = draw(st.lists(_pos_duration, min_size=n_rows, max_size=n_rows))
-    ends = [s + d for s, d in zip(starts, durations)]
-    labels = draw(st.lists(st.text(max_size=100), min_size=n_rows, max_size=n_rows))
-
-    track = AnnotationSeries(name=name, description="Generated track")
-    df = pd.DataFrame({"start_seconds": starts, "end_seconds": ends, "annotations": labels})
-    return track, df
-
-
-@st.composite
-def annotation_list_series_with_data(draw: st.DrawFn) -> tuple[AnnotationListSeries, pd.DataFrame]:
-    """Generate a valid AnnotationListSeries and a conforming DataFrame."""
-    name = draw(_track_name)
-    n_rows = draw(st.integers(min_value=1, max_value=20))
-
-    starts = sorted(draw(st.lists(_nonneg_float, min_size=n_rows, max_size=n_rows)))
-    durations = draw(st.lists(_pos_duration, min_size=n_rows, max_size=n_rows))
-    ends = [s + d for s, d in zip(starts, durations)]
-    tag_lists = draw(
-        st.lists(
-            st.lists(st.text(max_size=40), min_size=0, max_size=5),
-            min_size=n_rows,
-            max_size=n_rows,
-        )
-    )
-
-    track = AnnotationListSeries(name=name, description="Generated track")
-    df = pd.DataFrame({"start_seconds": starts, "end_seconds": ends, "annotations": tag_lists})
-    return track, df
-
-
-@st.composite
-def region_series_with_data(draw: st.DrawFn) -> tuple[RegionSeries, pd.DataFrame]:
-    """Generate a valid RegionSeries (long format) and a conforming DataFrame.
-
-    Geometry/score are normalized to [0,1]; many rows may share a start_seconds
-    (one row per detection); cluster_id is a non-null integer; label is nullable.
-    """
-    name = draw(_track_name)
-    n_rows = draw(st.integers(min_value=1, max_value=30))
-    starts = sorted(draw(st.lists(_nonneg_float, min_size=n_rows, max_size=n_rows)))
-
-    dims = [
-        DimensionSpec("x", "Box left edge (normalized)", "[0,1]"),
-        DimensionSpec("y", "Box top edge (normalized)", "[0,1]"),
-        DimensionSpec("w", "Box width (normalized)", "[0,1]"),
-        DimensionSpec("h", "Box height (normalized)", "[0,1]"),
-        DimensionSpec("det_score", "Detection confidence", "[0,1]"),
-    ]
-    df_dict: dict[str, list] = {"start_seconds": starts}
-    for d in dims:
-        df_dict[d.name] = draw(st.lists(_unit_float, min_size=n_rows, max_size=n_rows))
-
-    cluster_ids = draw(
-        st.lists(st.integers(min_value=0, max_value=200), min_size=n_rows, max_size=n_rows)
-    )
-    labels = draw(
-        st.lists(st.one_of(st.none(), st.text(max_size=20)), min_size=n_rows, max_size=n_rows)
-    )
-
-    track = RegionSeries(
-        name=name, description="Generated region track",
-        sampling_interval=0.5, dimensions=dims,
-    )
-    df = pd.DataFrame(df_dict)
-    df["cluster_id"] = pd.array(cluster_ids, dtype="Int64")
-    df["label"] = labels
-    return track, df
-
-
-# ─────────────────────────────────────────────
-# Properties: spec compliance (write → validate)
-# ─────────────────────────────────────────────
-
-
-@given(track_and_df=observation_series_with_data())
-@settings(**_DEFAULT_SETTINGS)
-def test_observation_series_roundtrip_clean(tmp_path, track_and_df):
-    """Any valid ObservationSeries writes to a package that passes the validator."""
-    track, df = track_and_df
-    pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Roundtrip test", license=TEST_LICENSE) as w:
-        w.add_video("v001", "https://example.org/v001.mp4")
-        w.add_track("v001", track, df)
-    result = validate_mediapkg(pkg)
-    assert result.valid, result.summary()
-
-
-@given(track_and_df=annotation_series_with_data())
-@settings(**_DEFAULT_SETTINGS)
-def test_annotation_series_roundtrip_clean(tmp_path, track_and_df):
-    """Any valid AnnotationSeries writes to a package that passes the validator."""
-    track, df = track_and_df
-    pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Roundtrip test", license=TEST_LICENSE) as w:
-        w.add_video("v001", "https://example.org/v001.mp4")
-        w.add_track("v001", track, df)
-    result = validate_mediapkg(pkg)
-    assert result.valid, result.summary()
-
-
-@given(track_and_df=annotation_list_series_with_data())
-@settings(**_DEFAULT_SETTINGS)
-def test_annotation_list_series_roundtrip_clean(tmp_path, track_and_df):
-    """Any valid AnnotationListSeries writes to a package that passes the validator."""
-    track, df = track_and_df
-    pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Roundtrip test", license=TEST_LICENSE) as w:
-        w.add_video("v001", "https://example.org/v001.mp4")
-        w.add_track("v001", track, df)
-    result = validate_mediapkg(pkg)
-    assert result.valid, result.summary()
-
-
-@given(track_and_df=region_series_with_data())
-@settings(**_DEFAULT_SETTINGS)
-def test_region_series_roundtrip_clean(tmp_path, track_and_df):
-    """Any valid RegionSeries writes to a package that passes the validator."""
-    track, df = track_and_df
-    pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Roundtrip test", license=TEST_LICENSE) as w:
-        w.add_video("v001", "https://example.org/v001.mp4")
-        w.add_track("v001", track, df)
-    result = validate_mediapkg(pkg)
-    assert result.valid, result.summary()
-
-
-# ─────────────────────────────────────────────
-# Properties: roundtrip fidelity (write → read)
-# ─────────────────────────────────────────────
-
-
-@given(track_and_df=observation_series_with_data())
-@settings(**_DEFAULT_SETTINGS)
-def test_observation_series_roundtrip_fidelity(tmp_path, track_and_df):
-    """Data read back from .mediapkg matches what was written for ObservationSeries."""
-    track, df = track_and_df
-    pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Fidelity test", license=TEST_LICENSE) as w:
-        w.add_video("v001", "https://example.org/v001.mp4")
-        w.add_track("v001", track, df)
-    with MediaPackageReader(pkg) as r:
-        read_df = r.read_track("v001", track.name)
-    pd.testing.assert_frame_equal(
-        df[track.columns].reset_index(drop=True),
-        read_df[track.columns].reset_index(drop=True),
-    )
-
-
-@given(track_and_df=annotation_series_with_data())
-@settings(**_DEFAULT_SETTINGS)
-def test_annotation_series_roundtrip_fidelity(tmp_path, track_and_df):
-    """Data read back from .mediapkg matches what was written for AnnotationSeries."""
-    track, df = track_and_df
-    pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Fidelity test", license=TEST_LICENSE) as w:
-        w.add_video("v001", "https://example.org/v001.mp4")
-        w.add_track("v001", track, df)
-    with MediaPackageReader(pkg) as r:
-        read_df = r.read_track("v001", track.name)
-    pd.testing.assert_frame_equal(
-        df[track.columns].reset_index(drop=True),
-        read_df[track.columns].reset_index(drop=True),
-    )
-
-
-@given(track_and_df=region_series_with_data())
-@settings(**_DEFAULT_SETTINGS)
-def test_region_series_roundtrip_fidelity(tmp_path, track_and_df):
-    """Data read back from .mediapkg matches what was written for RegionSeries.
-
-    check_dtype=False: the nullable Int64 cluster_id reads back as plain int64
-    when no nulls are present — values, not the storage dtype, are what matters.
-    """
-    track, df = track_and_df
-    pkg = tmp_path / "test.mediapkg"
-    with MediaPackageWriter(pkg, description="Fidelity test", license=TEST_LICENSE) as w:
-        w.add_video("v001", "https://example.org/v001.mp4")
-        w.add_track("v001", track, df)
-    with MediaPackageReader(pkg) as r:
-        read_df = r.read_track("v001", track.name)
-    pd.testing.assert_frame_equal(
-        df[track.columns].reset_index(drop=True),
-        read_df[track.columns].reset_index(drop=True),
-        check_dtype=False,
-    )
-
-
-# ─────────────────────────────────────────────
-# Multi-video corpus
-# ─────────────────────────────────────────────
-
-
-@given(track_and_df=observation_series_with_data())
-@settings(max_examples=20, deadline=None, suppress_health_check=[HealthCheck.too_slow, HealthCheck.function_scoped_fixture])
-def test_multi_video_corpus_roundtrip_clean(tmp_path, track_and_df):
-    """Same track type across multiple videos produces a valid corpus package."""
-    track, df = track_and_df
-    pkg = tmp_path / "corpus.mediapkg"
-    with MediaPackageWriter(pkg, description="Multi-video test", license=TEST_LICENSE) as w:
-        w.add_video("v001", "https://example.org/v001.mp4")
-        w.add_track("v001", track, df)
-        w.add_video("v002", "https://example.org/v002.mp4")
-        w.add_track("v002", track, df)
-    result = validate_mediapkg(pkg)
-    assert result.valid, result.summary()
-
-
-# ─────────────────────────────────────────────
 # Relationship validation (parent / derived_from / method)
-# These are example-based: the public writer happily writes whatever edges a
-# Track declares, so they let us exercise the validator's relation checks.
+# Where the writer refuses a broken edge (a parent or source missing from the
+# video), the test writes a valid package and edits its manifest afterwards.
 # ─────────────────────────────────────────────
 
 

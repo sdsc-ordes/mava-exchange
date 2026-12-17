@@ -55,7 +55,6 @@ dev = [
     "ruff>=0.15.1",
     "pytest>=8.4.2",
     "pytest-cov>=6.0",
-    "hypothesis>=6.0",
     "mypy>=1.0",
     "pip-audit>=2.0",
     "pylode>=3.6.1",
@@ -129,6 +128,3 @@ ignore_missing_imports = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 no_implicit_optional = true
-
-[tool.hypothesis]
-suppress_health_check = ["too_slow", "data_too_large"]
