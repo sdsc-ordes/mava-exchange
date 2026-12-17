@@ -332,6 +332,76 @@ mp:SeriesPositionUnique a sh:NodeShape ;
         """ ;
     ] .
 
+# Names identify the series of a video (the track name), so they are unique
+# within it. Only Files about the video count: the series.
+mp:SeriesNamesUnique a sh:NodeShape ;
+    sh:name "Series: names unique within a video" ;
+    sh:target mp:SeriesTarget ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "Series names MUST be unique within a video" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this schema:about ?video ;
+                      schema:name ?value .
+                ?other schema:about ?video ;
+                       schema:name ?value ;
+                       a schema:MediaObject .
+                FILTER(?other != $this)
+            }
+        """ ;
+    ] .
+
+# ── Parents ─────────────────────────────────────────────────────────────────
+# A series may live under another series of the same video (hasParent): the
+# parents form a tree.
+
+mp:SeriesParent a sh:NodeShape ;
+    sh:name "Series: at most one parent" ;
+    sh:target mp:SeriesTarget ;
+    sh:property [
+        sh:path     mava:hasParent ;
+        sh:maxCount 1 ;
+        sh:message  "A series MAY have one parent (hasParent)" ;
+    ] .
+
+# The parent is a File about the same video: a series of that video. A
+# reference to an entity the crate does not describe has no about, so it is
+# reported too.
+mp:SeriesParentSameVideo a sh:NodeShape ;
+    sh:name "Series: parent is a series of the same video" ;
+    sh:target mp:SeriesTarget ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "A series' parent MUST be a series of the same video" ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this mava:hasParent ?value .
+                FILTER NOT EXISTS {
+                    $this schema:about ?video .
+                    ?value schema:about ?video ;
+                           a schema:MediaObject .
+                }
+            }
+        """ ;
+    ] .
+
+mp:SeriesParentNoCycle a sh:NodeShape ;
+    sh:name "Series: no cycle of parents" ;
+    sh:target mp:SeriesTarget ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes mp:prefixes ;
+        sh:message  "The parents of a series MUST NOT lead back to it (no cycle)" ;
+        sh:select """
+            SELECT $this WHERE {
+                $this mava:hasParent+ $this .
+            }
+        """ ;
+    ] .
+
 # ── Columns ─────────────────────────────────────────────────────────────────
 # A series lists the columns of its Parquet file in variableMeasured: one
 # PropertyValue per column, with its name, its place in the file (position)

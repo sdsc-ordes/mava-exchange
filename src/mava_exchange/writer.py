@@ -320,6 +320,9 @@ class MediaPackageWriter:
             for position, (track_name, path) in enumerate(paths.items()):
                 track = self._tracks[track_name]
                 series.append(_series_entity(track, video_id, path, len(parquet[path]), position))
+                if track.parent is not None:
+                    parent_path = _path_in_video(paths, track.parent, video_id, track_name, "parent")
+                    series[-1]["hasParent"] = {"@id": parent_path}
                 series_and_columns += [series[-1], *_column_entities(track, video_id)]
         root: dict[str, Any] = {
             "@id": "./",
@@ -498,6 +501,24 @@ def _series_entity(
     if interval is not None:
         series["samplingInterval"] = float(interval)
     return series
+
+
+def _path_in_video(
+    paths: dict[str, str], name: str, video_id: str, track_name: str, role: str,
+) -> str:
+    """
+    The file of track ``name`` in the same video, which a track refers to.
+
+    A track refers to other tracks by name (its parent, its sources), and in
+    ro-crate-metadata.json that is the file of that track in the same video:
+    so it must be added to that video too.
+    """
+    if name not in paths:
+        raise ValueError(
+            f"Track '{track_name}' of video '{video_id}': its {role} '{name}' "
+            f"is not added to video '{video_id}'"
+        )
+    return paths[name]
 
 
 def _column_entities(track: Track, video_id: str) -> list[dict[str, Any]]:

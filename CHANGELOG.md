@@ -90,6 +90,12 @@ and this project adheres to
   columns, that ObservationSeries and RegionSeries have at least one dimension,
   and that `minValue` / `maxValue` are single numbers. With `--strict` it warns
   about a dimension without a description.
+- A series in `ro-crate-metadata.json` names the series it lives under
+  (`hasParent`, the parent's file in the same video). The writer raises an error
+  when a track's parent is not added to the same video. `mediapkg-validate`
+  checks that a series has at most one parent, that the parent is a series of
+  the same video, that the parents never lead back to a series (no cycle), and
+  that series names are unique within a video.
 
 ### Fixed
 
