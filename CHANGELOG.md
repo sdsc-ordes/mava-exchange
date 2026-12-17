@@ -163,6 +163,13 @@ and this project adheres to
   `just examples::check` rebuilds input and corpus and fails if they differ from
   what is committed. The extractor now also generates `tool_data_model` and
   finds result blobs by type, so it works on fresh TIBAVA exports.
+- `MediaPackageReader` reads videos and tracks from `ro-crate-metadata.json`;
+  packages without it (written by 0.3.0 or earlier) are read from
+  `manifest.json` as before. The API is unchanged, and `manifest` still returns
+  `manifest.json`. A few values come back in a normalised form: a range such as
+  `"[0, 1]"` or `"[0.0,1.0]"` reads back as `"[0,1]"`, a video title equal to
+  the video id reads back as no title, and an empty track description reads back
+  as the track name.
 - The hypothesis property tests (random packages per track type) are removed,
   and `hypothesis` is no longer a dev dependency. Every track type keeps its
   example roundtrip tests, and `just test` runs in less than half the time.
