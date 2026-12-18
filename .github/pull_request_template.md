@@ -15,8 +15,7 @@ _Put an `x` in the boxes that apply._
       API (`tracks.py`, `__init__.py`)
 - [ ] **Format change**: changes what a valid `.mediapkg` is (`spec/SPEC.md`,
       writer, reader, validator)
-- [ ] **Ontology change**: adds, renames or removes terms in `spec/mava.ttl` or
-      shapes in `spec/mava.shacl.ttl`
+- [ ] **Ontology change**: adds, renames or removes terms in `spec/mava.ttl`
 - [ ] **Documentation**
 - [ ] **Tests**
 - [ ] **Tooling / CI**

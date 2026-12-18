@@ -33,7 +33,7 @@ Quick example::
 """
 from importlib.metadata import version as _dist_version
 
-from .rdf import export_manifest_as_rdf
+from .rdf import export_rdf
 from .reader import MediaPackageReader, file_stats
 from .tracks import (
     AnnotationListSeries,
@@ -57,6 +57,6 @@ __all__ = [
     "ObservationSeries",
     "RegionSeries",
     "Track",
-    "export_manifest_as_rdf",
+    "export_rdf",
     "file_stats",
 ]

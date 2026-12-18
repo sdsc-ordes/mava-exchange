@@ -17,7 +17,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .rdf import export_manifest_as_rdf
+from .rdf import export_rdf
 from .reader import MediaPackageReader, file_stats
 from .validate import validate_mediapkg
 
@@ -113,9 +113,9 @@ def inspect_cmd():
 
         mediapkg-inspect corpus.mediapkg --track emotions --video v001 --head 10
 
-    Export manifest as RDF::
+    Export the package's metadata as RDF::
 
-        mediapkg-inspect corpus.mediapkg --format turtle > manifest.ttl
+        mediapkg-inspect corpus.mediapkg --format turtle > ro-crate-metadata.ttl
     """
     parser = argparse.ArgumentParser(
         prog="mediapkg-inspect",
@@ -137,10 +137,10 @@ def inspect_cmd():
         # RDF export modes
         if args.format in ("turtle", "json-ld"):
             try:
-                rdf = export_manifest_as_rdf(reader.manifest, format=args.format)
+                rdf = export_rdf(reader.metadata, format=args.format)
                 # Write verbatim — the export carries its own trailing newline.
                 sys.stdout.write(rdf)
-            except ImportError as e:
+            except (ImportError, ValueError) as e:
                 print(f"Error: {e}", file=sys.stderr)
                 sys.exit(1)
             return

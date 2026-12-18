@@ -18,8 +18,6 @@ The reference page is generated from the ontology source with
 
 - [mava.ttl](https://sdsc-ordes.github.io/mava-exchange/mava.ttl) - Ontology in
   Turtle format
-- [mava.shacl.ttl](https://sdsc-ordes.github.io/mava-exchange/mava.shacl.ttl) -
-  SHACL validation shapes
 
 Their sources are in
 [`spec/`](https://github.com/sdsc-ordes/mava-exchange/tree/main/spec).

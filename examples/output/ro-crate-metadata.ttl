@@ -1,0 +1,757 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ma: <http://www.w3.org/ns/ma-ont#> .
+@prefix mava: <https://w3id.org/mava/ontology#> .
+@prefix prof: <http://www.w3.org/ns/dx/prof/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <http://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/package/ro-crate-metadata.json> a schema:CreativeWork ;
+    dcterms:conformsTo <https://w3id.org/ro/crate/1.2> ;
+    schema:about <https://example.org/package/> .
+
+<https://example.org/package/> a schema:Dataset ;
+    dcterms:conformsTo <https://w3id.org/mava/profile/0.3> ;
+    schema:about <https://example.org/package/#silent_child>,
+        <https://example.org/package/#tagesschau> ;
+    schema:datePublished "2025-01-01T00:00:00+00:00" ;
+    schema:description "Example corpus: real segments (tagesschau hierarchy, silent_child face regions)." ;
+    schema:hasPart <https://example.org/package/silent_child/face_regions.parquet>,
+        <https://example.org/package/silent_child/joanne.parquet>,
+        <https://example.org/package/silent_child/paul.parquet>,
+        <https://example.org/package/silent_child/person_identification.parquet>,
+        <https://example.org/package/silent_child/shots.parquet>,
+        <https://example.org/package/tagesschau/anchor_daubner.parquet>,
+        <https://example.org/package/tagesschau/close_up.parquet>,
+        <https://example.org/package/tagesschau/dominant_colors.parquet>,
+        <https://example.org/package/tagesschau/face_emotions.parquet>,
+        <https://example.org/package/tagesschau/happy.parquet>,
+        <https://example.org/package/tagesschau/long_shot.parquet>,
+        <https://example.org/package/tagesschau/medium_shot.parquet>,
+        <https://example.org/package/tagesschau/neutral.parquet>,
+        <https://example.org/package/tagesschau/rms_volume.parquet>,
+        <https://example.org/package/tagesschau/sad.parquet>,
+        <https://example.org/package/tagesschau/shot_density.parquet>,
+        <https://example.org/package/tagesschau/shot_sizes.parquet>,
+        <https://example.org/package/tagesschau/shots.parquet>,
+        <https://example.org/package/tagesschau/shots_modified.parquet>,
+        <https://example.org/package/tagesschau/whisper_transcript.parquet> ;
+    schema:identifier <https://example.org/package/#package-id> ;
+    schema:license <https://example.org/package/#license> ;
+    schema:name "MAVA example corpus" .
+
+<https://example.org/package/#license> a schema:CreativeWork ;
+    schema:description "Example data for testing mava-exchange; the annotations refer to copyrighted videos that are not included." ;
+    schema:name "Terms of use" .
+
+<https://example.org/package/#package-id> a schema:PropertyValue ;
+    schema:name "Package UUID" ;
+    schema:propertyID "uuid" ;
+    schema:value "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41" .
+
+<https://example.org/package/#silent_child/face_regions/cluster_id> a schema:PropertyValue ;
+    schema:name "cluster_id" ;
+    schema:position 6 ;
+    schema:propertyID mava:clusterId .
+
+<https://example.org/package/#silent_child/face_regions/det_score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Detection confidence" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "det_score" ;
+    schema:position 5 ;
+    schema:propertyID mava:detectionScore .
+
+<https://example.org/package/#silent_child/face_regions/h> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Box height (normalized)" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "h" ;
+    schema:position 4 ;
+    schema:propertyID mava:height .
+
+<https://example.org/package/#silent_child/face_regions/label> a schema:PropertyValue ;
+    schema:name "label" ;
+    schema:position 7 ;
+    schema:propertyID mava:identityLabel .
+
+<https://example.org/package/#silent_child/face_regions/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#silent_child/face_regions/w> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Box width (normalized)" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "w" ;
+    schema:position 3 ;
+    schema:propertyID mava:width .
+
+<https://example.org/package/#silent_child/face_regions/x> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Box left edge (normalized)" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "x" ;
+    schema:position 1 ;
+    schema:propertyID mava:x .
+
+<https://example.org/package/#silent_child/face_regions/y> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Box top edge (normalized)" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "y" ;
+    schema:position 2 ;
+    schema:propertyID mava:y .
+
+<https://example.org/package/#silent_child/joanne/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Joanne" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#silent_child/joanne/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#silent_child/joanne/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#silent_child/paul/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Paul" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#silent_child/paul/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#silent_child/paul/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#silent_child/person_identification/annotations> a schema:PropertyValue ;
+    schema:name "annotations" ;
+    schema:position 2 ;
+    schema:propertyID mava:stringValue .
+
+<https://example.org/package/#silent_child/person_identification/end_seconds> a schema:PropertyValue ;
+    schema:name "end_seconds" ;
+    schema:position 1 ;
+    schema:propertyID mava:endTime .
+
+<https://example.org/package/#silent_child/person_identification/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:startTime .
+
+<https://example.org/package/#silent_child/shots/annotations> a schema:PropertyValue ;
+    schema:name "annotations" ;
+    schema:position 2 ;
+    schema:propertyID mava:stringValue .
+
+<https://example.org/package/#silent_child/shots/end_seconds> a schema:PropertyValue ;
+    schema:name "end_seconds" ;
+    schema:position 1 ;
+    schema:propertyID mava:endTime .
+
+<https://example.org/package/#silent_child/shots/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:startTime .
+
+<https://example.org/package/#tagesschau/anchor_daubner/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Anchor: Daubner" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/anchor_daubner/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/anchor_daubner/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/close_up/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Close-Up" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/close_up/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/close_up/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/dominant_colors/b> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Component b" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "b" ;
+    schema:position 3 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/dominant_colors/g> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Component g" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "g" ;
+    schema:position 2 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/dominant_colors/r> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Component r" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "r" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/dominant_colors/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/dominant_colors/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"RGB_HIST\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/face_emotions/annotations> a schema:PropertyValue ;
+    schema:name "annotations" ;
+    schema:position 2 ;
+    schema:propertyID mava:stringValue .
+
+<https://example.org/package/#tagesschau/face_emotions/end_seconds> a schema:PropertyValue ;
+    schema:name "end_seconds" ;
+    schema:position 1 ;
+    schema:propertyID mava:endTime .
+
+<https://example.org/package/#tagesschau/face_emotions/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:startTime .
+
+<https://example.org/package/#tagesschau/happy/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Happy" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/happy/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/happy/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/long_shot/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Long Shot" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/long_shot/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/long_shot/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/medium_shot/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Medium Shot" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/medium_shot/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/medium_shot/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/neutral/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Neutral" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/neutral/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/neutral/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/rms_volume/rms> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "RMS Volume" ;
+    schema:minValue 0e+00 ;
+    schema:name "rms" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/rms_volume/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/rms_volume/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/sad/score> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Sad" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "score" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/sad/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/sad/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/shot_density/density> a schema:PropertyValue,
+        mava:Dimension ;
+    schema:description "Shot Density" ;
+    schema:maxValue 1e+00 ;
+    schema:minValue 0e+00 ;
+    schema:name "density" ;
+    schema:position 1 ;
+    schema:propertyID mava:numericValue .
+
+<https://example.org/package/#tagesschau/shot_density/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:atTime .
+
+<https://example.org/package/#tagesschau/shot_density/tool-data-model/tibava> a mava:ToolDataModel ;
+    mava:toolDataModelMetadata "{\"model\":\"SCALAR\"}"^^rdf:JSON ;
+    mava:toolName "tibava" .
+
+<https://example.org/package/#tagesschau/shot_sizes/annotations> a schema:PropertyValue ;
+    schema:name "annotations" ;
+    schema:position 2 ;
+    schema:propertyID mava:stringValue .
+
+<https://example.org/package/#tagesschau/shot_sizes/end_seconds> a schema:PropertyValue ;
+    schema:name "end_seconds" ;
+    schema:position 1 ;
+    schema:propertyID mava:endTime .
+
+<https://example.org/package/#tagesschau/shot_sizes/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:startTime .
+
+<https://example.org/package/#tagesschau/shots/annotations> a schema:PropertyValue ;
+    schema:name "annotations" ;
+    schema:position 2 ;
+    schema:propertyID mava:stringValue .
+
+<https://example.org/package/#tagesschau/shots/end_seconds> a schema:PropertyValue ;
+    schema:name "end_seconds" ;
+    schema:position 1 ;
+    schema:propertyID mava:endTime .
+
+<https://example.org/package/#tagesschau/shots/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:startTime .
+
+<https://example.org/package/#tagesschau/shots_modified/annotations> a schema:PropertyValue ;
+    schema:name "annotations" ;
+    schema:position 2 ;
+    schema:propertyID mava:stringValue .
+
+<https://example.org/package/#tagesschau/shots_modified/end_seconds> a schema:PropertyValue ;
+    schema:name "end_seconds" ;
+    schema:position 1 ;
+    schema:propertyID mava:endTime .
+
+<https://example.org/package/#tagesschau/shots_modified/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:startTime .
+
+<https://example.org/package/#tagesschau/whisper_transcript/annotations> a schema:PropertyValue ;
+    schema:name "annotations" ;
+    schema:position 2 ;
+    schema:propertyID mava:stringValue .
+
+<https://example.org/package/#tagesschau/whisper_transcript/end_seconds> a schema:PropertyValue ;
+    schema:name "end_seconds" ;
+    schema:position 1 ;
+    schema:propertyID mava:endTime .
+
+<https://example.org/package/#tagesschau/whisper_transcript/start_seconds> a schema:PropertyValue ;
+    schema:name "start_seconds" ;
+    schema:position 0 ;
+    schema:propertyID mava:startTime .
+
+<https://example.org/package/silent_child/joanne.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#silent_child> ;
+    schema:contentSize "2365" ;
+    schema:description "Joanne" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "joanne" ;
+    schema:position 2 ;
+    schema:variableMeasured <https://example.org/package/#silent_child/joanne/score>,
+        <https://example.org/package/#silent_child/joanne/start_seconds> ;
+    mava:derivationMethod "cluster_to_scalar" ;
+    mava:derivedFrom <https://example.org/package/silent_child/face_regions.parquet> ;
+    mava:hasParent <https://example.org/package/silent_child/person_identification.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#silent_child/joanne/tool-data-model/tibava> ;
+    mava:samplingInterval 5e-01 .
+
+<https://example.org/package/silent_child/paul.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#silent_child> ;
+    schema:contentSize "2365" ;
+    schema:description "Paul" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "paul" ;
+    schema:position 3 ;
+    schema:variableMeasured <https://example.org/package/#silent_child/paul/score>,
+        <https://example.org/package/#silent_child/paul/start_seconds> ;
+    mava:derivationMethod "cluster_to_scalar" ;
+    mava:derivedFrom <https://example.org/package/silent_child/face_regions.parquet> ;
+    mava:hasParent <https://example.org/package/silent_child/person_identification.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#silent_child/paul/tool-data-model/tibava> ;
+    mava:samplingInterval 5e-01 .
+
+<https://example.org/package/silent_child/shots.parquet> a schema:MediaObject,
+        mava:AnnotationSeries ;
+    schema:about <https://example.org/package/#silent_child> ;
+    schema:contentSize "2448" ;
+    schema:description "Shots" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "shots" ;
+    schema:position 0 ;
+    schema:variableMeasured <https://example.org/package/#silent_child/shots/annotations>,
+        <https://example.org/package/#silent_child/shots/end_seconds>,
+        <https://example.org/package/#silent_child/shots/start_seconds> .
+
+<https://example.org/package/tagesschau/anchor_daubner.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "3963" ;
+    schema:description "Anchor: Daubner" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "anchor_daubner" ;
+    schema:position 13 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/anchor_daubner/score>,
+        <https://example.org/package/#tagesschau/anchor_daubner/start_seconds> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/anchor_daubner/tool-data-model/tibava> ;
+    mava:samplingInterval 5e-01 .
+
+<https://example.org/package/tagesschau/dominant_colors.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "8443" ;
+    schema:description "Dominant Color(s)" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "dominant_colors" ;
+    schema:position 2 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/dominant_colors/b>,
+        <https://example.org/package/#tagesschau/dominant_colors/g>,
+        <https://example.org/package/#tagesschau/dominant_colors/r>,
+        <https://example.org/package/#tagesschau/dominant_colors/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/shots.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/dominant_colors/tool-data-model/tibava> ;
+    mava:samplingInterval 5e-01 .
+
+<https://example.org/package/tagesschau/rms_volume.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "22823" ;
+    schema:description "RMS Volume" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "rms_volume" ;
+    schema:position 8 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/rms_volume/rms>,
+        <https://example.org/package/#tagesschau/rms_volume/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/whisper_transcript.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/rms_volume/tool-data-model/tibava> ;
+    mava:samplingInterval 6.4e-02 .
+
+<https://example.org/package/tagesschau/shot_density.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "15958" ;
+    schema:description "Shot Density" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "shot_density" ;
+    schema:position 1 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/shot_density/density>,
+        <https://example.org/package/#tagesschau/shot_density/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/shots.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/shot_density/tool-data-model/tibava> ;
+    mava:samplingInterval 1e-01 .
+
+<https://example.org/package/tagesschau/shots_modified.parquet> a schema:MediaObject,
+        mava:AnnotationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "2504" ;
+    schema:description "Shots-modified" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "shots_modified" ;
+    schema:position 14 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/shots_modified/annotations>,
+        <https://example.org/package/#tagesschau/shots_modified/end_seconds>,
+        <https://example.org/package/#tagesschau/shots_modified/start_seconds> ;
+    mava:derivationMethod "manual" ;
+    mava:derivedFrom <https://example.org/package/tagesschau/shots.parquet> .
+
+<https://w3id.org/mava/profile/0.3> a schema:CreativeWork,
+        prof:Profile ;
+    schema:name "MAVA media package profile 0.3" ;
+    schema:version "0.3" .
+
+<https://example.org/package/tagesschau/close_up.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "8038" ;
+    schema:description "Close-Up" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "close_up" ;
+    schema:position 4 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/close_up/score>,
+        <https://example.org/package/#tagesschau/close_up/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/shot_sizes.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/close_up/tool-data-model/tibava> ;
+    mava:samplingInterval 2e-01 .
+
+<https://example.org/package/tagesschau/happy.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "3786" ;
+    schema:description "Happy" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "happy" ;
+    schema:position 10 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/happy/score>,
+        <https://example.org/package/#tagesschau/happy/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/face_emotions.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/happy/tool-data-model/tibava> ;
+    mava:samplingInterval 5e-01 .
+
+<https://example.org/package/tagesschau/long_shot.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "6739" ;
+    schema:description "Long Shot" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "long_shot" ;
+    schema:position 6 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/long_shot/score>,
+        <https://example.org/package/#tagesschau/long_shot/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/shot_sizes.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/long_shot/tool-data-model/tibava> ;
+    mava:samplingInterval 2e-01 .
+
+<https://example.org/package/tagesschau/medium_shot.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "8173" ;
+    schema:description "Medium Shot" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "medium_shot" ;
+    schema:position 5 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/medium_shot/score>,
+        <https://example.org/package/#tagesschau/medium_shot/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/shot_sizes.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/medium_shot/tool-data-model/tibava> ;
+    mava:samplingInterval 2e-01 .
+
+<https://example.org/package/tagesschau/neutral.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "3939" ;
+    schema:description "Neutral" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "neutral" ;
+    schema:position 12 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/neutral/score>,
+        <https://example.org/package/#tagesschau/neutral/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/face_emotions.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/neutral/tool-data-model/tibava> ;
+    mava:samplingInterval 5e-01 .
+
+<https://example.org/package/tagesschau/sad.parquet> a schema:MediaObject,
+        mava:ObservationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "3939" ;
+    schema:description "Sad" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "sad" ;
+    schema:position 11 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/sad/score>,
+        <https://example.org/package/#tagesschau/sad/start_seconds> ;
+    mava:hasParent <https://example.org/package/tagesschau/face_emotions.parquet> ;
+    mava:hasToolDataModel <https://example.org/package/#tagesschau/sad/tool-data-model/tibava> ;
+    mava:samplingInterval 5e-01 .
+
+<https://example.org/package/tagesschau/whisper_transcript.parquet> a schema:MediaObject,
+        mava:AnnotationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "4119" ;
+    schema:description "Whisper Transcript" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "whisper_transcript" ;
+    schema:position 7 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/whisper_transcript/annotations>,
+        <https://example.org/package/#tagesschau/whisper_transcript/end_seconds>,
+        <https://example.org/package/#tagesschau/whisper_transcript/start_seconds> .
+
+<https://example.org/package/silent_child/face_regions.parquet> a schema:MediaObject,
+        mava:RegionSeries ;
+    schema:about <https://example.org/package/#silent_child> ;
+    schema:contentSize "6919" ;
+    schema:description "Per-frame face bounding boxes, normalized to [0,1] of the frame, top-left origin. One row per detection." ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "face_regions" ;
+    schema:position 4 ;
+    schema:variableMeasured <https://example.org/package/#silent_child/face_regions/cluster_id>,
+        <https://example.org/package/#silent_child/face_regions/det_score>,
+        <https://example.org/package/#silent_child/face_regions/h>,
+        <https://example.org/package/#silent_child/face_regions/label>,
+        <https://example.org/package/#silent_child/face_regions/start_seconds>,
+        <https://example.org/package/#silent_child/face_regions/w>,
+        <https://example.org/package/#silent_child/face_regions/x>,
+        <https://example.org/package/#silent_child/face_regions/y> ;
+    mava:samplingInterval 5e-01 .
+
+<https://example.org/package/silent_child/person_identification.parquet> a schema:MediaObject,
+        mava:AnnotationSeries ;
+    schema:about <https://example.org/package/#silent_child> ;
+    schema:contentSize "2448" ;
+    schema:description "Person Identification" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "person_identification" ;
+    schema:position 1 ;
+    schema:variableMeasured <https://example.org/package/#silent_child/person_identification/annotations>,
+        <https://example.org/package/#silent_child/person_identification/end_seconds>,
+        <https://example.org/package/#silent_child/person_identification/start_seconds> .
+
+<https://example.org/package/tagesschau/face_emotions.parquet> a schema:MediaObject,
+        mava:AnnotationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "2608" ;
+    schema:description "Face Emotions" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "face_emotions" ;
+    schema:position 9 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/face_emotions/annotations>,
+        <https://example.org/package/#tagesschau/face_emotions/end_seconds>,
+        <https://example.org/package/#tagesschau/face_emotions/start_seconds> ;
+    mava:derivationMethod "argmax" ;
+    mava:derivedFrom <https://example.org/package/tagesschau/happy.parquet>,
+        <https://example.org/package/tagesschau/neutral.parquet>,
+        <https://example.org/package/tagesschau/sad.parquet> .
+
+<https://example.org/package/tagesschau/shot_sizes.parquet> a schema:MediaObject,
+        mava:AnnotationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "2632" ;
+    schema:description "Shot Sizes" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "shot_sizes" ;
+    schema:position 3 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/shot_sizes/annotations>,
+        <https://example.org/package/#tagesschau/shot_sizes/end_seconds>,
+        <https://example.org/package/#tagesschau/shot_sizes/start_seconds> ;
+    mava:derivationMethod "argmax" ;
+    mava:derivedFrom <https://example.org/package/tagesschau/close_up.parquet>,
+        <https://example.org/package/tagesschau/long_shot.parquet>,
+        <https://example.org/package/tagesschau/medium_shot.parquet> ;
+    mava:hasParent <https://example.org/package/tagesschau/shots.parquet> .
+
+<https://example.org/package/tagesschau/shots.parquet> a schema:MediaObject,
+        mava:AnnotationSeries ;
+    schema:about <https://example.org/package/#tagesschau> ;
+    schema:contentSize "2504" ;
+    schema:description "Shots" ;
+    schema:encodingFormat "application/vnd.apache.parquet" ;
+    schema:name "shots" ;
+    schema:position 0 ;
+    schema:variableMeasured <https://example.org/package/#tagesschau/shots/annotations>,
+        <https://example.org/package/#tagesschau/shots/end_seconds>,
+        <https://example.org/package/#tagesschau/shots/start_seconds> .
+
+<https://example.org/package/#silent_child> a schema:VideoObject ;
+    schema:contentUrl "silent_child.mp4" ;
+    schema:duration "PT20.2S" ;
+    schema:height "720" ;
+    schema:name "The Silent Child (segment)" ;
+    schema:position 0 ;
+    schema:width "1280" ;
+    ma:frameRate 25.0 .
+
+<https://example.org/package/#tagesschau> a schema:VideoObject ;
+    schema:contentUrl "tagesschau.mp4" ;
+    schema:duration "PT90.0S" ;
+    schema:height "720" ;
+    schema:name "Tagesschau (segment)" ;
+    schema:position 1 ;
+    schema:width "1280" ;
+    ma:frameRate 25.0 .

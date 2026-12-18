@@ -159,6 +159,24 @@ class MediaPackageReader:
             self._crate = None
 
     @property
+    def metadata(self) -> dict:
+        """
+        The parsed ro-crate-metadata.json.
+
+        Raises
+        ------
+        ValueError
+            If the package has none (written by mava-exchange 0.3.0 or earlier)
+        """
+        self._require_open()
+        if self._crate is None:
+            raise ValueError(
+                f"{self.path} has no {CRATE_METADATA}: it was written by "
+                "mava-exchange 0.3.0 or earlier"
+            )
+        return self._crate.metadata
+
+    @property
     def manifest(self) -> dict:
         """
         The package's metadata in the shape of manifest.json.

@@ -72,7 +72,6 @@ html_theme_options = {
 html_extra_path = [
     '.nojekyll',
     '../spec/mava.ttl',
-    '../spec/mava.shacl.ttl',
 ]
 
 html_css_files = [

@@ -132,6 +132,16 @@ and this project adheres to
 
 ### Changed
 
+- **Breaking — the RDF export is the crate's graph.** `export_rdf` replaces
+  `export_manifest_as_rdf` (removed): it takes the parsed
+  `ro-crate-metadata.json` (new `MediaPackageReader.metadata`) and writes its
+  graph as Turtle, every IRI in full under the placeholder base
+  `https://example.org/package/`; JSON-LD is the crate file itself.
+  `mediapkg-inspect --format turtle|json-ld` uses it. The previous RDF
+  vocabulary of the export (`mava:MediaPackage`, `hasVideo`, `hasAnalysis`, …)
+  is no longer produced, and `spec/mava.shacl.ttl`, which only checked it, is
+  removed; `ro-crate-metadata.json` is checked by the MAVA profile. The
+  example's `manifest.ttl` is now `ro-crate-metadata.ttl`.
 - **Breaking — format 0.3: packages are RO-Crates without `manifest.json`.** The
   writer writes `ro-crate-metadata.json` only; `manifest.json` is no longer
   written. `mediapkg-validate` requires `ro-crate-metadata.json` and checks it

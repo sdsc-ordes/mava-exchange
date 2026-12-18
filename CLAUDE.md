@@ -49,7 +49,6 @@ flag before touching.
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spec/SPEC.md`                  | Formal RFC 2119 format specification — versioned deliberately                                                                                                        |
 | `spec/mava.ttl`                 | RDF ontology — adding/renaming terms is a breaking change for consumers                                                                                              |
-| `spec/mava.shacl.ttl`           | SHACL constraint shapes for RDF exports — must stay in sync with the ontology                                                                                        |
 | `src/mava_exchange/tracks.py`   | Public type hierarchy (`ObservationSeries`, `AnnotationSeries`, `AnnotationListSeries`, `DimensionSpec`) — changing signatures or semantics is a breaking API change |
 | `src/mava_exchange/__init__.py` | Public exports — only add here, never remove without a deprecation cycle                                                                                             |
 

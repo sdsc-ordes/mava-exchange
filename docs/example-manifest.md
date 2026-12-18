@@ -19,9 +19,9 @@ that they match the package and that the package is current with the code.
 
 :::
 
-:::{tab-item} manifest.ttl
+:::{tab-item} ro-crate-metadata.ttl
 
-```{literalinclude} ../examples/output/manifest.ttl
+```{literalinclude} ../examples/output/ro-crate-metadata.ttl
 :language: turtle
 ```
 

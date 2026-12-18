@@ -173,6 +173,7 @@ class CrateIndex:
     """
 
     def __init__(self, metadata: dict) -> None:
+        self.metadata = metadata
         self.entities = {entity["@id"]: entity for entity in metadata["@graph"]}
         self.root = root = self.entities[_ref(self.entities[CRATE_METADATA]["about"])]
         videos = _by_position([self.entities[_ref(r)] for r in _as_list(root.get("about"))])
