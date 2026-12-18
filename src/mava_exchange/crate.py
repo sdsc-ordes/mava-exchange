@@ -56,6 +56,27 @@ MAVA_CONTEXT = {
     "toolDataModelMetadata": {"@id": "mava:toolDataModelMetadata", "@type": "rdf:JSON"},
 }
 
+#: The JSON-LD context of manifest.json: Parquet column names -> ontology terms.
+JSONLD_CONTEXT = {
+    "@context": {
+        "xsd":  "http://www.w3.org/2001/XMLSchema#",
+        "mava": MAVA_NS,
+        "start_seconds": {"@id": "mava:atTime",       "@type": "xsd:double"},
+        "end_seconds":   {"@id": "mava:endTime",      "@type": "xsd:double"},
+        "annotations":   {"@id": "mava:stringValue",  "@type": "xsd:string"},
+        "numericValue":  {"@id": "mava:numericValue",  "@type": "xsd:double"},
+        # RegionSeries geometry / score (mapped to dedicated ontology terms)
+        "x":          {"@id": "mava:x",              "@type": "xsd:double"},
+        "y":          {"@id": "mava:y",              "@type": "xsd:double"},
+        "w":          {"@id": "mava:width",          "@type": "xsd:double"},
+        "h":          {"@id": "mava:height",         "@type": "xsd:double"},
+        "det_score":  {"@id": "mava:detectionScore", "@type": "xsd:double"},
+        # RegionSeries identity columns
+        "cluster_id": {"@id": "mava:clusterId",      "@type": "xsd:integer"},
+        "label":      {"@id": "mava:identityLabel",  "@type": "xsd:string"},
+    }
+}
+
 #: The MAVA property a fixed column holds, per series type: the column's
 #: propertyID. Any other column is a dimension (see DIMENSION_PROPERTY).
 COLUMN_PROPERTIES: dict[str, dict[str, str]] = {
@@ -153,7 +174,7 @@ class CrateIndex:
 
     def __init__(self, metadata: dict) -> None:
         self.entities = {entity["@id"]: entity for entity in metadata["@graph"]}
-        root = self.entities[_ref(self.entities[CRATE_METADATA]["about"])]
+        self.root = root = self.entities[_ref(self.entities[CRATE_METADATA]["about"])]
         videos = _by_position([self.entities[_ref(r)] for r in _as_list(root.get("about"))])
         parts = [self.entities[_ref(r)] for r in _as_list(root.get("hasPart"))]
         series = [part for part in parts
@@ -194,12 +215,14 @@ class CrateIndex:
             "type": f"mava:{series_class}" if series_class else "",
             "description": series.get("description", ""),
             "columns": [column["name"] for column in columns],
-            "dimensions": {
-                column["name"]: {"description": column.get("description", ""),
-                                 "range": _range_text(column)}
-                for column in columns if "Dimension" in _as_list(column.get("@type"))
-            },
         }
+        dimensions = {
+            column["name"]: {"description": column.get("description", ""),
+                             "range": _range_text(column)}
+            for column in columns if "Dimension" in _as_list(column.get("@type"))
+        }
+        if dimensions:
+            d["dimensions"] = dimensions
         if "samplingInterval" in series:
             d["sampling_interval_seconds"] = series["samplingInterval"]
         if "hasParent" in series:
@@ -216,3 +239,32 @@ class CrateIndex:
                 for model in models
             }
         return d
+
+    def manifest(self) -> dict:
+        """
+        The crate in the shape of manifest.json.
+
+        The version is the version of the MAVA profile the crate conforms to;
+        ontology and context are this library's, as the writer wrote them.
+        Each track is defined as in the first video that has it.
+        """
+        profile = next((_ref(r) for r in _as_list(self.root.get("conformsTo"))
+                        if "/mava/profile/" in _ref(r)), "")
+        tracks: dict[str, dict] = {}
+        for by_name in self.series.values():
+            for name, series in by_name.items():
+                if name not in tracks:
+                    tracks[name] = self.track_dict(series)
+        return {
+            "version": profile.rsplit("/", 1)[-1],
+            "created": self.root.get("datePublished", ""),
+            "description": self.root.get("description", ""),
+            "ontology": MAVA_NS,
+            "context": JSONLD_CONTEXT,
+            "tracks": tracks,
+            "videos": [
+                {**self.video_meta(video_id),
+                 "files": {name: series["@id"] for name, series in by_name.items()}}
+                for video_id, by_name in self.series.items()
+            ],
+        }

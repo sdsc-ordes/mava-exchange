@@ -14,7 +14,12 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from mava_exchange import AnnotationSeries, MediaPackageReader, ObservationSeries
+from mava_exchange import (
+    AnnotationSeries,
+    MediaPackageReader,
+    ObservationSeries,
+    export_manifest_as_rdf,
+)
 from mava_exchange.crate import CRATE_METADATA, _range_text, _seconds
 from mava_exchange.reader import file_stats
 
@@ -186,6 +191,25 @@ class TestReaderCrate:
         pkg = EXAMPLE_CORPUS if package == "example" else request.getfixturevalue(package)
         old = _without_crate(pkg, tmp_path / "old.mediapkg")
         assert _contents(pkg) == _contents(old)
+
+    @pytest.mark.parametrize("package", ["corpus_pkg", "example"])
+    def test_manifest_is_rebuilt_from_the_crate(self, request, tmp_path, package):
+        """reader.manifest from the crate equals manifest.json, but for the version."""
+        pkg = EXAMPLE_CORPUS if package == "example" else request.getfixturevalue(package)
+        with MediaPackageReader(pkg) as r:
+            from_crate = dict(r.manifest)
+        with MediaPackageReader(_without_crate(pkg, tmp_path / "old.mediapkg")) as r:
+            from_manifest = dict(r.manifest)
+        assert (from_crate.pop("version"), from_manifest.pop("version")) == ("0.3", "0.2")
+        assert from_crate == from_manifest
+
+    def test_rdf_export_is_the_same_from_the_crate(self, tmp_path):
+        """The RDF export of the example is the same from the crate as from manifest.json."""
+        with MediaPackageReader(EXAMPLE_CORPUS) as r:
+            from_crate = export_manifest_as_rdf(r.manifest)
+        with MediaPackageReader(_without_crate(EXAMPLE_CORPUS, tmp_path / "old.mediapkg")) as r:
+            from_manifest = export_manifest_as_rdf(r.manifest)
+        assert from_crate == from_manifest
 
     def test_example_crate_has_every_kind_of_track_field(self):
         """The example exercises parents, sources, methods and tool data models."""

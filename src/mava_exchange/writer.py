@@ -26,6 +26,7 @@ from .crate import (
     COLUMN_PROPERTIES,
     CRATE_METADATA,
     DIMENSION_PROPERTY,
+    JSONLD_CONTEXT,
     MAVA_CONTEXT,
     PARQUET_MEDIA_TYPE,
     PROFILE_IRI,
@@ -44,25 +45,6 @@ FORMAT_VERSION = "0.2"
 #: (one file on macOS and Windows).
 _SAFE_NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
 
-JSONLD_CONTEXT = {
-    "@context": {
-        "xsd":  "http://www.w3.org/2001/XMLSchema#",
-        "mava": MAVA_NS,
-        "start_seconds": {"@id": "mava:atTime",       "@type": "xsd:double"},
-        "end_seconds":   {"@id": "mava:endTime",      "@type": "xsd:double"},
-        "annotations":   {"@id": "mava:stringValue",  "@type": "xsd:string"},
-        "numericValue":  {"@id": "mava:numericValue",  "@type": "xsd:double"},
-        # RegionSeries geometry / score (mapped to dedicated ontology terms)
-        "x":          {"@id": "mava:x",              "@type": "xsd:double"},
-        "y":          {"@id": "mava:y",              "@type": "xsd:double"},
-        "w":          {"@id": "mava:width",          "@type": "xsd:double"},
-        "h":          {"@id": "mava:height",         "@type": "xsd:double"},
-        "det_score":  {"@id": "mava:detectionScore", "@type": "xsd:double"},
-        # RegionSeries identity columns
-        "cluster_id": {"@id": "mava:clusterId",      "@type": "xsd:integer"},
-        "label":      {"@id": "mava:identityLabel",  "@type": "xsd:string"},
-    }
-}
 
 
 class MediaPackageWriter:
