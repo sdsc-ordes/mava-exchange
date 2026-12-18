@@ -5,8 +5,6 @@ import tomllib
 from pathlib import Path
 
 import mava_exchange
-from mava_exchange.validate import KNOWN_VERSIONS
-from mava_exchange.writer import FORMAT_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,7 +23,3 @@ def test_citation_version_matches_pyproject():
     match = re.search(r'^version:\s*"?([^"\s]+)"?\s*$', text, re.MULTILINE)
     assert match, "CITATION.cff has no top-level `version:` field"
     assert match.group(1) == _pyproject_version()
-
-
-def test_written_format_version_is_accepted_by_validator():
-    assert FORMAT_VERSION in KNOWN_VERSIONS

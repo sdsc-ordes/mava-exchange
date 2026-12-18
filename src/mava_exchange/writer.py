@@ -26,7 +26,6 @@ from .crate import (
     COLUMN_PROPERTIES,
     CRATE_METADATA,
     DIMENSION_PROPERTY,
-    JSONLD_CONTEXT,
     MAVA_CONTEXT,
     PARQUET_MEDIA_TYPE,
     PROFILE_IRI,
@@ -34,10 +33,7 @@ from .crate import (
     RO_CRATE_SPEC,
 )
 from .jsonld import RO_CRATE_CONTEXT
-from .namespaces import MAVA_NS
 from .tracks import Track
-
-FORMAT_VERSION = "0.2"
 
 #: Video ids and track names become folder and file names in the ZIP. Lowercase
 #: letters, digits, '.', '_' and '-', starting with a letter or digit: no
@@ -96,7 +92,7 @@ class MediaPackageWriter:
         description : str, optional
             Human-readable description of the corpus
         created : datetime, optional
-            Creation timestamp recorded in the manifest. When omitted, the
+            Creation timestamp recorded in the package (datePublished). When omitted, the
             current UTC time is used at write time. Pass a fixed value to
             produce a byte-reproducible archive — it also fixes the ZIP entry
             timestamps.
@@ -262,30 +258,6 @@ class MediaPackageWriter:
         self._data[video_id][track.name] = df[track.columns]
         return self
 
-    def _build_manifest(
-        self,
-        files_map: dict[str, dict[str, str]],
-        created:   datetime,
-    ) -> dict:
-        return {
-            "version":     FORMAT_VERSION,
-            "created":     created.isoformat(),
-            "description": self.description,
-            "ontology":    MAVA_NS,
-            "context":     JSONLD_CONTEXT,
-            "tracks":      {
-                name: track.to_dict()
-                for name, track in self._tracks.items()
-            },
-            "videos":      [
-                {
-                    **video_meta,
-                    "files": files_map[video_id],
-                }
-                for video_id, video_meta in self._videos.items()
-            ],
-        }
-
     def _build_crate(
         self,
         created:   datetime,
@@ -366,8 +338,8 @@ class MediaPackageWriter:
         Raises
         ------
         ValueError
-            If no videos have been added, or if the manifest would contain
-            a non-finite number (NaN or infinity)
+            If no videos have been added, or if ro-crate-metadata.json would
+            contain a non-finite number (NaN or infinity)
 
         Examples
         ________
@@ -406,16 +378,14 @@ class MediaPackageWriter:
             for video_id, tracks in self._data.items()
             for track_name, df in tracks.items()
         }
-        manifest = self._build_manifest(files_map, created)
         crate = self._build_crate(created, files_map, parquet)
         try:
             # The validator rejects NaN and Infinity, which are not valid
             # JSON; refuse to write them rather than produce an invalid package.
-            manifest_json = json.dumps(manifest, indent=2, allow_nan=False)
             crate_json = json.dumps(crate, indent=2, allow_nan=False)
         except ValueError as err:
             raise ValueError(
-                "Manifest contains a non-finite number (NaN or infinity), "
+                "ro-crate-metadata.json would contain a non-finite number (NaN or infinity), "
                 "which JSON cannot represent. Check numeric video metadata "
                 "such as fps and duration_seconds."
             ) from err
@@ -427,7 +397,6 @@ class MediaPackageWriter:
             for path, data in parquet.items():
                 _writestr(zf, path, data)
 
-            _writestr(zf, "manifest.json", manifest_json)
             _writestr(zf, CRATE_METADATA, crate_json)
 
     # Context manager support

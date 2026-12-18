@@ -132,6 +132,18 @@ and this project adheres to
 
 ### Changed
 
+- **Breaking — format 0.3: packages are RO-Crates without `manifest.json`.** The
+  writer writes `ro-crate-metadata.json` only; `manifest.json` is no longer
+  written. `mediapkg-validate` requires `ro-crate-metadata.json` and checks it
+  against the MAVA profile 0.3: a package written by 0.3.0 or earlier (only
+  `manifest.json`) is reported as not a 0.3 package. The manifest checks are
+  replaced by the profile rules, which now also require the root's
+  `datePublished` (the old `created`) and that the root's `hasPart` holds only
+  series of a known type. The reader and the viewer still read packages with
+  only `manifest.json`. To migrate: tools that read `.mediapkg` files read
+  `ro-crate-metadata.json` (or use `MediaPackageReader`, whose API is
+  unchanged); packages written by 0.3.0 or earlier are rewritten with the
+  current writer to become valid again.
 - **Breaking for code that writes packages:** `MediaPackageWriter` requires a
   `license` argument; there is no default. Give a license URL (for example a
   Creative Commons license) or a free-text description of the terms of use (for

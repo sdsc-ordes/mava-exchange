@@ -18,7 +18,6 @@ from mava_exchange import (
     AnnotationSeries,
     MediaPackageReader,
     ObservationSeries,
-    export_manifest_as_rdf,
 )
 from mava_exchange.crate import CRATE_METADATA, _range_text, _seconds
 from mava_exchange.reader import file_stats
@@ -162,12 +161,20 @@ class TestReaderErrors:
             _ = r.video_ids
 
 
-def _without_crate(pkg: Path, copy: Path) -> Path:
-    """A copy of the package without ro-crate-metadata.json, as older packages are."""
+def _as_old_package(pkg: Path, copy: Path) -> Path:
+    """
+    A copy of the package as mava-exchange 0.3.0 wrote it: manifest.json only.
+
+    The manifest is the reader's manifest of the package (the shape of
+    manifest.json), with the old format version.
+    """
+    with MediaPackageReader(pkg) as r:
+        manifest = {**r.manifest, "version": "0.2"}
     with zipfile.ZipFile(pkg) as src, zipfile.ZipFile(copy, "w") as dst:
         for name in src.namelist():
             if name != CRATE_METADATA:
                 dst.writestr(name, src.read(name))
+        dst.writestr("manifest.json", json.dumps(manifest))
     return copy
 
 
@@ -183,33 +190,7 @@ def _contents(pkg: Path) -> dict:
 
 
 class TestReaderCrate:
-    """The reader reads ro-crate-metadata.json, and manifest.json for packages without it."""
-
-    @pytest.mark.parametrize("package", ["corpus_pkg", "example"])
-    def test_crate_and_manifest_give_the_same(self, request, tmp_path, package):
-        """Transition check until the switch: the crate holds what the manifest holds."""
-        pkg = EXAMPLE_CORPUS if package == "example" else request.getfixturevalue(package)
-        old = _without_crate(pkg, tmp_path / "old.mediapkg")
-        assert _contents(pkg) == _contents(old)
-
-    @pytest.mark.parametrize("package", ["corpus_pkg", "example"])
-    def test_manifest_is_rebuilt_from_the_crate(self, request, tmp_path, package):
-        """reader.manifest from the crate equals manifest.json, but for the version."""
-        pkg = EXAMPLE_CORPUS if package == "example" else request.getfixturevalue(package)
-        with MediaPackageReader(pkg) as r:
-            from_crate = dict(r.manifest)
-        with MediaPackageReader(_without_crate(pkg, tmp_path / "old.mediapkg")) as r:
-            from_manifest = dict(r.manifest)
-        assert (from_crate.pop("version"), from_manifest.pop("version")) == ("0.3", "0.2")
-        assert from_crate == from_manifest
-
-    def test_rdf_export_is_the_same_from_the_crate(self, tmp_path):
-        """The RDF export of the example is the same from the crate as from manifest.json."""
-        with MediaPackageReader(EXAMPLE_CORPUS) as r:
-            from_crate = export_manifest_as_rdf(r.manifest)
-        with MediaPackageReader(_without_crate(EXAMPLE_CORPUS, tmp_path / "old.mediapkg")) as r:
-            from_manifest = export_manifest_as_rdf(r.manifest)
-        assert from_crate == from_manifest
+    """The reader reads ro-crate-metadata.json, and manifest.json for older packages."""
 
     def test_example_crate_has_every_kind_of_track_field(self):
         """The example exercises parents, sources, methods and tool data models."""
@@ -217,13 +198,15 @@ class TestReaderCrate:
         for field in ("parent", "derived_from", "method", "tool_data_model"):
             assert any(field in track for track in tracks), field
 
-    def test_package_without_crate_is_read_from_the_manifest(
-            self, tmp_path, single_video_pkg, emotions_df):
-        """Packages written before the crate existed stay readable."""
-        old = _without_crate(single_video_pkg, tmp_path / "old.mediapkg")
+    @pytest.mark.parametrize("package", ["corpus_pkg", "example"])
+    def test_old_package_is_read_from_its_manifest(self, request, tmp_path, package):
+        """A package with manifest.json only (0.3.0 or earlier) reads the same."""
+        pkg = EXAMPLE_CORPUS if package == "example" else request.getfixturevalue(package)
+        old = _as_old_package(pkg, tmp_path / "old.mediapkg")
+        assert _contents(old) == _contents(pkg)
         with MediaPackageReader(old) as r:
-            assert r.video_ids == ["v001"]
-            assert len(r.read_track("v001", "emotions")) == len(emotions_df)
+            assert r.manifest["version"] == "0.2"
+            assert len(r.read_track(r.video_ids[0], r.tracks_for_video(r.video_ids[0])[0])) > 0
 
     def test_tracks_follow_position_not_json_order(self, tmp_path, single_video_pkg):
         """Order comes from position: reversing the series in the JSON changes nothing."""

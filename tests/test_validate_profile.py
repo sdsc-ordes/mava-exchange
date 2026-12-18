@@ -102,7 +102,8 @@ def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
     lists all series, or ``has_part`` when given. Each series gets the
     columns it lists (see _default_column), or the crate has ``columns`` when given.
     """
-    root = {"@id": "./", "@type": "Dataset", "identifier": {"@id": "#package-id"}}
+    root = {"@id": "./", "@type": "Dataset", "identifier": {"@id": "#package-id"},
+            "datePublished": "2025-01-01T00:00:00+00:00"}
     if conforms:
         root["conformsTo"] = {"@id": PROFILE_IRI}
     if licensed:
@@ -380,12 +381,12 @@ def test_crate_that_is_not_a_json_object_is_a_validation_error(single_video_pkg,
     assert any(f"{CRATE_METADATA}: must be a JSON object" in e for e in result.errors)
 
 
-def test_package_without_crate_has_no_profile_check(single_video_pkg, no_network):
-    """A 0.2 package without ro-crate-metadata.json validates as before."""
+def test_package_without_crate_is_an_error(single_video_pkg, no_network):
+    """Without ro-crate-metadata.json a package is not a MAVA 0.3 package."""
     _replace_crate(single_video_pkg, None)
     result = validate_mediapkg(single_video_pkg)
-    assert result.valid, result.summary()
-    assert not any(CRATE_METADATA in e for e in result.errors)
+    assert [e for e in result.errors if CRATE_METADATA in e and "not a MAVA 0.3" in e]
+    assert result.findings == []
 
 
 def test_shapes_require_the_profile_iri_the_writer_writes():

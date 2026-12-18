@@ -1,15 +1,11 @@
 """Example-based tests of written .mediapkg packages.
 
-Each test writes a package with MediaPackageWriter (and, where the writer
-refuses a broken input, edits it afterwards) and checks what validate_mediapkg()
-reports: relationships between tracks (parent / derived_from / method) and
-region geometry.
+Each test writes a package with MediaPackageWriter and checks what
+validate_mediapkg() reports: relationships between tracks the writer accepts
+(parent / derived_from / method) and region geometry. Broken references the
+writer refuses are tested on hand-made crates in test_validate_profile.py.
 """
 from __future__ import annotations
-
-import json
-import zipfile
-from pathlib import Path
 
 import pandas as pd
 
@@ -25,8 +21,6 @@ from tests.conftest import TEST_LICENSE
 
 # ─────────────────────────────────────────────
 # Relationship validation (parent / derived_from / method)
-# Where the writer refuses a broken edge (a parent or source missing from the
-# video), the test writes a valid package and edits its manifest afterwards.
 # ─────────────────────────────────────────────
 
 
@@ -60,34 +54,6 @@ def test_valid_relationship_graph_passes(tmp_path):
     assert result.valid, result.summary()
 
 
-def test_dangling_parent_is_rejected(tmp_path):
-    # The writer refuses a parent that is not in the package (see test_writer),
-    # so the manifest of a written package is edited to name one.
-    track = AnnotationSeries(name="child", description="Orphan")
-    pkg = tmp_path / "bad.mediapkg"
-    with MediaPackageWriter(pkg, description="Bad parent", license=TEST_LICENSE) as w:
-        w.add_video("v1", "https://example.org/v1.mp4")
-        w.add_track("v1", track, _interval_df())
-    _rewrite_manifest(pkg, lambda m: m["tracks"]["child"].update(parent="ghost"))
-    result = validate_mediapkg(pkg)
-    assert not result.valid
-    assert any("parent 'ghost'" in e for e in result.errors)
-
-
-def test_dangling_derived_from_is_rejected(tmp_path):
-    # The writer refuses a source that is not in the package (see test_writer),
-    # so the manifest of a written package is edited to name one.
-    track = AnnotationSeries(name="child", description="Bad provenance", method="argmax")
-    pkg = tmp_path / "bad.mediapkg"
-    with MediaPackageWriter(pkg, description="Bad derived_from", license=TEST_LICENSE) as w:
-        w.add_video("v1", "https://example.org/v1.mp4")
-        w.add_track("v1", track, _interval_df())
-    _rewrite_manifest(pkg, lambda m: m["tracks"]["child"].update(derived_from=["ghost"]))
-    result = validate_mediapkg(pkg)
-    assert not result.valid
-    assert any("derived_from 'ghost'" in e for e in result.errors)
-
-
 def test_derived_from_without_method_is_rejected(tmp_path):
     base = AnnotationSeries(name="base", description="Base")
     track = AnnotationSeries(
@@ -99,8 +65,6 @@ def test_derived_from_without_method_is_rejected(tmp_path):
         w.add_track("v1", base, _interval_df())
         w.add_track("v1", track, _interval_df())
     result = validate_mediapkg(pkg)
-    assert not result.valid
-    assert any("'method' is required" in e for e in result.errors)
     assert ("v1/child.parquet", "mp:SeriesMethod") in {(f.focus, f.rule) for f in result.findings}
 
 
@@ -113,8 +77,8 @@ def test_parent_cycle_is_rejected(tmp_path):
         w.add_track("v1", a, _interval_df())
         w.add_track("v1", b, _interval_df())
     result = validate_mediapkg(pkg)
-    assert not result.valid
-    assert any("cycle" in e for e in result.errors)
+    assert {(f.focus, f.rule) for f in result.findings} == {
+        ("v1/a.parquet", "mp:SeriesParentNoCycle"), ("v1/b.parquet", "mp:SeriesParentNoCycle")}
 
 
 def test_out_of_range_geometry_is_rejected(tmp_path):
@@ -148,39 +112,13 @@ def test_out_of_range_geometry_is_rejected(tmp_path):
     assert any("'x' has values outside [0,1]" in e for e in result.errors)
 
 
-def _rewrite_manifest(pkg: Path, mutate) -> None:
-    """Rewrite a .mediapkg in place, applying `mutate` to the parsed manifest.
-
-    The writer never emits some shapes a hand-authored or older manifest could
-    contain (e.g. an empty derived_from list), so tests inject them by editing
-    the manifest of an already-written package.
-    """
-    with zipfile.ZipFile(pkg, "r") as zf:
-        entries = {name: zf.read(name) for name in zf.namelist()}
-    manifest = json.loads(entries["manifest.json"])
-    mutate(manifest)
-    entries["manifest.json"] = json.dumps(manifest, indent=2).encode()
-    with zipfile.ZipFile(pkg, "w", zipfile.ZIP_DEFLATED) as zf:
-        for name, data in entries.items():
-            zf.writestr(name, data)
-
-
 def test_empty_derived_from_is_accepted(tmp_path):
-    """An empty derived_from list declares no provenance, so it must not trigger
-    the 'method is required' error (that is only for real source tracks)."""
-    track = AnnotationSeries(name="child", description="No real provenance")
-    df = pd.DataFrame(
-        {"start_seconds": [0.0], "end_seconds": [1.0], "annotations": ["x"]}
-    )
+    """An empty derived_from declares no provenance: no derivedFrom is written,
+    so the 'method when derived' rule does not apply."""
+    track = AnnotationSeries(name="child", description="No real provenance", derived_from=[])
     pkg = tmp_path / "empty_derived.mediapkg"
     with MediaPackageWriter(pkg, description="Empty derived_from", license=TEST_LICENSE) as w:
         w.add_video("v1", "https://example.org/v1.mp4")
-        w.add_track("v1", track, df)
-
-    # The writer drops a falsy derived_from; inject the empty list a hand-authored
-    # manifest could carry (with no method).
-    _rewrite_manifest(pkg, lambda m: m["tracks"]["child"].update(derived_from=[]))
-
+        w.add_track("v1", track, _interval_df())
     result = validate_mediapkg(pkg)
     assert result.valid, result.summary()
-    assert not any("method" in e for e in result.errors)
