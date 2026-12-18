@@ -204,12 +204,18 @@ async function loadPackage(file) {
     const arrayBuffer = await file.arrayBuffer()
     const zip = await JSZip.loadAsync(arrayBuffer)
 
+    // Packages with ro-crate-metadata.json are read from it, in the shape of
+    // manifest.json; packages written before it existed from manifest.json.
+    const crateFile = zip.file("ro-crate-metadata.json")
     const manifestFile = zip.file("manifest.json")
-    if (!manifestFile) {
-      throw new Error("manifest.json not found in package")
+    let manifest
+    if (crateFile) {
+      manifest = manifestFromCrate(JSON.parse(await crateFile.async("text")))
+    } else if (manifestFile) {
+      manifest = JSON.parse(await manifestFile.async("text"))
+    } else {
+      throw new Error("ro-crate-metadata.json not found in package")
     }
-    const manifestText = await manifestFile.async("text")
-    const manifest = JSON.parse(manifestText)
 
     currentPackage = { manifest, zip, name: file.name }
 
@@ -218,6 +224,144 @@ async function loadPackage(file) {
   } catch (error) {
     showError("Failed to load package: " + error.message)
     console.error("Load error:", error)
+  }
+}
+
+// ── Reading ro-crate-metadata.json ──────────────────────────────────────────
+// An RO-Crate is a flat list of entities that refer to each other by @id: the
+// videos are the root's about, the series its hasPart, each about one video.
+// It is turned into the shape of manifest.json, as the Python reader does, so
+// the rest of the viewer reads both kinds of package the same way.
+
+const SERIES_CLASSES = [
+  "ObservationSeries",
+  "AnnotationSeries",
+  "AnnotationListSeries",
+  "RegionSeries",
+]
+
+/** A JSON-LD value as a list: it may be absent, a single item or a list. */
+const asList = (value) =>
+  value == null ? [] : Array.isArray(value) ? value : [value]
+
+/** The @id a reference {"@id": ...} points to. */
+const refId = (value) => (typeof value === "object" ? value["@id"] : value)
+
+/** Entities in the order of their position (without positions: as given). */
+const byPosition = (entities) =>
+  [...entities].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+
+/** A dimension's range as text, as manifest.json has it ("[0,1]", ">=0"). */
+function rangeText(column) {
+  const low = column.minValue
+  const high = column.maxValue
+  if (low != null && high != null) return `[${Number(low)},${Number(high)}]`
+  if (low != null) return `>=${Number(low)}`
+  if (high != null) return `<=${Number(high)}`
+  return column.valueRange ?? ""
+}
+
+/** An ISO 8601 duration such as "PT90S" in seconds (undefined if not of that form). */
+function durationSeconds(text) {
+  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/.exec(text)
+  if (!match) return undefined
+  const [hours, minutes, seconds] = match
+    .slice(1)
+    .map((part) => (part ? Number(part) : 0))
+  return hours * 3600 + minutes * 60 + seconds
+}
+
+/**
+ * A series File entity as manifest.json's track entry.
+ * @param {object} series - The series entity
+ * @param {function} get - Looks up the entity a reference points to
+ * @returns {object} the track definition
+ */
+function trackFromSeries(series, get) {
+  const type = asList(series["@type"]).find((t) => SERIES_CLASSES.includes(t))
+  const columns = byPosition(asList(series.variableMeasured).map(get))
+  const track = {
+    type: type ? `mava:${type}` : "",
+    description: series.description ?? "",
+    columns: columns.map((column) => column.name),
+  }
+  const dimensions = columns.filter((column) =>
+    asList(column["@type"]).includes("Dimension"),
+  )
+  if (dimensions.length) {
+    track.dimensions = Object.fromEntries(
+      dimensions.map((column) => [
+        column.name,
+        { description: column.description ?? "", range: rangeText(column) },
+      ]),
+    )
+  }
+  if (series.samplingInterval != null) {
+    track.sampling_interval_seconds = series.samplingInterval
+  }
+  if (series.hasParent) track.parent = get(series.hasParent).name
+  const sources = asList(series.derivedFrom)
+  if (sources.length) track.derived_from = sources.map((s) => get(s).name)
+  if (series.derivationMethod != null) track.method = series.derivationMethod
+  const models = asList(series.hasToolDataModel).map(get)
+  if (models.length) {
+    track.tool_data_model = Object.fromEntries(
+      models.map((m) => [
+        m.toolName,
+        JSON.parse(m.toolDataModelMetadata ?? "{}"),
+      ]),
+    )
+  }
+  return track
+}
+
+/**
+ * ro-crate-metadata.json in the shape of manifest.json.
+ * @param {object} crate - The parsed ro-crate-metadata.json
+ * @returns {object} version, created, description, tracks and videos
+ */
+function manifestFromCrate(crate) {
+  const entities = new Map(crate["@graph"].map((e) => [e["@id"], e]))
+  const get = (ref) => entities.get(refId(ref))
+  const root = get(get("ro-crate-metadata.json").about)
+  // The format version is the version of the MAVA profile the crate conforms to.
+  const profile = asList(root.conformsTo)
+    .map(refId)
+    .find((id) => id.includes("/mava/profile/"))
+  const series = asList(root.hasPart)
+    .map(get)
+    .filter((e) => asList(e["@type"]).some((t) => SERIES_CLASSES.includes(t)))
+  const tracks = {}
+  const videos = byPosition(asList(root.about).map(get)).map((video) => {
+    const id = video["@id"].replace(/^#/, "")
+    const files = {}
+    for (const s of byPosition(
+      series.filter((s) => refId(s.about) === video["@id"]),
+    )) {
+      files[s.name] = s["@id"]
+      // A track has the same definition in every video: take the first.
+      if (!(s.name in tracks)) tracks[s.name] = trackFromSeries(s, get)
+    }
+    return {
+      id,
+      src: video.contentUrl,
+      // Without a title the writer names the video after its id.
+      ...(video.name && video.name !== id ? { title: video.name } : {}),
+      ...(video.width != null ? { width: Number(video.width) } : {}),
+      ...(video.height != null ? { height: Number(video.height) } : {}),
+      ...(video.frameRate != null ? { fps: Number(video.frameRate) } : {}),
+      ...(video.duration
+        ? { duration_seconds: durationSeconds(video.duration) }
+        : {}),
+      files,
+    }
+  })
+  return {
+    version: profile ? profile.split("/").pop() : "—",
+    created: root.datePublished,
+    description: root.description,
+    tracks,
+    videos,
   }
 }
 
