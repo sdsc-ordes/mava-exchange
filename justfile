@@ -100,8 +100,8 @@ rdf-convert pkg dir format="ttl":
             exit 1
             ;;
     esac
-    uv run mediapkg-inspect "{{pkg}}" --format "$fmt" > "{{dir}}/manifest.$ext"
-    echo "Rendered {{dir}}/manifest.$ext"
+    uv run mediapkg-inspect "{{pkg}}" --format "$fmt" > "{{dir}}/ro-crate-metadata.$ext"
+    echo "Rendered {{dir}}/ro-crate-metadata.$ext"
 
 # Unpack a .mediapkg (ZIP) into a dir and validate it.
 [group('usage')]

@@ -15,12 +15,12 @@ API is what `src/mava_exchange/__init__.py` exports.
 graph TD
     subgraph CORE["Human core: changes are format or API decisions"]
         tracks["tracks.py<br/>ObservationSeries · AnnotationSeries ·<br/>AnnotationListSeries · RegionSeries · DimensionSpec"]
-        spec["spec/<br/>SPEC.md · mava.ttl · mava.shacl.ttl"]
+        spec["spec/<br/>SPEC.md · mava.ttl"]
     end
 
     writer["writer.py<br/>MediaPackageWriter: add_video · add_track<br/>hides ZIP, Parquet, manifest JSON, row order"]
     reader["reader.py<br/>MediaPackageReader: read_track · read_video · manifest …<br/>hides ZIP parsing, pyarrow, track reconstruction"]
-    rdf["rdf.py<br/>export_manifest_as_rdf<br/>hides rdflib graph, URI scheme"]
+    rdf["rdf.py<br/>export_rdf<br/>the crate as Turtle or JSON-LD"]
     validate["validate.py<br/>validate_mediapkg<br/>the correctness oracle"]
     cli["cli.py<br/>mediapkg-inspect · mediapkg-validate"]
 
