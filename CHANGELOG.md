@@ -177,6 +177,10 @@ and this project adheres to
   error. When the crate cannot be read (for example a reference to an entity it
   does not describe), the Parquet files are not checked and one error says so,
   next to the profile findings.
+- The viewer reads `ro-crate-metadata.json`; packages without it are read from
+  `manifest.json` as before. For packages with a crate, it shows the MAVA
+  profile version (`0.3`) as the version, and the package name when there is no
+  description.
 - The hypothesis property tests (random packages per track type) are removed,
   and `hypothesis` is no longer a dev dependency. Every track type keeps its
   example roundtrip tests, and `just test` runs in less than half the time.
