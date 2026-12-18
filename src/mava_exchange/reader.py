@@ -159,8 +159,15 @@ class MediaPackageReader:
 
     @property
     def manifest(self) -> dict:
-        """The parsed manifest.json dictionary."""
+        """
+        The package's metadata in the shape of manifest.json.
+
+        Built from ro-crate-metadata.json (the version is the MAVA profile
+        version); packages without it give their manifest.json as it is.
+        """
         self._require_open()
+        if self._crate is not None:
+            return self._crate.manifest()
         assert self._manifest is not None
         return self._manifest
 

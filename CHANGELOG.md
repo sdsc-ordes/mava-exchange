@@ -181,6 +181,10 @@ and this project adheres to
   `manifest.json` as before. For packages with a crate, it shows the MAVA
   profile version (`0.3`) as the version, and the package name when there is no
   description.
+- `MediaPackageReader.manifest` is built from `ro-crate-metadata.json`, in the
+  shape of `manifest.json`, so the RDF export and `mediapkg-inspect` read the
+  crate too. The RDF export is unchanged; the version shown is the MAVA profile
+  version (`0.3`). Packages without a crate give their `manifest.json` as it is.
 - The hypothesis property tests (random packages per track type) are removed,
   and `hypothesis` is no longer a dev dependency. Every track type keeps its
   example roundtrip tests, and `just test` runs in less than half the time.
