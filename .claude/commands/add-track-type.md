@@ -44,8 +44,10 @@ Follow the exact conventions of the existing dataclasses:
 - Implement `to_dict()` returning the manifest-compatible dict
 - Add a docstring with an example `DataFrame`
 
-The `type` literal must match an entry in `KNOWN_TRACK_TYPES` in `validate.py`.
-If it doesn't, also add it there.
+The `type` must also be added to `MAVA_CONTEXT` and `COLUMN_PROPERTIES` in
+`crate.py`, and to `mp:SeriesTarget` and `mp:RootHasPartSeries` in
+`src/mava_exchange/profile/shapes.ttl`; the guard tests in
+`tests/test_namespaces.py` fail if one is missing.
 
 ### 3. Export from `__init__.py`
 
@@ -85,7 +87,8 @@ Do not declare the task done until all three pass.
 ### 7. Checklist before finishing
 
 - [ ] New class follows the `@dataclass` conventions in `tracks.py`
-- [ ] `type` literal is in `KNOWN_TRACK_TYPES` in `validate.py`
+- [ ] `type` is in `crate.py` and `shapes.ttl` (guard tests in
+      `tests/test_namespaces.py`)
 - [ ] Exported from `__init__.py` and in `__all__`
 - [ ] Both roundtrip tests pass
 - [ ] `just test` passes with coverage gate

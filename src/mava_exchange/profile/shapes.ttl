@@ -90,6 +90,32 @@ mp:RootLicense a sh:NodeShape ;
         sh:message  "The root data entity MUST have a license (a license URL or a CreativeWork describing the terms of use)" ;
     ] .
 
+# As created in manifest.json: when the package was written.
+mp:RootDatePublished a sh:NodeShape ;
+    sh:name "Root: exactly one datePublished" ;
+    sh:target mp:RootTarget ;
+    sh:property [
+        sh:path     schema:datePublished ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message  "The root data entity MUST have exactly one datePublished (when the package was written)" ;
+    ] .
+
+# The package holds series only: a File of an unknown type is not one.
+mp:RootHasPartSeries a sh:NodeShape ;
+    sh:name "Root: hasPart only series" ;
+    sh:target mp:RootTarget ;
+    sh:property [
+        sh:path    schema:hasPart ;
+        sh:or (
+            [ sh:class mava:ObservationSeries ]
+            [ sh:class mava:AnnotationSeries ]
+            [ sh:class mava:AnnotationListSeries ]
+            [ sh:class mava:RegionSeries ]
+        ) ;
+        sh:message "Everything in the root's hasPart MUST be a series (ObservationSeries, AnnotationSeries, AnnotationListSeries or RegionSeries)" ;
+    ] .
+
 # The videos the package holds annotations for.
 mp:RootAbout a sh:NodeShape ;
     sh:name "Root: about at least one video" ;

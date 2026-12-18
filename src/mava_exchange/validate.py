@@ -1,8 +1,8 @@
 """
 Validate .mediapkg archives against the MAVA specification.
 
-Checks package structure, manifest completeness, and Parquet data integrity.
-See spec/SPEC.md for the full specification.
+Checks package structure, ro-crate-metadata.json against the MAVA profile,
+and Parquet data integrity. See spec/SPEC.md for the full specification.
 """
 
 import io
@@ -27,14 +27,6 @@ from .jsonld import crate_graph
 # Relative @ids are resolved against this base for validation only; the result
 # does not depend on it, and messages show the ids relative to it again.
 _VALIDATION_BASE = "https://example.org/validate/"
-
-KNOWN_VERSIONS = {"0.1", "0.2"}
-KNOWN_TRACK_TYPES = {
-    "mava:ObservationSeries",
-    "mava:AnnotationSeries",
-    "mava:AnnotationListSeries",
-    "mava:RegionSeries",
-}
 
 # Fixed geometry columns of a RegionSeries — always normalized to [0,1] of the
 # frame. det_score is also always in [0,1].
@@ -140,256 +132,12 @@ class ValidationResult:
 
 
 # ─────────────────────────────────────────────
-# Manifest checks
-# ─────────────────────────────────────────────
-
-def _check_top_level_fields(manifest: dict, result: ValidationResult) -> None:
-    """Check required top-level manifest fields are present."""
-    for f in ["version", "created", "ontology", "context", "tracks", "videos"]:
-        if f not in manifest:
-            result.error(f"Missing required field '{f}'")
-        else:
-            result.ok()
-
-    if manifest.get("version") not in KNOWN_VERSIONS:
-        result.warning(f"Unknown version '{manifest.get('version')}'")
-    else:
-        result.ok()
-
-    if "context" in manifest and "@context" not in manifest["context"]:
-        result.error("'context' must contain '@context' key")
-    else:
-        result.ok()
-
-
-def _check_observation_series_track(
-    track_name: str, track: dict, result: ValidationResult, strict: bool
-) -> None:
-    """Check ObservationSeries has dimensions matching columns."""
-    dims = track.get("dimensions", {})
-    if not dims:
-        result.error(f"ObservationSeries '{track_name}': must declare at least one dimension")
-        return
-    result.ok()
-
-    declared_cols = set(track.get("columns", []))
-    for dim_name in dims:
-        if dim_name not in declared_cols:
-            result.error(f"Dimension '{dim_name}' in track '{track_name}' not listed in 'columns'")
-        else:
-            result.ok()
-
-    if strict and "sampling_interval_seconds" not in track:
-        result.warning(f"ObservationSeries '{track_name}': no 'sampling_interval_seconds' declared")
-
-
-def _check_region_series_track(
-    track_name: str, track: dict, result: ValidationResult, strict: bool
-) -> None:
-    """Check RegionSeries declares dimensions and the cluster_id/label columns."""
-    dims = track.get("dimensions", {})
-    if not dims:
-        result.error(f"RegionSeries '{track_name}': must declare at least one dimension")
-    else:
-        result.ok()
-
-    declared_cols = set(track.get("columns", []))
-    for dim_name in dims:
-        if dim_name not in declared_cols:
-            result.error(f"Dimension '{dim_name}' in track '{track_name}' not listed in 'columns'")
-        else:
-            result.ok()
-
-    for col in ("cluster_id", "label"):
-        if col not in declared_cols:
-            result.error(f"RegionSeries '{track_name}': missing required '{col}' column")
-        else:
-            result.ok()
-
-    if strict and "sampling_interval_seconds" not in track:
-        result.warning(f"RegionSeries '{track_name}': no 'sampling_interval_seconds' declared")
-
-
-def _check_track(track_name: str, track: dict, result: ValidationResult, strict: bool) -> None:
-    """Check a single track definition is valid."""
-    if track.get("type") not in KNOWN_TRACK_TYPES:
-        result.error(f"Track '{track_name}': unknown type '{track.get('type')}'")
-    else:
-        result.ok()
-
-    if "columns" not in track:
-        result.error(f"Track '{track_name}': missing 'columns'")
-    else:
-        result.ok()
-
-    if not track.get("description"):
-        result.warning(f"Track '{track_name}': missing 'description'")
-    else:
-        result.ok()
-
-    _check_tool_data_model(track_name, track, result)
-
-    if track.get("type") == "mava:ObservationSeries":
-        _check_observation_series_track(track_name, track, result, strict)
-
-    if track.get("type") == "mava:RegionSeries":
-        _check_region_series_track(track_name, track, result, strict)
-
-def _check_tool_data_model(
-    track_name: str, track: dict, result: ValidationResult
-) -> None:
-    """Check the optional tool_data_model is well formed.
-
-    An object keyed by tool name: names must be non-empty, and each value
-    must be an object. Value contents are defined by each tool and are not
-    checked here.
-    """
-    if "tool_data_model" not in track:
-        return
-
-    tdm = track["tool_data_model"]
-    if not isinstance(tdm, dict):
-        result.error(
-            f"Track '{track_name}': 'tool_data_model' must be an object "
-            f"keyed by tool name, got {type(tdm).__name__}"
-        )
-        return
-    if not tdm:
-        result.warning(
-            f"Track '{track_name}': 'tool_data_model' is empty; omit it instead"
-        )
-        return
-    result.ok()
-
-    for tool, entry in tdm.items():
-        if not isinstance(tool, str) or not tool.strip():
-            result.error(
-                f"Track '{track_name}': 'tool_data_model' has an empty tool name"
-            )
-        elif not isinstance(entry, dict):
-            result.error(
-                f"Track '{track_name}': 'tool_data_model[{tool!r}]' must be "
-                f"an object, got {type(entry).__name__}"
-            )
-        else:
-            result.ok()
-
-
-def _check_tracks(manifest: dict, result: ValidationResult, strict: bool) -> None:
-    """Check all track definitions in the manifest."""
-    for track_name, track in manifest.get("tracks", {}).items():
-        _check_track(track_name, track, result, strict)
-
-
-def _check_acyclic_parents(tracks: dict, result: ValidationResult) -> None:
-    """Detect cycles in the parent containment graph (one check per track)."""
-    for start in tracks:
-        seen: set[str] = set()
-        node: str | None = start
-        cyclic = False
-        while node is not None and node in tracks:
-            if node in seen:
-                cyclic = True
-                break
-            seen.add(node)
-            node = tracks[node].get("parent")
-        if cyclic:
-            result.error(f"Track '{start}': parent chain contains a cycle")
-        else:
-            result.ok()
-
-
-def _check_relations(manifest: dict, result: ValidationResult) -> None:
-    """Check parent / derived_from / method edges between tracks."""
-    tracks = manifest.get("tracks", {})
-    names = set(tracks)
-
-    for track_name, track in tracks.items():
-        parent = track.get("parent")
-        if parent is not None:
-            if parent not in names:
-                result.error(f"Track '{track_name}': parent '{parent}' is not a defined track")
-            else:
-                result.ok()
-
-        # A non-empty derived_from declares provenance; an absent or empty list
-        # declares none, so it must not trigger the 'method is required' error.
-        derived = track.get("derived_from")
-        if derived:
-            for src in derived:
-                if src not in names:
-                    result.error(
-                        f"Track '{track_name}': derived_from '{src}' is not a defined track"
-                    )
-                else:
-                    result.ok()
-            if not track.get("method"):
-                result.error(f"Track '{track_name}': 'method' is required when 'derived_from' is set")
-            else:
-                result.ok()
-
-    _check_acyclic_parents(tracks, result)
-
-
-def _check_video(video: dict, zip_names: set[str], manifest: dict, result: ValidationResult) -> None:
-    """Check a single video entry is valid and its files exist."""
-    vid = video.get("id", "<unknown>")
-
-    for f in ["id", "src", "files"]:
-        if f not in video:
-            result.error(f"Video '{vid}': missing required field '{f}'")
-        else:
-            result.ok()
-
-    for track_name, path in video.get("files", {}).items():
-        if path not in zip_names:
-            result.error(f"Video '{vid}': file '{path}' not found in archive")
-        else:
-            result.ok()
-
-        if track_name not in manifest.get("tracks", {}):
-            result.error(f"Video '{vid}': track '{track_name}' not defined in manifest 'tracks'")
-        else:
-            result.ok()
-
-
-def _check_videos(manifest: dict, zip_names: set[str], result: ValidationResult) -> None:
-    """Check videos array is non-empty with unique IDs."""
-    videos = manifest.get("videos", [])
-    if not videos:
-        result.error("'videos' must contain at least one entry")
-        return
-    result.ok()
-
-    ids = [v.get("id") for v in videos]
-    if len(ids) != len(set(ids)):
-        result.error("Duplicate video IDs in manifest")
-    else:
-        result.ok()
-
-    for video in videos:
-        _check_video(video, zip_names, manifest, result)
-
-
-def _validate_manifest(manifest: dict, zip_names: set[str], result: ValidationResult, strict: bool) -> None:
-    """Validate manifest structure and contents."""
-    print("  Top-level fields...")
-    _check_top_level_fields(manifest, result)
-    print("  Tracks...")
-    _check_tracks(manifest, result, strict)
-    print("  Relations...")
-    _check_relations(manifest, result)
-    print("  Videos...")
-    _check_videos(manifest, zip_names, result)
-
-
-# ─────────────────────────────────────────────
 # Parquet checks
 # ─────────────────────────────────────────────
 
 
 def _check_columns(path: str, actual_cols: set[str], declared_cols: set[str], result: ValidationResult) -> None:
-    """Check Parquet columns match manifest declaration."""
+    """Check Parquet columns match the columns the crate declares."""
     missing = declared_cols - actual_cols
     extra = actual_cols - declared_cols - {"__index_level_0__"}
     if missing:
@@ -725,8 +473,8 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
     """
     Validate a .mediapkg archive.
 
-    Checks package structure, manifest completeness, and Parquet data integrity
-    against the MAVA specification.
+    Checks package structure, ro-crate-metadata.json against the MAVA profile,
+    and Parquet data integrity.
 
     Parameters
     ----------
@@ -772,41 +520,20 @@ def validate_mediapkg(pkg_path: str | Path, strict: bool = False) -> ValidationR
     with zipfile.ZipFile(pkg_path, "r") as zf:
         zip_names = set(zf.namelist())
 
-        if "manifest.json" not in zip_names:
-            result.error("manifest.json not found at root of archive")
+        if CRATE_METADATA not in zip_names:
+            result.error(
+                f"{CRATE_METADATA} not found at root of archive: not a MAVA 0.3 "
+                "package (packages written by mava-exchange 0.3.0 or earlier "
+                "have only manifest.json)"
+            )
             return result
         result.ok()
 
-        try:
-            manifest = json.loads(zf.read("manifest.json"),
-                                  parse_constant=_reject_non_json_constant)
-        except ValueError as err:
-            result.error(f"manifest.json is not valid JSON: {err}")
-            return result
-        result.ok()
-
-        print("\nManifest:")
-        _validate_manifest(manifest, zip_names, result, strict)
-
-        crate = None
-        if CRATE_METADATA in zip_names:
-            print(f"\n{CRATE_METADATA} (MAVA profile):")
-            crate = _validate_crate(zf, result, strict)
+        print(f"\n{CRATE_METADATA} (MAVA profile):")
+        crate = _validate_crate(zf, result, strict)
 
         print("\nParquet files:")
-        if CRATE_METADATA in zip_names:
-            # Packages with a crate: its series say which files to check, and how.
-            files = [] if crate is None else _parquet_files_in_crate(crate, zip_names, result)
-        else:
-            # Packages written before the crate existed: the manifest says.
-            files = []
-            seen: set[str] = set()
-            for video in manifest.get("videos", []):
-                for track_name, path in video.get("files", {}).items():
-                    if path in seen or path not in zip_names:
-                        continue
-                    seen.add(path)
-                    files.append((path, manifest.get("tracks", {}).get(track_name, {}), video))
+        files = [] if crate is None else _parquet_files_in_crate(crate, zip_names, result)
         for path, track_def, video in files:
             _validate_parquet(zf, path, track_def, video, result)
 

@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import get_args
 
 import rdflib
+import rdflib.collection
 from rdflib import URIRef
 from rdflib.namespace import OWL, RDF, SH
 
@@ -53,6 +54,18 @@ def test_every_track_type_has_a_context_term_and_is_a_series_target():
         data.add((series, RDF.type, URIRef(MAVA_NS + term)))
         selected = {row[0] for row in data.query(str(select), initNs={"mava": MAVA_NS})}
         assert selected == {series}, f"{term} missing in mp:SeriesTarget"
+
+
+def test_every_track_type_is_allowed_in_the_root_has_part():
+    """A track type must be one of the classes mp:RootHasPartSeries accepts."""
+    shapes = rdflib.Graph().parse(PROFILE_SHAPES, format="turtle")
+    allowed = {shapes.value(item, SH["class"])
+               for prop in shapes.objects(URIRef(PROFILE_SHAPES_NS + "RootHasPartSeries"),
+                                          SH.property)
+               for item in rdflib.collection.Collection(shapes, shapes.value(prop, SH["or"]))}
+    for track_class in get_args(Track):
+        track_type = track_class.__dataclass_fields__["type"].default
+        assert URIRef(MAVA_NS + track_type.removeprefix("mava:")) in allowed, track_type
 
 
 def test_column_properties_are_defined_in_the_ontology():

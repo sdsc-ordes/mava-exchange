@@ -121,9 +121,10 @@ format contract was broken.
 
 ## Format version
 
-The current format version is `0.2` (`FORMAT_VERSION` in `writer.py`). Bumping
-it requires a change to `SPEC.md`, `mava.ttl`, `KNOWN_VERSIONS` in
-`validate.py`, and a migration note in `CHANGELOG.md`.
+The current format version is `0.3`: the version of the MAVA profile that
+`ro-crate-metadata.json` conforms to (`PROFILE_VERSION` in `crate.py`). Bumping
+it requires a change to `SPEC.md`, the profile IRI and `mp:` namespace in
+`src/mava_exchange/profile/shapes.ttl`, and a migration note in `CHANGELOG.md`.
 
 The package version (`version` in `pyproject.toml`) is separate. When releasing,
 bump it together with `version` and `date-released` in `CITATION.cff`;

@@ -1,8 +1,8 @@
 """
 Tests for MediaPackageWriter (writer.py).
 
-Checks that the writer produces valid ZIP archives with correct
-manifest structure and Parquet files.
+Checks that the writer produces valid ZIP archives with a correct
+ro-crate-metadata.json and Parquet files.
 """
 
 import json
@@ -26,25 +26,31 @@ from mava_exchange.namespaces import MAVA_NS
 from tests.conftest import TEST_LICENSE
 
 
+def _crate_entities(pkg_path) -> dict[str, dict]:
+    """The entities of the package's ro-crate-metadata.json, by @id."""
+    with zipfile.ZipFile(pkg_path) as zf:
+        crate = json.loads(zf.read("ro-crate-metadata.json"))
+    return {entity["@id"]: entity for entity in crate["@graph"]}
+
+
+def _series_names(pkg_path, video_id: str) -> set[str]:
+    """The names of the series about a video."""
+    return {e["name"] for e in _crate_entities(pkg_path).values()
+            if "File" in e.get("@type", []) and e.get("about") == {"@id": f"#{video_id}"}}
+
+
 class TestWriterBasic:
 
     def test_writes_zip_file(self, single_video_pkg):
         assert single_video_pkg.exists()
         assert zipfile.is_zipfile(single_video_pkg)
 
-    def test_manifest_present(self, single_video_pkg):
+    def test_crate_is_the_only_metadata_file(self, single_video_pkg):
+        """ro-crate-metadata.json, and no manifest.json (MAVA 0.3)."""
         with zipfile.ZipFile(single_video_pkg) as zf:
-            assert "manifest.json" in zf.namelist()
-
-    def test_manifest_version(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert manifest["version"] == "0.2"
-
-    def test_manifest_has_context(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert "@context" in manifest["context"]
+            names = zf.namelist()
+        assert "ro-crate-metadata.json" in names
+        assert "manifest.json" not in names
 
     def test_parquet_files_present(self, single_video_pkg):
         with zipfile.ZipFile(single_video_pkg) as zf:
@@ -52,58 +58,29 @@ class TestWriterBasic:
         assert "v001/emotions.parquet" in names
         assert "v001/transcript.parquet" in names
 
-    def test_manifest_lists_videos(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert len(manifest["videos"]) == 1
-        assert manifest["videos"][0]["id"] == "v001"
+    def test_crate_lists_videos(self, single_video_pkg):
+        assert _crate_entities(single_video_pkg)["./"]["about"] == {"@id": "#v001"}
 
-    def test_manifest_tracks_defined(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert "emotions" in manifest["tracks"]
-        assert "transcript" in manifest["tracks"]
+    def test_crate_lists_tracks(self, single_video_pkg):
+        assert _series_names(single_video_pkg, "v001") == {"emotions", "transcript"}
 
-    def test_description_in_manifest(self, single_video_pkg):
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert manifest["description"] == "Single video test"
+    def test_description_in_crate(self, single_video_pkg):
+        assert _crate_entities(single_video_pkg)["./"]["description"] == "Single video test"
 
 
 class TestWriterCorpus:
 
-    def test_two_videos_in_manifest(self, corpus_pkg):
-        with zipfile.ZipFile(corpus_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        assert len(manifest["videos"]) == 2
-
-    def test_video_ids_correct(self, corpus_pkg):
-        with zipfile.ZipFile(corpus_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        ids = [v["id"] for v in manifest["videos"]]
-        assert "v001" in ids
-        assert "v002" in ids
+    def test_two_videos_in_crate(self, corpus_pkg):
+        about = _crate_entities(corpus_pkg)["./"]["about"]
+        assert {ref["@id"] for ref in about} == {"#v001", "#v002"}
 
     def test_different_tracks_per_video(self, corpus_pkg):
-        with zipfile.ZipFile(corpus_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        v001_tracks = set(
-            next(v for v in manifest["videos"] if v["id"] == "v001")["files"]
-        )
-        v002_tracks = set(
-            next(v for v in manifest["videos"] if v["id"] == "v002")["files"]
-        )
+        v001_tracks = _series_names(corpus_pkg, "v001")
+        v002_tracks = _series_names(corpus_pkg, "v002")
         assert "emotions" in v001_tracks
         assert "emotions" not in v002_tracks
         assert "rms_volume" in v002_tracks
         assert "rms_volume" not in v001_tracks
-
-    def test_shared_track_defined_once(self, corpus_pkg):
-        """transcript is used by both videos but defined once in tracks."""
-        with zipfile.ZipFile(corpus_pkg) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-        # Should appear once in tracks, not duplicated
-        assert list(manifest["tracks"].keys()).count("transcript") == 1
 
     def test_all_parquet_files_present(self, corpus_pkg):
         with zipfile.ZipFile(corpus_pkg) as zf:
@@ -112,13 +89,6 @@ class TestWriterCorpus:
         assert "v001/transcript.parquet" in names
         assert "v002/rms_volume.parquet" in names
         assert "v002/transcript.parquet" in names
-
-
-def _crate_entities(pkg_path) -> dict[str, dict]:
-    """The entities of the package's ro-crate-metadata.json, by @id."""
-    with zipfile.ZipFile(pkg_path) as zf:
-        crate = json.loads(zf.read("ro-crate-metadata.json"))
-    return {entity["@id"]: entity for entity in crate["@graph"]}
 
 
 def _write_minimal(path, **writer_args):
@@ -130,14 +100,7 @@ def _write_minimal(path, **writer_args):
 
 
 class TestWriterCrate:
-    """ro-crate-metadata.json, written next to manifest.json."""
-
-    def test_crate_written_next_to_manifest(self, single_video_pkg):
-        """The package holds both metadata files."""
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            names = zf.namelist()
-        assert "manifest.json" in names
-        assert "ro-crate-metadata.json" in names
+    """ro-crate-metadata.json: descriptor, root data entity and profile."""
 
     def test_descriptor_points_to_the_root(self, single_video_pkg):
         """The metadata descriptor conforms to RO-Crate 1.2 and is about './'."""
@@ -170,11 +133,10 @@ class TestWriterCrate:
         pkg = _write_minimal(tmp_path / "corpus.mediapkg")
         assert _crate_entities(pkg)["./"]["description"] == "corpus"
 
-    def test_date_published_is_created(self, single_video_pkg):
-        """datePublished in the crate equals created in manifest.json."""
-        with zipfile.ZipFile(single_video_pkg) as zf:
-            created = json.loads(zf.read("manifest.json"))["created"]
-        assert _crate_entities(single_video_pkg)["./"]["datePublished"] == created
+    def test_date_published_is_created(self, tmp_path):
+        """datePublished is the created timestamp."""
+        pkg = _write_minimal(tmp_path / "x.mediapkg", created=datetime(2025, 1, 1, tzinfo=UTC))
+        assert _crate_entities(pkg)["./"]["datePublished"] == "2025-01-01T00:00:00+00:00"
 
     def test_package_id_given(self, tmp_path):
         """package_id is written as the value of the root's identifier."""
@@ -757,7 +719,7 @@ class TestWriterValidation:
 
     @pytest.mark.parametrize("field", ["fps", "duration_seconds"])
     @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
-    def test_raises_on_non_finite_manifest_value(
+    def test_raises_on_non_finite_video_value(
         self, tmp_path, emotions_track, emotions_df, field, value
     ):
         # NaN and Infinity are not valid JSON and the validator rejects them,

@@ -81,7 +81,7 @@ viewer port="8001":
     @echo "Viewer → http://localhost:{{port}}/  (drop in examples/output/corpus.mediapkg)"
     python3 -m http.server -d docs/_static/viewer-app {{port}}
 
-# Convert a manifest from a .mediapkg into RDF (turtle|json-ld).
+# Convert the metadata of a .mediapkg into RDF (turtle|json-ld).
 [group('usage')]
 rdf-convert pkg dir format="ttl":
     #!/usr/bin/env bash
@@ -124,7 +124,7 @@ unpack pkg dir validate="true":
         echo "Unpacked {{pkg}} → {{dir}}/ and validated successfully"
     fi
 
-# Pack a directory (manifest.json at its root) into a .mediapkg and validate it.
+# Pack a directory (ro-crate-metadata.json at its root) into a .mediapkg and validate it.
 [group('usage')]
 pack dir pkg validate="true":
     #!/usr/bin/env bash
@@ -136,7 +136,7 @@ pack dir pkg validate="true":
             exit 1
             ;;
     esac
-    test -f "{{dir}}/manifest.json" || { echo "✗ {{dir}}/manifest.json not found (it must sit at the archive root)"; exit 1; }
+    test -f "{{dir}}/ro-crate-metadata.json" || { echo "✗ {{dir}}/ro-crate-metadata.json not found (it must sit at the archive root)"; exit 1; }
     out="$(cd "$(dirname "{{pkg}}")" && pwd)/$(basename "{{pkg}}")"
     rm -f "$out"
     ( cd "{{dir}}" && zip -q -r -X "$out" . -x '*.ttl' '*.jsonld' '*.DS_Store' )

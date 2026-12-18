@@ -143,11 +143,12 @@ class MediaPackageReader:
         if not zipfile.is_zipfile(self.path):
             raise ValueError(f"Not a valid ZIP archive: {self.path}")
         self._zf = zipfile.ZipFile(self.path, "r")
-        self._manifest = json.loads(self._zf.read("manifest.json"))
         # Videos and tracks come from ro-crate-metadata.json; packages written
-        # before it existed are read from manifest.json.
+        # before it existed (0.3.0 or earlier) are read from manifest.json.
         if CRATE_METADATA in self._zf.namelist():
             self._crate = CrateIndex(json.loads(self._zf.read(CRATE_METADATA)))
+        else:
+            self._manifest = json.loads(self._zf.read("manifest.json"))
         return self
 
     def close(self):

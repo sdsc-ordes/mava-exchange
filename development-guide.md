@@ -97,7 +97,7 @@ be uploaded twice, so check the steps before publishing.
    refuses to publish if the tag does not match the version in `pyproject.toml`.
 4. Check that the new version appears on PyPI.
 
-The format version (`FORMAT_VERSION` in `writer.py`) is separate from the
+The format version (`PROFILE_VERSION` in `crate.py`) is separate from the
 package version. Changing it is a format change; see `CLAUDE.md`.
 
 ### One-time setup

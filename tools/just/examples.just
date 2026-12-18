@@ -25,22 +25,20 @@ extract:
 cut-clips:
     cd "{{root_dir}}" && MAVA_MEDIA="{{media}}" uv run examples/scripts/cut_clips.py
 
-# Write the example package's metadata as readable files: manifest.json, manifest.ttl, ro-crate-metadata.json.
+# Write the example package's metadata as readable files: ro-crate-metadata.json and its RDF export manifest.ttl.
 extract-manifest:
-    cd "{{root_dir}}" && uv run python -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("manifest.json"))' \
-        examples/output/corpus.mediapkg > examples/output/manifest.json
     cd "{{root_dir}}" && uv run python -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("ro-crate-metadata.json"))' \
         examples/output/corpus.mediapkg > examples/output/ro-crate-metadata.json
     cd "{{root_dir}}" && uv run mediapkg-inspect examples/output/corpus.mediapkg --format turtle \
         > examples/output/manifest.ttl
 
-# (CI) Check corpus.mediapkg: the manifest files match it, it is valid, it is up to date.
+# (CI) Check corpus.mediapkg: the metadata files match it, it is valid, it is up to date.
 verify:
     cd "{{root_dir}}" && just examples::extract-manifest
-    cd "{{root_dir}}" && git diff --exit-code -- examples/output/manifest.json examples/output/manifest.ttl examples/output/ro-crate-metadata.json
+    cd "{{root_dir}}" && git diff --exit-code -- examples/output/manifest.ttl examples/output/ro-crate-metadata.json
     cd "{{root_dir}}" && uv run mediapkg-validate examples/output/corpus.mediapkg
     cd "{{root_dir}}" && just example
-    cd "{{root_dir}}" && git diff --exit-code -- examples/output/manifest.json examples/output/manifest.ttl examples/output/ro-crate-metadata.json
+    cd "{{root_dir}}" && git diff --exit-code -- examples/output/manifest.ttl examples/output/ro-crate-metadata.json
     @echo "✓ example corpus is valid, current with the code, and its views match"
 
 # (maintainers) Rebuild input and corpus, and fail if they differ from what is committed.
