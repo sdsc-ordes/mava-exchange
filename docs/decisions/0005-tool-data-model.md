@@ -18,7 +18,10 @@ entries and keep them unchanged when they rewrite a package.
 
 In `ro-crate-metadata.json` each entry is a `ToolDataModel` entity with
 `toolName` and `toolDataModelMetadata`. The metadata is JSON written as text
-(typed `rdf:JSON`), because an RO-Crate holds no nested objects.
+(typed `rdf:JSON`), because an RO-Crate holds no nested objects. RO-Crate asks
+every entity for a schema.org type and a name, so the entity is also a
+`StructuredValue` (structured data belonging to the series), named "<tool> data
+model".
 
 ## Consequences
 

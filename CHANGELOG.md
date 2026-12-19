@@ -142,6 +142,15 @@ and this project adheres to
 
 ### Changed
 
+- `ro-crate-metadata.json` follows more of RO-Crate's recommendations:
+  `derivedFrom` and `hasToolDataModel` are a single value when there is one
+  entry (a list for several), and each tool data model is also a
+  `StructuredValue` named "<tool> data model". Readers must accept a single
+  value as well as a list; `MediaPackageReader` and the viewer already do. CI
+  now runs `just rocrate-validate` at the recommended level, skipping two checks
+  the example cannot meet yet: a `publisher` (the writer has no argument for it)
+  and a license URL (the example's license is text). `just rocrate-validate`
+  passes further options to roc-validator.
 - `ro-crate-metadata.json` conforms to
   [RO-Crate 1.3](https://w3id.org/ro/crate/1.3) instead of 1.2: its context and
   the descriptor's `conformsTo` name 1.3, and the library bundles the 1.3

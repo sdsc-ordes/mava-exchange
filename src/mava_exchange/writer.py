@@ -278,15 +278,15 @@ class MediaPackageWriter:
                     parent_path = _path_in_video(paths, track.parent, video_id, track_name, "parent")
                     series[-1]["hasParent"] = {"@id": parent_path}
                 if track.derived_from:
-                    series[-1]["derivedFrom"] = [
+                    series[-1]["derivedFrom"] = _one_or_list([
                         {"@id": _path_in_video(paths, source, video_id, track_name, "source")}
-                        for source in track.derived_from]
+                        for source in track.derived_from])
                 if track.method is not None:
                     series[-1]["derivationMethod"] = track.method
                 tool_data_models = _tool_data_model_entities(track, video_id)
                 if tool_data_models:
-                    series[-1]["hasToolDataModel"] = [
-                        {"@id": entity["@id"]} for entity in tool_data_models]
+                    series[-1]["hasToolDataModel"] = _one_or_list([
+                        {"@id": entity["@id"]} for entity in tool_data_models])
                 series_and_columns += [series[-1], *_column_entities(track, video_id),
                                        *tool_data_models]
         root: dict[str, Any] = {
@@ -520,11 +520,15 @@ def _tool_data_model_entities(track: Track, video_id: str) -> list[dict[str, Any
     The @id is #<video_id>/<track name>/tool-data-model/<tool name>, as in the
     RDF export; a tool name may be any text, so it is percent-encoded. The
     metadata is written as compact JSON text with sorted keys, so it is stable.
+    RO-Crate asks every entity for a schema.org type and a name: it is also a
+    StructuredValue (structured data belonging to the series), named
+    "<tool name> data model".
     """
     return [
         {
             "@id": f"#{video_id}/{track.name}/tool-data-model/{quote(tool, safe='')}",
-            "@type": "ToolDataModel",
+            "@type": ["StructuredValue", "ToolDataModel"],
+            "name": f"{tool} data model",
             "toolName": tool,
             "toolDataModelMetadata": json.dumps(
                 metadata, sort_keys=True, separators=(",", ":"), allow_nan=False),
