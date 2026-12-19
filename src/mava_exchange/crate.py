@@ -14,7 +14,7 @@ from .namespaces import MAVA_NS
 CRATE_METADATA = "ro-crate-metadata.json"
 
 #: RO-Crate version the metadata file conforms to.
-RO_CRATE_SPEC = "https://w3id.org/ro/crate/1.2"
+RO_CRATE_SPEC = "https://w3id.org/ro/crate/1.3"
 
 #: MAVA profile the root data entity conforms to.
 PROFILE_VERSION = "0.3"

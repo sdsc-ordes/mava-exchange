@@ -138,6 +138,10 @@ and this project adheres to
 
 ### Changed
 
+- `ro-crate-metadata.json` conforms to
+  [RO-Crate 1.3](https://w3id.org/ro/crate/1.3) instead of 1.2: its context and
+  the descriptor's `conformsTo` name 1.3, and the library bundles the 1.3
+  context instead of the 1.2 one. The terms MAVA uses are the same in both.
 - **Breaking — the RDF export is the crate's graph.** `export_rdf` replaces
   `export_manifest_as_rdf` (removed): it takes the parsed
   `ro-crate-metadata.json` (new `MediaPackageReader.metadata`) and writes its

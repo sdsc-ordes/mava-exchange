@@ -79,7 +79,7 @@ mp:RootIdentifier a sh:NodeShape ;
         sh:message "The root data entity MUST have an identifier PropertyValue whose value is urn:uuid:<uuid>" ;
     ] .
 
-# Repeated from RO-Crate 1.2, so mediapkg-validate catches a package
+# Repeated from RO-Crate 1.3, so mediapkg-validate catches a package
 # without terms of use on its own.
 mp:RootLicense a sh:NodeShape ;
     sh:name "Root: license" ;

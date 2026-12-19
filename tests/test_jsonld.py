@@ -14,8 +14,8 @@ from mava_exchange.jsonld import (
 )
 from mava_exchange.namespaces import MAVA_NS
 
-# sha256 of https://w3id.org/ro/crate/1.2/context as published (RO-Crate 1.2.0).
-RO_CRATE_CONTEXT_SHA256 = "27a661f6082735563d9f83145a63876cbe0c0b78624332d3ca05053253eb0d41"
+# sha256 of https://w3id.org/ro/crate/1.3/context as published (RO-Crate 1.3.0).
+RO_CRATE_CONTEXT_SHA256 = "5a3df1a43185501db4d45cdde5a478c57eeb1d673eedfe400488fc4c4b21dd91"
 
 SCHEMA = Namespace("http://schema.org/")
 MAVA = Namespace(MAVA_NS)

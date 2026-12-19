@@ -13,7 +13,7 @@ already offer (license, dates, files, descriptions).
 ## Decision
 
 The metadata is `ro-crate-metadata.json`, following
-[RO-Crate 1.2](https://w3id.org/ro/crate/1.2) and a **MAVA profile** on top of
+[RO-Crate 1.3](https://w3id.org/ro/crate/1.3) and a **MAVA profile** on top of
 it (`https://w3id.org/mava/profile/0.3`):
 
 - The package is the root data entity, with license, date and identifier.

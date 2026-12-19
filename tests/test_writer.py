@@ -103,9 +103,9 @@ class TestWriterCrate:
     """ro-crate-metadata.json: descriptor, root data entity and profile."""
 
     def test_descriptor_points_to_the_root(self, single_video_pkg):
-        """The metadata descriptor conforms to RO-Crate 1.2 and is about './'."""
+        """The metadata descriptor conforms to RO-Crate 1.3 and is about './'."""
         descriptor = _crate_entities(single_video_pkg)["ro-crate-metadata.json"]
-        assert descriptor["conformsTo"] == {"@id": "https://w3id.org/ro/crate/1.2"}
+        assert descriptor["conformsTo"] == {"@id": "https://w3id.org/ro/crate/1.3"}
         assert descriptor["about"] == {"@id": "./"}
 
     def test_root_conforms_to_the_described_mava_profile(self, single_video_pkg):

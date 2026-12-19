@@ -264,7 +264,7 @@ class MediaPackageWriter:
         files_map: dict[str, dict[str, str]],
         parquet:   dict[str, bytes],
     ) -> dict[str, Any]:
-        """ro-crate-metadata.json: an RO-Crate 1.2 conforming to the MAVA profile."""
+        """ro-crate-metadata.json: an RO-Crate 1.3 conforming to the MAVA profile."""
         license_ref, license_entity = _license_entity(self.license)
         videos = [_video_entity(video_id, meta, position)
                   for position, (video_id, meta) in enumerate(self._videos.items())]

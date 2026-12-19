@@ -8,7 +8,7 @@ to it.
 [RO-Crate](https://www.researchobject.org/ro-crate/) is a community standard for
 packaging research data with its metadata, as JSON-LD based on schema.org. A
 `.mediapkg` **is** an RO-Crate: its `ro-crate-metadata.json` follows RO-Crate
-1.2 and a MAVA profile on top of it (see the
+1.3 and a MAVA profile on top of it (see the
 [decision](decisions/0006-ro-crate-profile)). Generic RO-Crate tools can open
 and validate a package. The MAVA profile adds what is specific to video
 annotations: series types, columns, dimensions and relationships between series.
