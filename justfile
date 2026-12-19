@@ -155,6 +155,25 @@ pack dir pkg validate="true":
 validate pkg *args:
     mediapkg-validate "{{pkg}}" {{args}}
 
+# Validate a .mediapkg archive as an RO-Crate 1.3 with roc-validator (needs the
+# network). The level is required (default), recommended or optional.
+# Usage:
+#   just rocrate-validate examples/output/corpus.mediapkg
+#   just rocrate-validate examples/output/corpus.mediapkg recommended
+[group('usage')]
+rocrate-validate pkg level="required":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -f "{{pkg}}" ] || { echo "Package not found: {{pkg}}" >&2; exit 1; }
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    # roc-validator reads a folder or a .zip, not the .mediapkg extension:
+    # give it a .zip link to the package.
+    ln -s "$(cd "$(dirname "{{pkg}}")" && pwd)/$(basename "{{pkg}}")" "$tmp/package.zip"
+    # No live progress or questions; list the failed checks.
+    uv run rocrate-validator --no-interactive validate --profile-identifier ro-crate-1.3 \
+        --requirement-severity "{{level}}" --no-paging --verbose "$tmp/package.zip"
+
 # Build the HTML documentation
 [group('docs')]
 build-docs: pylode

@@ -10,6 +10,10 @@ and this project adheres to
 
 ### Added
 
+- `just rocrate-validate <pkg> [level]` checks a package as an RO-Crate 1.3 with
+  [roc-validator](https://github.com/crs4/rocrate-validator), the RO-Crate
+  community's validator (new dev dependency; needs the network). CI runs it on
+  the example corpus at the required level.
 - Docs: a "Background" section with the design decisions of the format (one
   short record per decision, including the switch to RO-Crate), a page on
   related formats (RO-Crate, GeoParquet, ELAN, CMDI, Frictionless and Croissant,

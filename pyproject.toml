@@ -59,6 +59,7 @@ dev = [
     "pip-audit>=2.0",
     "pylode>=3.6.1",
     "sphinx-autodoc-typehints>=3.9.8",
+    "roc-validator>=0.14.0",
 ]
 
 [build-system]
