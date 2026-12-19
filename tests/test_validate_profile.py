@@ -120,7 +120,7 @@ def _crate(*, conforms: bool = True, uuid_value: str = PACKAGE_UUID,
         {
             "@id": CRATE_METADATA,
             "@type": "CreativeWork",
-            "conformsTo": {"@id": "https://w3id.org/ro/crate/1.2"},
+            "conformsTo": {"@id": "https://w3id.org/ro/crate/1.3"},
             "about": {"@id": "./"},
         },
         root,

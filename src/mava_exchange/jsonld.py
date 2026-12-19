@@ -11,14 +11,14 @@ from typing import Any
 
 from rdflib import Graph
 
-RO_CRATE_CONTEXT = "https://w3id.org/ro/crate/1.2/context"
+RO_CRATE_CONTEXT = "https://w3id.org/ro/crate/1.3/context"
 
 _CONTEXTS_DIR = Path(__file__).resolve().parent / "contexts"
 
 #: Context URL -> bundled copy of the document behind it.
 BUNDLED_CONTEXTS = {
-    # Official RO-Crate 1.2 context, unchanged (CC0).
-    RO_CRATE_CONTEXT: _CONTEXTS_DIR / "ro-crate-1.2-context.jsonld",
+    # Official RO-Crate 1.3 context, unchanged (CC0).
+    RO_CRATE_CONTEXT: _CONTEXTS_DIR / "ro-crate-1.3-context.jsonld",
 }
 
 
