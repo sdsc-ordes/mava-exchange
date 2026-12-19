@@ -10,6 +10,12 @@ and this project adheres to
 
 ### Added
 
+- Docs: a "Background" section with the design decisions of the format (one
+  short record per decision, including the switch to RO-Crate), a page on
+  related formats (RO-Crate, GeoParquet, ELAN, CMDI, Frictionless and Croissant,
+  Web Annotation, WebVTT) and an "About the format" page. They take over the
+  introduction, motivation, comparison and design-decision sections of the
+  specification, updated for format 0.3.
 - The example corpus's manifest is committed as text next to the package:
   `examples/output/manifest.json` (as stored in the package) and
   `examples/output/manifest.ttl` (its turtle serialization as it is better human
