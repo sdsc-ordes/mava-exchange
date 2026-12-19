@@ -13,7 +13,7 @@ and **what it was computed from** (a dominant shot size from three scores, by
 
 - **`hasParent`:** at most one parent, a series of the same video. Parents never
   lead back to the series (no cycle).
-- **`derivedFrom` + `derivationMethod`:** a list of source series of the same
+- **`derivedFrom` + `derivationMethod`:** one or more source series of the same
   video, and how they were used. A series with sources has exactly one method. A
   method alone is accepted. Sources never lead back to the series.
 - Both are properties of the series itself (MAVA ontology terms), not an

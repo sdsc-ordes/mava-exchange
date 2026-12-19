@@ -555,8 +555,8 @@ class TestWriterCrateParents:
 class TestWriterCrateDerivation:
     """derivedFrom and derivationMethod in ro-crate-metadata.json: sources in the same video."""
 
-    def test_sources_are_a_list_of_files_in_the_same_video(self, tmp_path, transcript_df):
-        """Each video's series points to its sources in that video, as a list even for one."""
+    def test_one_source_is_a_single_file_in_the_same_video(self, tmp_path, transcript_df):
+        """Each video's series points to its source in that video, as a single value."""
         path = tmp_path / "x.mediapkg"
         with MediaPackageWriter(path, license=TEST_LICENSE) as w:
             for video_id in ("v001", "v002"):
@@ -565,11 +565,23 @@ class TestWriterCrateDerivation:
                 w.add_track(video_id, _shots(name="scenes", derived_from=["shots"],
                                              method="merge"), transcript_df)
         entities = _crate_entities(path)
-        assert entities["v001/scenes.parquet"]["derivedFrom"] == [{"@id": "v001/shots.parquet"}]
-        assert entities["v002/scenes.parquet"]["derivedFrom"] == [{"@id": "v002/shots.parquet"}]
+        assert entities["v001/scenes.parquet"]["derivedFrom"] == {"@id": "v001/shots.parquet"}
+        assert entities["v002/scenes.parquet"]["derivedFrom"] == {"@id": "v002/shots.parquet"}
         assert entities["v001/scenes.parquet"]["derivationMethod"] == "merge"
         assert "derivedFrom" not in entities["v001/shots.parquet"]
         assert "derivationMethod" not in entities["v001/shots.parquet"]
+
+    def test_several_sources_are_a_list(self, tmp_path, transcript_df):
+        """Several sources are written as a list, in the order given."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", _shots(), transcript_df)
+            w.add_track("v001", _shots(name="cuts"), transcript_df)
+            w.add_track("v001", _shots(name="scenes", derived_from=["shots", "cuts"],
+                                       method="merge"), transcript_df)
+        assert _crate_entities(path)["v001/scenes.parquet"]["derivedFrom"] == [
+            {"@id": "v001/shots.parquet"}, {"@id": "v001/cuts.parquet"}]
 
     def test_source_not_added_to_the_same_video_is_refused(self, tmp_path, transcript_df):
         """A source added only to another video cannot be referred to: the writer raises."""
@@ -616,7 +628,7 @@ class TestWriterCrateToolDataModels:
     """tool_data_model in ro-crate-metadata.json: one ToolDataModel per tool per series."""
 
     def test_one_tool_data_model_per_tool(self, tmp_path, transcript_df):
-        """Each tool gets an entity with its name and its metadata as compact JSON text."""
+        """Each tool gets a named StructuredValue entity with its metadata as compact JSON text."""
         path = tmp_path / "x.mediapkg"
         track = _shots(tool_data_model={"tibava": {"model": "SCALAR", "bins": 2},
                                         "my tool": {}})
@@ -628,9 +640,19 @@ class TestWriterCrateToolDataModels:
             {"@id": "#v001/shots/tool-data-model/tibava"},
             {"@id": "#v001/shots/tool-data-model/my%20tool"}]
         assert entities["#v001/shots/tool-data-model/tibava"] == {
-            "@id": "#v001/shots/tool-data-model/tibava", "@type": "ToolDataModel",
+            "@id": "#v001/shots/tool-data-model/tibava",
+            "@type": ["StructuredValue", "ToolDataModel"], "name": "tibava data model",
             "toolName": "tibava", "toolDataModelMetadata": '{"bins":2,"model":"SCALAR"}'}
         assert entities["#v001/shots/tool-data-model/my%20tool"]["toolDataModelMetadata"] == "{}"
+
+    def test_one_tool_is_a_single_value(self, tmp_path, transcript_df):
+        """A single tool data model is referred to as a single value, not a list."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v001.mp4")
+            w.add_track("v001", _shots(tool_data_model={"tibava": {}}), transcript_df)
+        assert _crate_entities(path)["v001/shots.parquet"]["hasToolDataModel"] == {
+            "@id": "#v001/shots/tool-data-model/tibava"}
 
     def test_track_without_tool_data_model_has_none(self, tmp_path, transcript_df):
         """No tool_data_model: no hasToolDataModel and no ToolDataModel entity."""
@@ -640,10 +662,12 @@ class TestWriterCrateToolDataModels:
             w.add_track("v001", _shots(), transcript_df)
         entities = _crate_entities(path)
         assert "hasToolDataModel" not in entities["v001/shots.parquet"]
-        assert not [e for e in entities.values() if e.get("@type") == "ToolDataModel"]
+        types = [t for e in entities.values()
+                 for t in (e["@type"] if isinstance(e["@type"], list) else [e["@type"]])]
+        assert "ToolDataModel" not in types
 
     def test_metadata_is_rdf_json_in_the_graph(self, tmp_path, transcript_df):
-        """The metadata is a literal typed rdf:JSON; the entity is a mava:ToolDataModel."""
+        """The metadata is typed rdf:JSON; the entity is a mava:ToolDataModel and a StructuredValue."""
         path = tmp_path / "x.mediapkg"
         with MediaPackageWriter(path, license=TEST_LICENSE) as w:
             w.add_video("v001", "https://example.org/v001.mp4")
@@ -657,6 +681,7 @@ class TestWriterCrateToolDataModels:
         assert (URIRef(base + "v001/shots.parquet"), URIRef(MAVA_NS + "hasToolDataModel"),
                 model) in graph
         assert (model, RDF.type, URIRef(MAVA_NS + "ToolDataModel")) in graph
+        assert (model, RDF.type, URIRef("http://schema.org/StructuredValue")) in graph
         assert list(graph.objects(model, URIRef(MAVA_NS + "toolDataModelMetadata"))) == [
             Literal('{"model":"SCALAR"}', datatype=RDF.JSON)]
 

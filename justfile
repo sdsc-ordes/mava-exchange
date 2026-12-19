@@ -156,12 +156,14 @@ validate pkg *args:
     mediapkg-validate "{{pkg}}" {{args}}
 
 # Validate a .mediapkg archive as an RO-Crate 1.3 with roc-validator (needs the
-# network). The level is required (default), recommended or optional.
+# network). The level is required (default), recommended or optional; further
+# options go to roc-validator.
 # Usage:
 #   just rocrate-validate examples/output/corpus.mediapkg
 #   just rocrate-validate examples/output/corpus.mediapkg recommended
+#   just rocrate-validate examples/output/corpus.mediapkg recommended --skip-checks ro-crate-1.3_85.0
 [group('usage')]
-rocrate-validate pkg level="required":
+rocrate-validate pkg level="required" *args:
     #!/usr/bin/env bash
     set -euo pipefail
     [ -f "{{pkg}}" ] || { echo "Package not found: {{pkg}}" >&2; exit 1; }
@@ -172,7 +174,7 @@ rocrate-validate pkg level="required":
     ln -s "$(cd "$(dirname "{{pkg}}")" && pwd)/$(basename "{{pkg}}")" "$tmp/package.zip"
     # No live progress or questions; list the failed checks.
     uv run rocrate-validator --no-interactive validate --profile-identifier ro-crate-1.3 \
-        --requirement-severity "{{level}}" --no-paging --verbose "$tmp/package.zip"
+        --requirement-severity "{{level}}" --no-paging --verbose {{args}} "$tmp/package.zip"
 
 # Build the HTML documentation
 [group('docs')]

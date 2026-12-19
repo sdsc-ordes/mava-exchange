@@ -75,5 +75,11 @@ jobs:
           cachix_auth_token: "${{ secrets.CACHIX_AUTH_TOKEN }}"
       - name: verify example corpus
         run: just ci just examples::verify
+      # Recommended level, except two checks the example cannot meet yet:
+      # 56.1 publisher (the writer has no publisher argument yet) and
+      # 85.0 license as a URL (the example's license is text, which is allowed
+      # for terms of use that have no URL).
       - name: validate example corpus as an RO-Crate
-        run: just ci just rocrate-validate examples/output/corpus.mediapkg
+        run: >-
+          just ci just rocrate-validate examples/output/corpus.mediapkg
+          recommended --skip-checks ro-crate-1.3_56.1,ro-crate-1.3_85.0
