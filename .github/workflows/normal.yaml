@@ -75,3 +75,5 @@ jobs:
           cachix_auth_token: "${{ secrets.CACHIX_AUTH_TOKEN }}"
       - name: verify example corpus
         run: just ci just examples::verify
+      - name: validate example corpus as an RO-Crate
+        run: just ci just rocrate-validate examples/output/corpus.mediapkg

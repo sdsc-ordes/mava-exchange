@@ -77,6 +77,7 @@ just audit         # pip-audit vulnerability scan
 just format        # treefmt (ruff + prettier + typos + yamllint)
 just build         # uv build
 just build-docs    # sphinx + pylode
+just rocrate-validate <pkg>  # roc-validator: RO-Crate 1.3 checks (needs network)
 ```
 
 All commands assume `uv` is available. In the Nix dev shell:

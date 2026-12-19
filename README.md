@@ -176,6 +176,7 @@ just example                                                    # create example
 mediapkg-inspect examples/output/corpus.mediapkg                # inspect the resulting corpus.mediapkg
 mediapkg-inspect examples/output/corpus.mediapkg --format turtle # view manifest as Turtle RDF
 just validate examples/output/corpus.mediapkg                   # validate the package
+just rocrate-validate examples/output/corpus.mediapkg           # check it as an RO-Crate 1.3 (needs network)
 just unpack examples/output/corpus.mediapkg tmp/pkg            # unzip to inspect/edit (tmp/ is gitignored), then `just pack tmp/pkg out.mediapkg`
 ```
 
