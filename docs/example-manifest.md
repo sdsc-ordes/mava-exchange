@@ -23,6 +23,7 @@ that they match the package and that the package is current with the code.
 
 ```{literalinclude} ../examples/output/ro-crate-metadata.ttl
 :language: turtle
+:force:
 ```
 
 :::

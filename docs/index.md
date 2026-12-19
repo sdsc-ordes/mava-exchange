@@ -61,6 +61,15 @@ reference-guide/index
 
 ```{toctree}
 :maxdepth: 1
+:caption: Background
+
+about-the-format
+related-formats
+decisions/index
+```
+
+```{toctree}
+:maxdepth: 1
 :caption: Specification
 
 specification
