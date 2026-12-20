@@ -1,810 +1,376 @@
 # MediaPkg Format Specification
 
-**Version:** 0.2 (Draft) **Repository:**
-https://github.com/sdsc-ordes/mava-exchange **Ontology:**
-https://w3id.org/mava/ontology# **License:** Apache 2.0
+**Format version:** 0.3 (draft) · **Profile:**
+`https://w3id.org/mava/profile/0.3` · **Ontology:**
+`https://w3id.org/mava/ontology#` (prefix `mava:`) · **Repository:**
+https://github.com/sdsc-ordes/mava-exchange · **License:** Apache 2.0
 
 ## Status
 
-This is an early draft specification. It is being developed in the context of
-the TIBAV-A and videoscope use cases at ETH Zurich / Swiss Data Science Center.
-Feedback welcome via GitHub issues.
+Draft. The format version is the version of the MAVA profile that
+`ro-crate-metadata.json` conforms to. Packages written by mava-exchange 0.3.0 or
+earlier describe themselves in `manifest.json` instead (formats 0.1 and 0.2);
+they are not 0.3 packages, but `MediaPackageReader` and the viewer still read
+them. Why the format looks as it does is recorded in the
+[design decisions](https://sdsc-ordes.github.io/mava-exchange/decisions/index.html).
 
-The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY,
-and OPTIONAL in this document are to be interpreted as described in
-[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+The key words MUST, MUST NOT, SHOULD and MAY are to be interpreted as in
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119). Each rule names how it is
+checked: a profile rule (`mp:...`, written in
+[SHACL](https://www.w3.org/TR/shacl/) and listed on the
+[profile rules page](profile)), a check on the Parquet file, or "not checked".
+`mediapkg-validate` reports a broken MUST as an error and a broken SHOULD as a
+warning (with `--strict`).
 
-## 1. Introduction
+## 1. Package
 
-MediaPkg (`.mediapkg`) is a lightweight, compressed interchange format for
-time-based annotations on video files. It is designed for efficient exchange
-between video annotation and processing tools without the overhead of full RDF
-serialisation.
+- A `.mediapkg` file MUST be a ZIP archive. File extension: `.mediapkg`; media
+  type: `application/vnd.mava.mediapkg+zip` (provisional).
+- It MUST hold `ro-crate-metadata.json` at the archive root: an attached
+  [RO-Crate 1.3](https://w3id.org/ro/crate/1.3) that conforms to the MAVA
+  profile 0.3. Everything RO-Crate 1.3 requires applies and is not repeated here
+  (checked by `just rocrate-validate`, with
+  [roc-validator](https://github.com/crs4/rocrate-validator)).
+- Every other file is a Parquet file holding one series of one video. The
+  reference writer places it at `<video_id>/<track name>.parquet`; readers find
+  a series' file by its `@id`, not by this layout. A series whose file is
+  missing from the archive is an error (Parquet check).
 
-A `.mediapkg` file is a ZIP archive containing:
+### 1.1 JSON form
 
-- A `manifest.json` describing the corpus, its videos, annotation tracks, and
-  the semantic meaning of all columns
-- One or more Parquet files — one per annotation track per video — containing
-  the actual annotation data
+- `@context` MUST be `["https://w3id.org/ro/crate/1.3/context", {...}]`, where
+  the object holds the MAVA terms (`MAVA_CONTEXT` in `crate.py`). No other
+  context URL and no nested `@context` or `@import` (checked when the crate is
+  parsed; the context is never downloaded).
+- Every key MUST be the short term of this context, as in the examples below
+  (`hasParent`, not `mava:hasParent` or a full IRI). Readers MAY read the crate
+  as plain JSON, and the reference reader and the viewer do (not checked).
+- A property with one value MAY be written as a single value or as a one-item
+  list; readers MUST accept both. The reference writer writes a single value.
+- The crate MUST be valid JSON without `NaN` or `Infinity` (checked when read).
 
-The format is backed by the MAVA ontology, which provides a shared vocabulary
-for video annotation and multimodal analysis tools.
+### 1.2 Order
 
----
+Order is information and is carried only by `position`: an integer, 0 or more.
+The order of JSON arrays (`about`, `hasPart`, `variableMeasured`) carries no
+meaning, because RDF does not keep it
+([decision 8](https://sdsc-ordes.github.io/mava-exchange/decisions/0008-order-by-position.html)).
+Readers sort by `position`.
 
-## 2. Motivation
+## 2. Root data entity
 
-Tools in the video annotation space produce a variety of outputs — emotion
-scores, shot boundaries, transcripts, scene labels, and others. These outputs
-are currently exchanged as plain TSV or CSV files with no shared vocabulary,
-making interoperability between tools difficult.
+The root (`./`, a `Dataset`) is the package.
 
-A previous approach exported all data to RDF/Turtle. While semantically rich,
-this proved too slow for large videos — serialisation of a single video's
-annotations could take ten minutes or more.
+- MUST conform to `https://w3id.org/mava/profile/0.3` (`mp:RootConformsTo`).
+- MUST have an `identifier` that references a `PropertyValue` whose `value` is
+  `urn:uuid:<uuid>`: the package UUID, the same across copies
+  (`mp:RootIdentifier`).
+- MUST have a `license` (`mp:RootLicense`): a license URL, or a local
+  `CreativeWork` whose `description` states the terms of use.
+- MUST have exactly one `datePublished`, when the package was written
+  (`mp:RootDatePublished`).
+- MUST be `about` at least one video (`mp:RootAbout`), and only about
+  `VideoObject`s (`mp:RootAboutVideos`).
+- MUST list every series in `hasPart` (`mp:SeriesInHasPart`), and nothing else
+  (`mp:RootHasPartSeries`).
+- The reference writer also writes `name` and `description`, and describes the
+  profile as a contextual entity (`@type` `["CreativeWork", "Profile"]`).
 
-MediaPkg addresses this by separating two concerns:
-
-- **Data transport** — handled by Parquet inside ZIP, which is fast, compressed,
-  and columnar
-- **Semantic meaning** — handled by the MAVA ontology and a JSON-LD `@context`
-  in the manifest
-
-This mirrors the approach taken by GeoParquet in the geospatial domain:
-efficient binary data with attached semantic metadata.
-
----
-
-## 3. Relation to Existing Standards
-
-### GeoParquet
-
-MediaPkg is directly inspired by [GeoParquet](https://geoparquet.org/).
-GeoParquet embeds metadata inside Parquet files under a `geo` key to describe
-geometry columns. MediaPkg uses the same mechanism (a `mj` key in the Parquet
-metadata) and extends it with a JSON-LD context for full ontology linkage.
-
-| Concept           | GeoParquet                               | MediaPkg                            |
-| ----------------- | ---------------------------------------- | ----------------------------------- |
-| Container         | `.parquet` file                          | `.mediapkg` ZIP archive             |
-| Metadata location | Embedded in Parquet `key_value_metadata` | `manifest.json` in ZIP              |
-| Semantic layer    | None (operational only)                  | JSON-LD `@context` → MAVA ontology  |
-| Coordinate system | WGS84 (spatial)                          | Seconds from video start (temporal) |
-| Multi-file corpus | Not addressed                            | Multiple videos in one archive      |
-
-### ELAN / EAF
-
-[ELAN](https://archive.mpi.nl/tla/elan) (EUDICO Linguistic Annotator) is the
-dominant annotation tool in linguistics and multimodal research. It stores
-annotations in the EAF format (ELAN Annotation Format) — an XML file organised
-around **tiers**: named layers that group time-aligned annotations. Tiers can be
-hierarchically connected and linked to linguistic types.
-
-EAF is the primary export format of several tools in the MAVA project context,
-including TIB-AV-A. MediaPkg is not a replacement for EAF — it serves a
-different purpose:
-
-| Concept             | EAF                                        | MediaPkg                               |
-| ------------------- | ------------------------------------------ | -------------------------------------- |
-| Primary use         | Human annotation and transcription         | Machine-generated analysis output      |
-| Data model          | Tiers with typed, hierarchical annotations | Flat observation and annotation series |
-| Numeric time-series | Not supported                              | First-class (ObservationSeries)        |
-| File format         | XML                                        | Parquet inside ZIP                     |
-| Corpus packaging    | One file per recording                     | Multiple videos in one archive         |
-| Performance         | Slow to parse at scale                     | Columnar, fast reads                   |
-
-A future integration goal is to allow tools to import EAF annotations into
-`.mediapkg` as `AnnotationSeries` tracks, enabling combined analysis of human
-annotations and AI-generated observation data in a single package.
-
-### CLARIN / CMDI
-
-[CLARIN](https://www.clarin.eu) (Common Language Resources and Technology
-Infrastructure) is the European research infrastructure for language resources.
-Its metadata standard is
-[CMDI](https://www.clarin.eu/content/cmdi-component-metadata-infrastructure)
-(Component Metadata Infrastructure) — a flexible, component-based XML metadata
-framework standardised in ISO 24622.
-
-CMDI operates at a different level than MediaPkg: it describes **resources**
-(corpora, recordings, tools) rather than the annotation data inside them. A CMDI
-record for a video corpus would describe who created it, what language is
-spoken, what tools were used, and where the data can be found — but not the
-content of the annotations themselves.
-
-The two are complementary:
-
-| Concept     | CMDI                                 | MediaPkg                      |
-| ----------- | ------------------------------------ | ----------------------------- |
-| Describes   | The resource (corpus-level metadata) | The annotation data           |
-| Format      | XML                                  | JSON-LD + Parquet             |
-| Audience    | Archive infrastructure, discovery    | Analysis tools, data exchange |
-| Granularity | Corpus and recording level           | Track and row level           |
-
-For CLARIN-compliant archiving, a `.mediapkg` corpus would be described by a
-CMDI metadata record that references the package as a resource. The MAVA
-ontology provides the semantic vocabulary that bridges the two levels.
-
-### Frictionless Data
-
-[Frictionless Data](https://frictionlessdata.io/) is a framework for describing,
-validating, and packaging tabular data. It supports Parquet files through a
-generic `datapackage.json` metadata file that declares table schemas with column
-types, constraints, and human-readable descriptions.
-
-**The fundamental difference is architectural**: Frictionless is built around
-**domain-agnostic tooling** that works with any tabular data — its value lies in
-generic validation and packaging infrastructure that users adapt to their domain
-by writing schemas. MediaPkg is built around a **domain-specific ontology**
-(MAVA) that defines the semantics of video annotations — tooling is written to
-support this ontology, not the other way around.
-
-| Concept           | Frictionless Data                          | MediaPkg                                                                 |
-| ----------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
-| Domain            | Generic tabular data                       | Video annotations (time-series + intervals)                              |
-| Semantic layer    | None (operational metadata only)           | JSON-LD `@context` → MAVA ontology                                       |
-| Schema            | Table Schema (columns, types, constraints) | Track types (ObservationSeries, AnnotationSeries) with ontology mappings |
-| Multi-file corpus | Flat collection of unrelated tables        | Hierarchical structure (videos → tracks)                                 |
-| Use case          | Data validation and publishing             | Tool interoperability with semantic precision                            |
-
-### W3C Web Annotation
-
-The W3C Web Annotation model is general-purpose but verbose and does not have
-first-class support for dense numeric time-series (e.g. scores sampled every
-0.5s). MediaPkg reuses the MAVA ontology's annotation vocabulary but does not
-require full Web Annotation compliance.
-
-### WebVTT
-
-WebVTT is well-suited for subtitles but is a plain text format with no support
-for structured or numeric properties. It cannot represent multi-dimensional
-observation scores or structured interval annotations.
-
----
-
-## 4. File Format
-
-### Extension and MIME type
-
-- File extension: `.mediapkg`
-- MIME type: `application/vnd.mava.mediapkg+zip` (provisional)
-
-### Structure
-
-A `.mediapkg` file MUST be a valid ZIP archive (as defined by
-[PKWARE ZIP](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)) using
-DEFLATE compression.
-
-It MUST contain a `manifest.json` at the root of the archive.
-
-It MUST contain at least one Parquet file referenced by the manifest.
-
-```
-corpus.mediapkg
-  manifest.json
-  video_001/
-    emotions.parquet
-    transcript.parquet
-    shots.parquet
-    face_emotions.parquet
-  video_002/
-    emotions.parquet
-    transcript.parquet
-    ...
-```
-
-Each video's files MUST be contained in a folder named by the video's `id` as
-declared in the manifest.
-
----
-
-## 5. manifest.json
-
-The `manifest.json` file is the entry point to a `.mediapkg` archive. It MUST be
-valid JSON and MUST be located at the root of the ZIP archive.
-
-### Top-level fields
-
-| Field         | Type         | Required | Description                                               |
-| ------------- | ------------ | -------- | --------------------------------------------------------- |
-| `version`     | string       | MUST     | Format version. Currently `"0.2"`.                        |
-| `created`     | string       | MUST     | ISO 8601 datetime of package creation.                    |
-| `ontology`    | string (URI) | MUST     | URI of the MAVA ontology.                                 |
-| `context`     | object       | MUST     | JSON-LD `@context` mapping column names to ontology URIs. |
-| `tracks`      | object       | MUST     | Track definitions describing each Parquet file type.      |
-| `videos`      | array        | MUST     | One entry per video. Must contain at least one entry.     |
-| `description` | string       | OPTIONAL | Human-readable description of the corpus.                 |
-
-### Example
+The root of the example corpus with its identifier and license (`hasPart`
+shortened to two of its 20 series):
 
 ```json
-{
-  "version": "0.2",
-  "created": "2025-08-12T10:00:00+00:00",
-  "description": "Emotion and transcript annotations for talk recordings",
-  "ontology": "https://w3id.org/mava/ontology#",
-  "context": {
-    "@context": {
-      "xsd": "http://www.w3.org/2001/XMLSchema#",
-      "mava": "https://w3id.org/mava/ontology#",
-      "start_seconds": { "@id": "mava:atTime", "@type": "xsd:double" },
-      "end_seconds": { "@id": "mava:endTime", "@type": "xsd:double" },
-      "annotations": { "@id": "mava:stringValue", "@type": "xsd:string" }
-    }
+[
+  {
+    "@id": "./",
+    "@type": "Dataset",
+    "conformsTo": { "@id": "https://w3id.org/mava/profile/0.3" },
+    "identifier": { "@id": "#package-id" },
+    "name": "MAVA example corpus",
+    "description": "Example corpus: real segments (tagesschau hierarchy, silent_child face regions).",
+    "datePublished": "2025-01-01T00:00:00+00:00",
+    "license": { "@id": "#license" },
+    "about": [{ "@id": "#silent_child" }, { "@id": "#tagesschau" }],
+    "hasPart": [
+      { "@id": "tagesschau/shots.parquet" },
+      { "@id": "tagesschau/happy.parquet" }
+    ]
   },
-  "tracks": {},
-  "videos": []
-}
-```
-
-### The `context` field
-
-The `context` field MUST contain a JSON-LD `@context` object that maps every
-column name used in any Parquet file in the archive to a term in the MAVA
-ontology. This is the single authoritative semantic mapping for the whole corpus
-— it is not duplicated per file.
-
-A consumer that wishes to reconstruct RDF triples from the Parquet data MUST use
-this context.
-
-### The `tracks` field
-
-The `tracks` field is an object where each key is a track name and each value
-describes one type of annotation file. Track names MUST be lowercase strings
-with no spaces (use underscores).
-
-Each track entry MUST contain:
-
-| Field                       | Type             | Required                                    | Description                                                                                                                                                                                                                                                                                                                       |
-| --------------------------- | ---------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`                      | string           | MUST                                        | One of `"mava:ObservationSeries"`, `"mava:AnnotationSeries"`, `"mava:AnnotationListSeries"`, or `"mava:RegionSeries"`.                                                                                                                                                                                                            |
-| `description`               | string           | MUST                                        | Human-readable description of the track.                                                                                                                                                                                                                                                                                          |
-| `columns`                   | array of strings | MUST                                        | Ordered list of column names in the Parquet file.                                                                                                                                                                                                                                                                                 |
-| `dimensions`                | object           | MUST for `ObservationSeries`/`RegionSeries` | Maps each value column name to its description and value range.                                                                                                                                                                                                                                                                   |
-| `sampling_interval_seconds` | number           | OPTIONAL                                    | For `ObservationSeries` / `RegionSeries`: the sampling interval in seconds.                                                                                                                                                                                                                                                       |
-| `tool_data_model`           | object           | OPTIONAL                                    | Records data model of a tool a series was produced from, so that series of the same mava type originating from different tool data models can be told apart on import. Each member name is the name of a tool and MUST NOT be empty or consist only of whitespace; each value is an object whose content is defined by that tool. |
-| `parent`                    | string           | OPTIONAL                                    | Containment parent: the name of the track this one lives under. At most one; the parent graph MUST be acyclic.                                                                                                                                                                                                                    |
-| `derived_from`              | array of strings | OPTIONAL                                    | Provenance: names of the tracks this track is computed from (1..n).                                                                                                                                                                                                                                                               |
-| `method`                    | string           | MUST when `derived_from` present            | How the track was derived, e.g. `"argmax"`, `"cluster_to_scalar"`, `"aggregate_scalar"`.                                                                                                                                                                                                                                          |
-
-**Track relationships.** `parent` and `derived_from` are two distinct edges and
-MUST NOT be conflated. `parent` is single-valued containment (where a track
-lives in the tree); `derived_from` is multi-valued provenance (what a track was
-computed from). A track MAY have both at once — e.g. a join that lives under an
-"aggregations" container (`parent`) yet is computed from several source tracks
-(`derived_from`). Every name referenced by `parent` or `derived_from` MUST be a
-track defined in `tracks`, and the `parent` graph MUST be acyclic.
-
-#### Track example — ObservationSeries
-
-```json
-"emotions": {
-  "type": "mava:ObservationSeries",
-  "description": "Per-frame probability scores from face analysis, sampled every 0.5s.",
-  "sampling_interval_seconds": 0.5,
-  "tool_data_model": { "tibava": { "model": "emotions" } },
-  "columns": ["start_seconds", "angry", "disgust", "fear", "happy", "sad", "surprise", "neutral"],
-  "dimensions": {
-    "angry":    {"description": "Anger probability score",    "range": "[0,1]"},
-    "disgust":  {"description": "Disgust probability score",  "range": "[0,1]"},
-    "fear":     {"description": "Fear probability score",     "range": "[0,1]"},
-    "happy":    {"description": "Happiness probability score","range": "[0,1]"},
-    "sad":      {"description": "Sadness probability score",  "range": "[0,1]"},
-    "surprise": {"description": "Surprise probability score", "range": "[0,1]"},
-    "neutral":  {"description": "Neutral expression score",   "range": "[0,1]"}
+  {
+    "@id": "#package-id",
+    "@type": "PropertyValue",
+    "name": "Package UUID",
+    "propertyID": "uuid",
+    "value": "urn:uuid:6f1c2a7e-0b3d-4c1e-9a55-2d8f0e7b9c41"
+  },
+  {
+    "@id": "#license",
+    "@type": "CreativeWork",
+    "name": "Terms of use",
+    "description": "Example data for testing mava-exchange; the annotations refer to copyrighted videos that are not included."
   }
-}
+]
 ```
 
-#### Track example — AnnotationSeries
+## 3. Videos
 
-```json
-"transcript": {
-  "type": "mava:AnnotationSeries",
-  "description": "Speech-to-text segments from Whisper transcription model.",
-  "tool_data_model": { "tibava": { "model": "transcript" } },
-  "columns": ["start_seconds", "end_seconds", "annotations"]
-}
-```
+One `VideoObject` per video, `@id` `#<video_id>`. The videos are not in the
+package; the package points to them.
 
-#### Track example — AnnotationListSeries
-
-```json
-"scene_tags": {
-  "type": "mava:AnnotationListSeries",
-  "description": "Scene classification tags from Places3 model (indoor/outdoor + natural/man-made)",
-  "tool_data_model": { "tibava": { "model": "scene-tags" } },
-  "columns": ["start_seconds", "end_seconds", "annotations"]
-}
-```
-
-#### Track example — RegionSeries
-
-```json
-"face_regions": {
-  "type": "mava:RegionSeries",
-  "description": "Per-frame face bounding boxes, sampled every 0.5s. Coordinates normalized to [0,1] of the frame, top-left origin.",
-  "sampling_interval_seconds": 0.5,
-  "tool_data_model": { "tibava": { "model": "face_regions" } },
-  "columns": ["start_seconds", "x", "y", "w", "h", "det_score", "cluster_id", "label"],
-  "dimensions": {
-    "x":         {"description": "Box left edge, normalized",  "range": "[0,1]"},
-    "y":         {"description": "Box top edge, normalized",   "range": "[0,1]"},
-    "w":         {"description": "Box width, normalized",      "range": "[0,1]"},
-    "h":         {"description": "Box height, normalized",     "range": "[0,1]"},
-    "det_score": {"description": "Detection confidence",       "range": "[0,1]"}
-  }
-}
-```
-
-### The `videos` field
-
-The `videos` field MUST be an array with at least one entry. Each entry
-describes one video in the corpus.
-
-| Field              | Type         | Required | Description                                                                         |
-| ------------------ | ------------ | -------- | ----------------------------------------------------------------------------------- |
-| `id`               | string       | MUST     | Unique identifier for this video. Used as the folder name inside the ZIP.           |
-| `src`              | string (URI) | MUST     | URI or filename of the original video file.                                         |
-| `files`            | object       | MUST     | Maps track name → path of the Parquet file inside the ZIP.                          |
-| `title`            | string       | OPTIONAL | Human-readable title.                                                               |
-| `duration_seconds` | number       | OPTIONAL | Total duration of the video in seconds.                                             |
-| `width`            | integer      | OPTIONAL | Frame width in pixels. Recoverable absolute geometry for normalized `RegionSeries`. |
-| `height`           | integer      | OPTIONAL | Frame height in pixels.                                                             |
-| `fps`              | number       | OPTIONAL | Frame rate in frames per second.                                                    |
-
-#### Video entry example
+- MUST be listed in the root's `about` (`mp:VideoInRoot`).
+- MUST have exactly one `contentUrl`: where the video is (`mp:VideoContentUrl`).
+- MAY have `position` (`mp:VideoPosition`). If one video has one, all MUST
+  (`mp:VideoPositionAllOrNone`), and positions MUST be unique
+  (`mp:VideoPositionUnique`). Gaps are allowed.
+- MAY have `name` (the title), `width` and `height` (pixels), `duration` (ISO
+  8601, e.g. `PT90S`) and `frameRate`: frames per second as a decimal, the W3C
+  media ontology's `ma:frameRate` (`mp:VideoFrameRate`).
 
 ```json
 {
-  "id": "video_001",
-  "src": "https://example.org/videos/talk.mp4",
-  "title": "Example Talk",
-  "duration_seconds": 3600.0,
-  "files": {
-    "emotions": "video_001/emotions.parquet",
-    "transcript": "video_001/transcript.parquet",
-    "shots": "video_001/shots.parquet",
-    "face_emotions": "video_001/face_emotions.parquet"
-  }
+  "@id": "#tagesschau",
+  "@type": "VideoObject",
+  "position": 1,
+  "name": "Tagesschau (segment)",
+  "contentUrl": "tagesschau.mp4",
+  "width": "1280",
+  "height": "720",
+  "duration": "PT90.0S",
+  "frameRate": "25.0"
 }
 ```
 
----
+## 4. Series
 
-## 6. Track Types
+A series is the data of one track for one video: a Parquet file, described as a
+data entity whose `@id` is its path in the archive. It is typed `File` and one
+series class (`mp:SeriesIsFile`):
 
-MediaPkg defines four track types. The core distinction in the MAVA ontology is
-between dense time-series data (`ObservationSeries`) and sparse interval
-annotations (`AnnotationSeries`, `AnnotationListSeries`); `RegionSeries` (added
-in 0.2) extends the model to spatial detections such as bounding boxes.
+| Series class           | Rows                                                                 | Fixed columns                                 |
+| ---------------------- | -------------------------------------------------------------------- | --------------------------------------------- |
+| `ObservationSeries`    | values sampled over time (`mava:ObservationPoint`)                   | `start_seconds`                               |
+| `AnnotationSeries`     | intervals with a text (`mava:AnnotationSegment`)                     | `start_seconds`, `end_seconds`, `annotations` |
+| `AnnotationListSeries` | intervals with a list of texts                                       | `start_seconds`, `end_seconds`, `annotations` |
+| `RegionSeries`         | detections over time, one row per detection (`mava:RegionDetection`) | `start_seconds`, `cluster_id`, `label`        |
 
-### 6.1 ObservationSeries
+`ObservationSeries` and `RegionSeries` are _sampled_ series and add one
+dimension column per measured quantity (§5.1).
 
-An `ObservationSeries` is a dense, regularly sampled time-series of numeric
-values. Each row is a `mava:ObservationPoint`.
+- MUST have exactly one `name`, the track name (`mp:SeriesName`). Names MUST be
+  unique within a video (`mp:SeriesNamesUnique`); the same name in several
+  videos is the same track.
+- MUST have exactly one `description` (`mp:SeriesDescription`).
+- MUST be `about` exactly one `VideoObject` (`mp:SeriesAbout`).
+- MAY have `position`, its order within its video (`mp:SeriesPosition`). If one
+  series of a video has one, all series of that video MUST
+  (`mp:SeriesPositionAllOrNone`), and they MUST be unique within the video
+  (`mp:SeriesPositionUnique`). Gaps are allowed.
+- A sampled series SHOULD declare `samplingInterval`, the seconds between
+  samples (`mp:SampledInterval`), as a double (`mp:SampledIntervalType`).
+- The reference writer also writes `encodingFormat`
+  (`application/vnd.apache.parquet`) and `contentSize` (bytes).
 
-**Required columns:**
-
-| Column          | Maps to       | Parquet type | Description                                                                |
-| --------------- | ------------- | ------------ | -------------------------------------------------------------------------- |
-| `start_seconds` | `mava:atTime` | `DOUBLE`     | Time of the observation in seconds from video start. MUST be non-negative. |
-
-**Dimension columns:** One column per declared dimension. Column names MUST
-match the keys in the track's `dimensions` object in the manifest. Values MUST
-be numeric (`xsd:double`).
-
-**Examples of ObservationSeries tracks:** emotion scores, explosion detection
-scores, interior/exterior classification scores, any dense ML model output.
-
-### 6.2 AnnotationSeries
-
-An `AnnotationSeries` is a sparse set of interval annotations. Each row is a
-`mava:AnnotationSegment` with a start time, end time, and a string value.
-
-**Required columns:**
-
-| Column          | Maps to            | Parquet type | Description                                                           |
-| --------------- | ------------------ | ------------ | --------------------------------------------------------------------- |
-| `start_seconds` | `mava:startTime`   | `DOUBLE`     | Start of the interval in seconds. MUST be non-negative.               |
-| `end_seconds`   | `mava:endTime`     | `DOUBLE`     | End of the interval in seconds. MUST be greater than `start_seconds`. |
-| `annotations`   | `mava:stringValue` | `STRING`     | The annotation value for this segment.                                |
-
-### 6.3 AnnotationListSeries
-
-An `AnnotationListSeries` is a sparse set of interval annotations where each
-segment has multiple simultaneous values. Each row is a
-mava:AnnotationListSegment with a start time, end time, and a list of strings.
-
-**Required columns:**
-
-| Column          | Maps to          | Parquet type   | Description                                                           |
-| --------------- | ---------------- | -------------- | --------------------------------------------------------------------- |
-| `start_seconds` | `mava:startTime` | `DOUBLE`       | Start of the interval in seconds. MUST be non-negative.               |
-| `end_seconds`   | `mava:endTime`   | `DOUBLE`       | End of the interval in seconds. MUST be greater than `start_seconds`. |
-| `annotations`   | `mava:listValue` | `LIST<STRING>` | A list of string annotations for this segment.                        |
-
-**Note on duration:** Duration is not stored as a column — it is derivable as
-`end_seconds - start_seconds`. This avoids redundancy and potential
-inconsistency.
-
-**Note on timecodes:** Human-readable timecode strings (e.g. `HH:MM:SS.ms`) are
-not stored in the interchange format. They are derivable from seconds and add no
-information. Tools that need to display timecodes MUST compute them from
-`start_seconds` / `end_seconds`.
-
-**Examples of AnnotationSeries tracks:** shot boundaries, speech-to-text
-transcripts, face emotion labels, scene labels.
-
-### 6.4 RegionSeries
-
-A `RegionSeries` is a series of spatial detections over time, in **long
-format**: one row per detection, so many rows MAY share the same
-`start_seconds`. Each row is a `mava:RegionDetection` — a bounding box with a
-detection score and an identity. It was added in 0.2 for face/object detections.
-
-**Required columns:**
-
-| Column          | Maps to               | Parquet type | Description                                                                |
-| --------------- | --------------------- | ------------ | -------------------------------------------------------------------------- |
-| `start_seconds` | `mava:atTime`         | `DOUBLE`     | Time of the detection in seconds from video start. MUST be non-negative.   |
-| `x`             | `mava:x`              | `DOUBLE`     | Box left edge, normalized to `[0,1]` of the frame width.                   |
-| `y`             | `mava:y`              | `DOUBLE`     | Box top edge (top-left origin), normalized to `[0,1]` of the frame height. |
-| `w`             | `mava:width`          | `DOUBLE`     | Box width, normalized to `[0,1]` of the frame width.                       |
-| `h`             | `mava:height`         | `DOUBLE`     | Box height, normalized to `[0,1]` of the frame height.                     |
-| `det_score`     | `mava:detectionScore` | `DOUBLE`     | Detection confidence. MUST be in `[0,1]`.                                  |
-| `cluster_id`    | `mava:clusterId`      | `INT64`      | Machine cluster the detection belongs to. MUST be present.                 |
-| `label`         | `mava:identityLabel`  | `STRING`     | Human identity label. Nullable; not unique and not 1:1 with `cluster_id`.  |
-
-`x`, `y`, `w`, `h`, and `det_score` are **dimension columns** declared in the
-track's `dimensions` object, exactly as for `ObservationSeries`. `cluster_id`
-and `label` are **fixed columns** present in every `RegionSeries`.
-
-**Coordinate space.** Geometry is always **normalized** to the frame: `x`, `y`,
-`w`, `h` MUST lie in `[0,1]` (top-left origin). Absolute pixel geometry is
-recoverable from the normalized values via the video's `width` / `height`.
-
-**Identity model.** Identity lives on the timed rows, not in a sidecar.
-`cluster_id` is the unsupervised machine cluster (stable, always present).
-`label` is a human-applied name that MAY be missing, and several clusters MAY
-share one label (e.g. a person split across clusters). Consumers MUST NOT assume
-`cluster_id` ↔ `label` is one-to-one, and MUST NOT require label completeness or
-uniqueness.
-
-**Examples of RegionSeries tracks:** face bounding boxes, object detections, any
-localized per-frame spatial annotation.
-
----
-
-## 7. Parquet Files
-
-### Encoding
-
-Each Parquet file in a `.mediapkg` archive MUST conform to the
-[Apache Parquet format specification](https://parquet.apache.org/docs/file-format/).
-
-Column names MUST match the `columns` array declared for the track in the
-manifest exactly, in the declared order.
-
-### Column types
-
-There are two kinds of columns:
-
-**Fixed columns** have the same name in every track that uses them:
-`start_seconds`, `end_seconds`, `annotations`, and (for `RegionSeries`)
-`cluster_id` and `label`. Their Parquet type is always the same.
-
-**Dimension columns** have variable names — whatever was declared in the track's
-`dimensions` object in the manifest. Their Parquet type is always `DOUBLE`
-regardless of the name.
-
-| Column               | Parquet type                       | Notes                                            |
-| -------------------- | ---------------------------------- | ------------------------------------------------ |
-| `start_seconds`      | `DOUBLE`                           | Fixed name, always present                       |
-| `end_seconds`        | `DOUBLE`                           | Fixed name, AnnotationSeries only                |
-| Dimension columns    | `DOUBLE`                           | Variable names, ObservationSeries / RegionSeries |
-| `annotations`        | `BYTE_ARRAY` (UTF-8 string)        | Fixed name, AnnotationSeries only                |
-| `annotations` (list) | `LIST<BYTE_ARRAY>` (UTF-8 strings) | Fixed name, AnnotationListSeries only            |
-| `cluster_id`         | `INT64`                            | Fixed name, RegionSeries only                    |
-| `label`              | `BYTE_ARRAY` (UTF-8 string)        | Fixed name, RegionSeries only; nullable          |
-
-#### Example — ObservationSeries (emotions track)
-
-The dimension columns are `angry`, `fear`, `happy`, `sad`, `neutral` — the names
-declared in the track's `dimensions` object. All are `DOUBLE`.
-
-```
-emotions.parquet
-┌───────────────┬─────────┬─────────┬─────────┬─────────┬─────────┐
-│ start_seconds │  angry  │  fear   │  happy  │   sad   │ neutral │
-│    DOUBLE     │ DOUBLE  │ DOUBLE  │ DOUBLE  │ DOUBLE  │ DOUBLE  │
-├───────────────┼─────────┼─────────┼─────────┼─────────┼─────────┤
-│     0.000     │  0.021  │  0.014  │  0.743  │  0.011  │  0.211  │
-│     0.500     │  0.034  │  0.009  │  0.698  │  0.028  │  0.231  │
-│     1.000     │  0.018  │  0.022  │  0.712  │  0.015  │  0.233  │
-└───────────────┴─────────┴─────────┴─────────┴─────────┴─────────┘
+```json
+{
+  "@id": "tagesschau/happy.parquet",
+  "@type": ["File", "ObservationSeries"],
+  "position": 10,
+  "name": "happy",
+  "description": "Happy",
+  "encodingFormat": "application/vnd.apache.parquet",
+  "contentSize": "3786",
+  "about": { "@id": "#tagesschau" },
+  "variableMeasured": [
+    { "@id": "#tagesschau/happy/start_seconds" },
+    { "@id": "#tagesschau/happy/score" }
+  ],
+  "samplingInterval": 0.5,
+  "hasParent": { "@id": "tagesschau/face_emotions.parquet" },
+  "hasToolDataModel": { "@id": "#tagesschau/happy/tool-data-model/tibava" }
+}
 ```
 
-A different tool producing explosion scores would have different dimension
-column names but the same structure:
+## 5. Columns
 
-```
-explosion.parquet
-┌───────────────┬───────────┐
-│ start_seconds │ explosion │
-│    DOUBLE     │  DOUBLE   │
-├───────────────┼───────────┤
-│     0.000     │   0.003   │
-│     0.100     │   0.011   │
-│     0.200     │   0.842   │
-└───────────────┴───────────┘
-```
+A series MUST list its Parquet columns in `variableMeasured`
+(`mp:SeriesColumns`), one `PropertyValue` per column
+([decision 7](https://sdsc-ordes.github.io/mava-exchange/decisions/0007-columns-as-property-values.html)):
 
-#### Example — AnnotationSeries (transcript track)
+- MUST have exactly one `name`, the Parquet column name (`mp:ColumnName`),
+  unique within the series (`mp:SeriesColumnNamesUnique`).
+- MUST have exactly one `position`, its place in the Parquet file
+  (`mp:ColumnPosition`), unique within the series
+  (`mp:SeriesColumnPositionsUnique`). `start_seconds` MUST be at position 0
+  (`mp:SeriesStartColumn`).
+- MUST have exactly one `propertyID`, the IRI of the MAVA property the column
+  holds (`mp:ColumnPropertyID`). No datatype is written: it follows from the
+  property.
 
-No dimension columns. Fixed columns `start_seconds`, `end_seconds`,
-`annotations` only.
+| Column                          | `propertyID`                                                           | Parquet type   |
+| ------------------------------- | ---------------------------------------------------------------------- | -------------- |
+| `start_seconds`                 | `mava:atTime` (sampled series), `mava:startTime` (interval series)     | `DOUBLE`       |
+| `end_seconds`                   | `mava:endTime`                                                         | `DOUBLE`       |
+| `annotations`                   | `mava:stringValue` (`AnnotationSeries`)                                | `STRING`       |
+| `annotations`                   | `mava:listValue` (`AnnotationListSeries`)                              | `LIST<STRING>` |
+| `cluster_id`                    | `mava:clusterId`                                                       | `INT64`        |
+| `label`                         | `mava:identityLabel` (may be null)                                     | `STRING`       |
+| `x`, `y`, `w`, `h`, `det_score` | `mava:x`, `mava:y`, `mava:width`, `mava:height`, `mava:detectionScore` | `DOUBLE`       |
+| any other                       | `mava:numericValue` (a dimension)                                      | `DOUBLE`       |
 
-```
-transcript.parquet
-┌───────────────┬─────────────┬──────────────────────────────────┐
-│ start_seconds │ end_seconds │           annotations            │
-│    DOUBLE     │   DOUBLE    │           BYTE_ARRAY             │
-├───────────────┼─────────────┼──────────────────────────────────┤
-│     0.000     │    12.300   │ "Welcome to the conference."     │
-│    12.500     │    29.800   │ "Today we discuss annotation."   │
-│    30.100     │    45.000   │ "Thank you for joining us."      │
-└───────────────┴─────────────┴──────────────────────────────────┘
-```
+Required columns: interval series MUST have `end_seconds`
+(`mp:IntervalEndColumn`) and `annotations` (`mp:IntervalAnnotationsColumn`); a
+`RegionSeries` MUST have `cluster_id` (`mp:RegionClusterColumn`) and `label`
+(`mp:RegionLabelColumn`); a sampled series MUST have at least one dimension
+(`mp:SampledDimensionColumn`). The Parquet types are not checked.
 
-#### Example — AnnotationListSeries (scene_tags track)
+The two columns of the series in §4: the fixed column `start_seconds` and the
+dimension `score` (§5.1):
 
-Similar to the AnnotationSeries, just that the annotations are lists of variable
-length such as tags.
-
-```
-scene_tags.parquet
-┌───────────────┬─────────────┬───────────────────────────┐
-│ start_seconds │ end_seconds │       annotations         │
-│    DOUBLE     │   DOUBLE    │     LIST<STRING>          │
-├───────────────┼─────────────┼───────────────────────────┤
-│     0.000     │    45.200   │ ["outdoor", "natural"]    │
-│    45.200     │    78.500   │ ["indoor"]                │
-│    78.500     │   120.000   │ ["outdoor", "man-made"]   │
-└───────────────┴─────────────┴───────────────────────────┘
-
-```
-
-#### Example — RegionSeries (face_regions track)
-
-Long format: one row per detection, so several rows share a `start_seconds`.
-Dimension columns `x`, `y`, `w`, `h`, `det_score` plus the fixed `cluster_id`
-and `label`. `label` is nullable (cluster known, name not yet assigned).
-
-```
-face_regions.parquet
-┌───────────────┬────────┬────────┬────────┬────────┬───────────┬────────────┬────────┐
-│ start_seconds │   x    │   y    │   w    │   h    │ det_score │ cluster_id │ label  │
-│    DOUBLE     │ DOUBLE │ DOUBLE │ DOUBLE │ DOUBLE │  DOUBLE   │   INT64    │ STRING │
-├───────────────┼────────┼────────┼────────┼────────┼───────────┼────────────┼────────┤
-│    65.500     │ 0.4557 │ 0.1019 │ 0.1966 │ 0.4037 │  0.8237   │     7      │ Joanne │
-│    66.000     │ 0.5141 │ 0.2361 │ 0.2073 │ 0.4486 │  0.7944   │     7      │ Joanne │
-│    66.000     │ 0.1204 │ 0.3017 │ 0.1500 │ 0.4727 │  0.8125   │    19      │  null  │
-└───────────────┴────────┴────────┴────────┴────────┴───────────┴────────────┴────────┘
+```json
+[
+  {
+    "@id": "#tagesschau/happy/start_seconds",
+    "@type": "PropertyValue",
+    "name": "start_seconds",
+    "position": 0,
+    "propertyID": { "@id": "mava:atTime" }
+  },
+  {
+    "@id": "#tagesschau/happy/score",
+    "@type": ["PropertyValue", "Dimension"],
+    "name": "score",
+    "position": 1,
+    "propertyID": { "@id": "mava:numericValue" },
+    "description": "Happy",
+    "minValue": 0.0,
+    "maxValue": 1.0
+  }
+]
 ```
 
-### Compression
+### 5.1 Dimensions
 
-Parquet files SHOULD use Snappy or ZSTD compression for row groups. The ZIP
-archive provides additional compression on top.
+A dimension is a column of a sampled series that holds one measured quantity
+([decision 4](https://sdsc-ordes.github.io/mava-exchange/decisions/0004-dimensions-per-series.html)).
+It is also typed `Dimension`.
 
-### Row ordering
+- SHOULD have a `description` (`mp:DimensionDescription`).
+- MAY have a range: `minValue` and/or `maxValue`, numbers
+  (`mp:DimensionMinValue`, `mp:DimensionMaxValue`), or, for a range that is not
+  numeric (e.g. `categorical`), `valueRange` as text. The range is not checked
+  against the data.
+- In a `RegionSeries`, the dimensions `x`, `y`, `w`, `h` (the box, top-left
+  origin, normalized to the frame) and `det_score` (detection confidence) MUST
+  lie in `[0,1]` when present (Parquet check).
 
-Rows in an `ObservationSeries` file MUST be ordered by `start_seconds`
-ascending.
+## 6. Relationships between series
 
-Rows in an `AnnotationSeries` file SHOULD be ordered by `start_seconds`
-ascending.
+([decision 9](https://sdsc-ordes.github.io/mava-exchange/decisions/0009-relationships-between-series.html))
 
-Rows in a `RegionSeries` file MUST be ordered by `start_seconds` non-strictly
-ascending — equal values are expected, since the long format puts multiple
-detections at the same time on consecutive rows.
+- `hasParent`: where a series lives in a tree. At most one (`mp:SeriesParent`),
+  a series of the same video (`mp:SeriesParentSameVideo`), and parents MUST NOT
+  lead back to the series (`mp:SeriesParentNoCycle`).
+- `derivedFrom`: the series a series was computed from, one or more, each a
+  series of the same video (`mp:SeriesSourceSameVideo`); sources MUST NOT lead
+  back to the series (`mp:SeriesDerivationNoCycle`).
+- `derivationMethod`: how, as text (e.g. `argmax`). A series with sources MUST
+  have exactly one non-empty method (`mp:SeriesMethod`); a method alone is
+  allowed.
+- A parent or source that is not in the package is an error: the rules above
+  report it, as it is not a series of the same video.
 
----
+In the example corpus, `shot_sizes` lives under `shots` and is computed from
+three scores by `argmax` (its other properties left out):
 
-## 8. Ontology and Semantic Layer
+```json
+{
+  "@id": "tagesschau/shot_sizes.parquet",
+  "@type": ["File", "AnnotationSeries"],
+  "name": "shot_sizes",
+  "hasParent": { "@id": "tagesschau/shots.parquet" },
+  "derivedFrom": [
+    { "@id": "tagesschau/close_up.parquet" },
+    { "@id": "tagesschau/medium_shot.parquet" },
+    { "@id": "tagesschau/long_shot.parquet" }
+  ],
+  "derivationMethod": "argmax"
+}
+```
 
-### MAVA Ontology
+## 7. Tool data models
 
-All semantic terms used in MediaPkg are defined in the MAVA ontology at
-`https://w3id.org/mava/ontology#`. The ontology is provided in Turtle (`.ttl`)
-format in the `spec/` directory of this repository.
+A series MAY record, per tool, which internal data model of that tool it came
+from, so the tool can import it again without loss
+([decision 5](https://sdsc-ordes.github.io/mava-exchange/decisions/0005-tool-data-model.html)).
 
-The ontology defines:
+- `hasToolDataModel` MUST refer to `ToolDataModel` entities
+  (`mp:SeriesToolDataModel`), at most one per tool (`mp:SeriesToolNamesUnique`).
+- A `ToolDataModel` MUST have exactly one `toolName` that is not blank
+  (`mp:ToolDataModelName`). It MAY have one `toolDataModelMetadata`: a JSON
+  object written as JSON text and typed `rdf:JSON` by the context
+  (`mp:ToolDataModelMetadata`; that it is an object is checked by the writer and
+  the reader). Its content is defined by that tool.
+- The reference writer types it `["StructuredValue", "ToolDataModel"]` and names
+  it `"<tool> data model"`, as RO-Crate asks every entity for a schema.org type
+  and a name.
+- Tools ignore other tools' entries and keep them unchanged.
 
-- `mava:VideoCorpus` — a collection of videos
-- `mava:Video` — a single video resource
-- `mava:MediaPackage` — a `.mediapkg` archive
-- `mava:ObservationSeries` / `mava:ObservationPoint` — dense time-series
-  analysis
-- `mava:AnnotationSeries` / `mava:AnnotationSegment` /
-  `mava:AnnotationListSegment` — sparse interval annotations
-- `mava:RegionSeries` / `mava:RegionDetection` — spatial detections (bounding
-  boxes), long format
-- `mava:Dimension` — a single measured quantity within an ObservationSeries or
-  RegionSeries
-- `mava:ToolDataModel`: records which internal data model of a tool a series was
-  produced from, so that series of the same type coming from different tool data
-  models can be told apart on import. A series links to zero or more of these
-  through `mava:hasToolDataModel`, at most one per tool. Each has a required
-  `mava:toolName` identifying the tool and an optional
-  `mava:toolDataModelMetadata`, a JSON object whose content is defined by that
-  tool.
-- Time properties: `mava:atTime`, `mava:startTime`, `mava:endTime`
-- Value properties: `mava:numericValue`, `mava:stringValue`, `mava:listValue`
-- Region geometry / identity: `mava:x`, `mava:y`, `mava:width`, `mava:height`,
-  `mava:detectionScore`, `mava:clusterId`, `mava:identityLabel`
-- Track relationships: `mava:hasParent` (containment), `mava:derivedFrom` +
-  `mava:derivationMethod` (provenance)
+The tool data model of the series in §4:
 
-### JSON-LD Context
+```json
+{
+  "@id": "#tagesschau/happy/tool-data-model/tibava",
+  "@type": ["StructuredValue", "ToolDataModel"],
+  "name": "tibava data model",
+  "toolName": "tibava",
+  "toolDataModelMetadata": "{\"model\":\"SCALAR\"}"
+}
+```
 
-The `context` field in the manifest is a JSON-LD `@context` that maps Parquet
-column names to MAVA ontology term URIs. A consumer that reads a `.mediapkg`
-file and wishes to export RDF MUST use this context to expand column names to
-full URIs before serialising.
+## 8. Parquet data
 
-### Reused Vocabularies
+Each series file MUST be a valid Parquet file. Checked on the Parquet file:
 
-| Prefix     | Namespace                           | Used for                  |
-| ---------- | ----------------------------------- | ------------------------- |
-| `mava:`    | `https://w3id.org/mava/ontology#`   | All domain-specific terms |
-| `xsd:`     | `http://www.w3.org/2001/XMLSchema#` | Datatype declarations     |
-| `dcterms:` | `http://purl.org/dc/terms/`         | Ontology metadata         |
-
----
+- Every declared column MUST be present (error); undeclared columns give a
+  warning. Column order in the file is not checked; writers SHOULD write the
+  declared order.
+- `start_seconds`: seconds from the start of the video, never null, never
+  negative, and rows MUST be ordered by it (equal values allowed, e.g. several
+  detections at one time in a `RegionSeries`)
+  ([decision 3](https://sdsc-ordes.github.io/mava-exchange/decisions/0003-time-in-seconds.html)).
+- `end_seconds`: never null, and greater than `start_seconds` in every row.
+- `annotations` of an `AnnotationListSeries`: lists of strings.
+- Dimensions of an `ObservationSeries` or `RegionSeries`: numeric; nulls give a
+  warning.
+- Times past the video's `duration` give a warning; a series with 0 rows gives a
+  warning.
+- `cluster_id` and `label` may hold any values; several clusters may share a
+  label, and labels may be missing.
 
 ## 9. Validation
 
-### Manifest validation
+`mediapkg-validate <package>` checks the profile rules on the RDF graph of
+`ro-crate-metadata.json` (with [pyshacl](https://github.com/RDFLib/pySHACL)) and
+the Parquet files as in §8. With `--strict` it also reports the SHOULD rules.
+`just rocrate-validate <package>` checks the RO-Crate 1.3 rules with
+roc-validator.
 
-A `manifest.json` MUST be valid JSON.
+## 10. RDF
 
-### Ontology validation (SHACL)
+`ro-crate-metadata.json` is JSON-LD, so its RDF is its graph
+([decision 10](https://sdsc-ordes.github.io/mava-exchange/decisions/0010-rdf-export-is-the-crate.html)).
+The crate's ids are relative; a consumer resolves them against a base of its
+choice. Rows are not RDF
+([decision 2](https://sdsc-ordes.github.io/mava-exchange/decisions/0002-rdf-is-not-the-transport.html)):
+the column properties say what each value means, so a tool can convert them.
 
-SHACL shapes for validating RDF data exported from a `.mediapkg` are included in
-`spec/mava.shacl.ttl`. The shapes enforce:
+Vocabularies used: schema.org and RO-Crate (`http://schema.org/`), MAVA
+(`https://w3id.org/mava/ontology#`), the W3C media ontology
+(`http://www.w3.org/ns/ma-ont#`, for `frameRate`), XML Schema datatypes and
+`rdf:JSON`.
 
-- Every `ObservationPoint` has exactly one `mava:atTime` value (non-negative)
-  and belongs to an `ObservationSeries`
-- Every `AnnotationSegment` has exactly one `mava:startTime` and one
-  `mava:endTime` (both non-negative) and belongs to an `AnnotationSeries`
-- Every `ObservationSeries` has a description and at least one declared
-  dimension
-- Every `RegionDetection` has exactly one `mava:atTime` (non-negative), belongs
-  to a `RegionSeries`, and carries box geometry, a cluster id, and (optionally)
-  a label
-- Every `Dimension` has exactly one name matching a Parquet column
+## 11. Full example
 
-### Package validation
-
-Implementations SHOULD verify that:
-
-- Every file referenced in `manifest.videos[*].files` exists in the ZIP archive
-- Column names in each Parquet file match the `columns` array for that track in
-  the manifest
-- `end_seconds > start_seconds` for all rows in `AnnotationSeries` files
-- `start_seconds >= 0` for all rows
-- When a video declares `duration_seconds`, no track runs past it: the largest
-  `end_seconds` (or `start_seconds` for tracks without `end_seconds`) does not
-  exceed `duration_seconds`. Implementations SHOULD report this as a warning,
-  not an error.
-- For `RegionSeries`: `cluster_id` and `label` columns are declared; geometry
-  and `det_score` columns are numeric; `det_score` is in `[0,1]`; and the
-  normalized geometry `x` / `y` / `w` / `h` are in `[0,1]`
-- For track relationships: every `parent` and `derived_from` names an existing
-  track, `method` is present whenever `derived_from` is, and the `parent` graph
-  is acyclic
-
----
-
-## 10. Corpus Packages
-
-A single `.mediapkg` file MAY contain annotations for more than one video. This
-is the primary mechanism for distributing a corpus.
-
-### Combining packages
-
-Two or more single-video `.mediapkg` files MAY be combined into a corpus
-package. When combining:
-
-- The `videos` arrays from all input packages MUST be merged
-- Each video `id` MUST be unique within the combined manifest — implementors
-  MUST check for conflicts before combining
-- The `context` and `tracks` from the first package are used as the basis;
-  implementations SHOULD warn if input packages have conflicting contexts or
-  track definitions
-- All Parquet files from input packages are included unchanged, preserving their
-  folder structure
-
-### Splitting packages
-
-A corpus package MAY be split into individual video packages by extracting each
-video's folder and writing a manifest containing only that video's entry.
-
----
-
-## 11. Design Decisions
-
-### Why ZIP and not a single Parquet file?
-
-A single Parquet file cannot contain a corpus-level manifest or multiple videos
-with heterogeneous track schemas. ZIP is universally supported, allows
-incremental reading, and provides an additional compression layer on top of
-Parquet's own compression.
-
-### Why Parquet and not Arrow IPC?
-
-Parquet provides better compression (important for transfer) and broader
-ecosystem support. Arrow IPC is faster to write but produces larger files. For
-an interchange format where transfer efficiency matters, Parquet is the better
-choice. Individual tools may use Arrow IPC internally.
-
-### Why not RDF/Turtle directly?
-
-Serialising a single video's annotations as RDF took approximately ten minutes
-in practice. Parquet serialisation of the same data takes under a second. RDF
-export remains possible as a derived output — a tool can read a `.mediapkg` and
-export Turtle using the JSON-LD context — but it is not the primary interchange
-mechanism.
-
-### Why `end_seconds` instead of `duration_seconds`?
-
-End time is more directly useful for querying: "find all annotations overlapping
-timestamp X" requires `start_seconds <= X AND end_seconds >= X`. With duration
-you would need to compute `start + duration` in every query. Duration is
-trivially derivable as `end - start`.
-
-### Why no timecode columns?
-
-Timecode strings (`HH:MM:SS.ms`) are derivable from seconds and add no
-information. Including them in every row would increase file size and introduce
-potential inconsistencies. Tools that need to display timecodes compute them at
-render time.
-
-### Why are dimension names not ontology properties?
-
-The MAVA ontology does not define properties for specific score types (e.g.
-`mava:angryScore`). Instead, `mava:Dimension` allows any measured quantity to be
-declared per series in the manifest. This means the ontology does not need to
-change when new ML models with new output types are introduced — only the
-manifest's `dimensions` object needs updating.
-
-### Why JSON-LD for the context and not plain URI mappings?
-
-JSON-LD is a W3C standard for embedding linked data semantics in JSON. It is
-machine-actionable: a JSON-LD processor can expand column names to full URIs and
-convert rows to RDF triples without any custom code. Plain URI mappings would
-require a custom parser. Both approaches store the same information, but JSON-LD
-is more interoperable.
-
-### How to handle ambiguity and information loss when multiple data models map to a single MAVA series?
-
-For a given tool, MAVA aims for a lossless round trip: exporting and importing
-again, any number of times, should not lose information. The main obstacle is
-when several internal data models of one tool map to the same MAVA series type.
-The distinction between them is lost on export, so on import the tool can’t tell
-which of its data models a series came from.
-
-The optional `tool_data_model` field preserves that distinction. On export, a
-tool adds an entry under its own name describing the internal data model the
-series came from; on import, it reads its own entry to restore the original
-mapping.
-
-The content of each entry is defined by the tool. Tools must ignore other tools’
-entries and keep them unchanged when rewriting a package.
-
----
-
-_MediaPkg v0.2 Draft — ETH Zurich / Swiss Data Science Center_
+The examples above come from the example corpus. Its complete
+`ro-crate-metadata.json`, and its RDF, are on the
+[example page](https://sdsc-ordes.github.io/mava-exchange/example-manifest.html).

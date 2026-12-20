@@ -142,6 +142,14 @@ and this project adheres to
 
 ### Changed
 
+- The specification (`spec/SPEC.md`) is rewritten for format 0.3: about 300
+  lines instead of 800, describing the package as an RO-Crate and naming, for
+  each MUST and SHOULD, the profile rule or Parquet check behind it. Where the
+  old text and the code disagreed (row order of annotation series, which series
+  have `end_seconds`), it follows the code. The `manifest.json` sections are
+  gone; motivation, related formats and design decisions are in the docs. A new
+  docs page, "Profile rules", shows the rules (`shapes.ttl`), which the docs
+  also publish as a file next to the ontology.
 - `ro-crate-metadata.json` follows more of RO-Crate's recommendations:
   `derivedFrom` and `hasToolDataModel` are a single value when there is one
   entry (a list for several), and each tool data model is also a
