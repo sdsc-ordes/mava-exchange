@@ -200,11 +200,11 @@ and this project adheres to
   `manifest.json`) is reported as not a 0.3 package. The manifest checks are
   replaced by the profile rules, which now also require the root's
   `datePublished` (the old `created`) and that the root's `hasPart` holds only
-  series of a known type. The reader and the viewer still read packages with
-  only `manifest.json`. To migrate: tools that read `.mediapkg` files read
-  `ro-crate-metadata.json` (or use `MediaPackageReader`, whose API is
-  unchanged); packages written by 0.3.0 or earlier are rewritten with the
-  current writer to become valid again.
+  series of a known type. The reader still reads packages with only
+  `manifest.json`; the viewer no longer does. To migrate: tools that read
+  `.mediapkg` files read `ro-crate-metadata.json` (or use `MediaPackageReader`,
+  whose API is unchanged); packages written by 0.3.0 or earlier are rewritten
+  with the current writer to become valid again.
 - **Breaking for code that writes packages:** `MediaPackageWriter` requires a
   `license` argument; there is no default. Give a license URL (for example a
   Creative Commons license) or a free-text description of the terms of use (for
@@ -250,10 +250,11 @@ and this project adheres to
   error. When the crate cannot be read (for example a reference to an entity it
   does not describe), the Parquet files are not checked and one error says so,
   next to the profile findings.
-- The viewer reads `ro-crate-metadata.json`; packages without it are read from
-  `manifest.json` as before. For packages with a crate, it shows the MAVA
-  profile version (`0.3`) as the version, and the package name when there is no
-  description.
+- The viewer reads `ro-crate-metadata.json` only: packages written by 0.3.0 or
+  earlier (only `manifest.json`) are no longer shown. It shows the MAVA profile
+  version (`0.3`) as the version, and the package name when there is no
+  description. It shows each track's free-text name, followed by its file name
+  in grey when the two differ, so tracks with the same name stay apart.
 - `MediaPackageReader.manifest` is built from `ro-crate-metadata.json`, in the
   shape of `manifest.json`, so the RDF export and `mediapkg-inspect` read the
   crate too. The RDF export is unchanged; the version shown is the MAVA profile

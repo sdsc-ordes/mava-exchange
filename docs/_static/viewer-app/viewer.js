@@ -204,18 +204,19 @@ async function loadPackage(file) {
     const arrayBuffer = await file.arrayBuffer()
     const zip = await JSZip.loadAsync(arrayBuffer)
 
-    // Packages with ro-crate-metadata.json are read from it, in the shape of
-    // manifest.json; packages written before it existed from manifest.json.
+    // The package is read from ro-crate-metadata.json, in the shape of
+    // manifest.json. Packages written by mava-exchange 0.3.0 or earlier (only
+    // manifest.json) are not supported.
     const crateFile = zip.file("ro-crate-metadata.json")
-    const manifestFile = zip.file("manifest.json")
-    let manifest
-    if (crateFile) {
-      manifest = manifestFromCrate(JSON.parse(await crateFile.async("text")))
-    } else if (manifestFile) {
-      manifest = JSON.parse(await manifestFile.async("text"))
-    } else {
-      throw new Error("ro-crate-metadata.json not found in package")
+    if (!crateFile) {
+      throw new Error(
+        "ro-crate-metadata.json not found in package " +
+          "(packages written by mava-exchange 0.3.0 or earlier are not supported)",
+      )
     }
+    const manifest = manifestFromCrate(
+      JSON.parse(await crateFile.async("text")),
+    )
 
     currentPackage = { manifest, zip, name: file.name }
 
@@ -230,8 +231,8 @@ async function loadPackage(file) {
 // ── Reading ro-crate-metadata.json ──────────────────────────────────────────
 // An RO-Crate is a flat list of entities that refer to each other by @id: the
 // videos are the root's about, the series its hasPart, each about one video.
-// It is turned into the shape of manifest.json, as the Python reader does, so
-// the rest of the viewer reads both kinds of package the same way.
+// It is turned into the shape of manifest.json, as the Python reader does:
+// tracks keyed by file name, each with its free-text name.
 
 const SERIES_CLASSES = [
   "ObservationSeries",
@@ -282,6 +283,7 @@ function trackFromSeries(series, get) {
   const columns = byPosition(asList(series.variableMeasured).map(get))
   const track = {
     type: type ? `mava:${type}` : "",
+    name: series.name ?? "",
     description: series.description ?? "",
     columns: columns.map((column) => column.name),
   }
@@ -299,9 +301,9 @@ function trackFromSeries(series, get) {
   if (series.samplingInterval != null) {
     track.sampling_interval_seconds = series.samplingInterval
   }
-  if (series.hasParent) track.parent = get(series.hasParent).name
+  if (series.hasParent) track.parent = get(series.hasParent).fileName
   const sources = asList(series.derivedFrom)
-  if (sources.length) track.derived_from = sources.map((s) => get(s).name)
+  if (sources.length) track.derived_from = sources.map((s) => get(s).fileName)
   if (series.derivationMethod != null) track.method = series.derivationMethod
   const models = asList(series.hasToolDataModel).map(get)
   if (models.length) {
@@ -338,9 +340,9 @@ function manifestFromCrate(crate) {
     for (const s of byPosition(
       series.filter((s) => refId(s.about) === video["@id"]),
     )) {
-      files[s.name] = s["@id"]
-      // A track has the same definition in every video: take the first.
-      if (!(s.name in tracks)) tracks[s.name] = trackFromSeries(s, get)
+      files[s.fileName] = s["@id"]
+      // A track (a file name) has the same definition in every video: take the first.
+      if (!(s.fileName in tracks)) tracks[s.fileName] = trackFromSeries(s, get)
     }
     return {
       id,
@@ -414,26 +416,28 @@ function displayVideoList(manifest) {
     // Build a containment tree (parent -> children), scoped to the tracks that
     // are actually present in this video. Roots are tracks with no parent (or a
     // parent that lives in another video).
-    const names = Object.keys(video.files)
-    const inVideo = new Set(names)
+    const fileNames = Object.keys(video.files)
+    const inVideo = new Set(fileNames)
     const childrenOf = {}
     const roots = []
-    for (const name of names) {
-      const parent = manifest.tracks[name] ? manifest.tracks[name].parent : null
+    for (const fileName of fileNames) {
+      const parent = manifest.tracks[fileName]
+        ? manifest.tracks[fileName].parent
+        : null
       if (parent && inVideo.has(parent)) {
-        ;(childrenOf[parent] = childrenOf[parent] || []).push(name)
+        ;(childrenOf[parent] = childrenOf[parent] || []).push(fileName)
       } else {
-        roots.push(name)
+        roots.push(fileName)
       }
     }
 
-    const renderTrack = (trackName, depth) => {
-      const trackDef = manifest.tracks[trackName]
-      const trackPath = video.files[trackName]
+    const renderTrack = (fileName, depth) => {
+      const trackDef = manifest.tracks[fileName]
+      const trackPath = video.files[fileName]
       trackList.appendChild(
-        makeTrackItem(video.id, trackName, trackPath, trackDef, depth),
+        makeTrackItem(video.id, fileName, trackPath, trackDef, depth),
       )
-      for (const child of childrenOf[trackName] || []) {
+      for (const child of childrenOf[fileName] || []) {
         renderTrack(child, depth + 1)
       }
     }
@@ -452,56 +456,76 @@ const TYPE_META = {
 }
 
 /**
+ * The free-text name of the track with that file name.
+ * @param {string} fileName - The track's file name (its key)
+ * @returns {string} its name, or the file name if the package has no such track
+ */
+function trackNameOf(fileName) {
+  const track = currentPackage?.manifest?.tracks[fileName]
+  return track ? track.name : fileName
+}
+
+/**
  * Build one clickable track row, indented by its depth in the hierarchy.
+ *
+ * The row shows the track's name; when its file name differs, the file name
+ * follows in grey, so tracks with the same name can be told apart. Names are
+ * free text: they are only ever set as text, never as HTML.
  * @param {string} videoId - Video identifier
- * @param {string} trackName - Track name
+ * @param {string} fileName - The track's file name (its key)
  * @param {string} trackPath - Path to the Parquet file in the ZIP
  * @param {object} trackDef - Track definition from the manifest
  * @param {number} depth - Nesting depth (0 = root)
  * @returns {HTMLElement} the track row
  */
-function makeTrackItem(videoId, trackName, trackPath, trackDef, depth) {
+function makeTrackItem(videoId, fileName, trackPath, trackDef, depth) {
   const item = document.createElement("div")
   item.className = "track-item"
   if (depth > 0) item.style.marginLeft = depth * 18 + "px"
 
   const meta = TYPE_META[trackDef.type] || TYPE_META["mava:AnnotationSeries"]
-  const branch =
-    depth > 0 ? '<span style="color: #ccc; margin-right: 4px;">└</span>' : ""
-
-  // Derivation edge: small chip showing the method, sources in the tooltip.
-  let derived = ""
-  if (trackDef.derived_from && trackDef.derived_from.length) {
-    derived =
-      '<span title="derived from: ' +
-      trackDef.derived_from.join(", ") +
-      '" style="font-size: 10px; color: #00897b; margin-left: 6px;">⟵ ' +
-      escapeHtml(trackDef.method || "derived") +
-      "</span>"
+  const span = (text, style) => {
+    const el = document.createElement("span")
+    el.textContent = text
+    if (style) el.style.cssText = style
+    return el
   }
 
-  item.innerHTML =
-    branch +
-    "<span>" +
-    meta.icon +
-    '</span><span style="flex: 1;">' +
-    escapeHtml(trackName) +
-    derived +
-    '</span><span class="track-type ' +
-    meta.cls +
-    '">' +
-    trackDef.type.split(":")[1] +
-    "</span>"
+  if (depth > 0) item.appendChild(span("└", "color: #ccc; margin-right: 4px;"))
+  item.appendChild(span(meta.icon))
+
+  const label = span("", "flex: 1;")
+  label.appendChild(document.createTextNode(trackDef.name))
+  if (trackDef.name !== fileName) {
+    label.appendChild(
+      span(" · " + fileName, "font-size: 11px; color: #999; margin-left: 4px;"),
+    )
+  }
+  // Derivation edge: small chip showing the method, sources in the tooltip.
+  if (trackDef.derived_from && trackDef.derived_from.length) {
+    const derived = span(
+      "⟵ " + (trackDef.method || "derived"),
+      "font-size: 10px; color: #00897b; margin-left: 6px;",
+    )
+    derived.title =
+      "derived from: " + trackDef.derived_from.map(trackNameOf).join(", ")
+    label.appendChild(derived)
+  }
+  item.appendChild(label)
+
+  const type = span(trackDef.type.split(":")[1])
+  type.className = "track-type " + meta.cls
+  item.appendChild(type)
 
   item.onclick = function () {
-    visualizeTrack(videoId, trackName, trackPath, trackDef)
+    visualizeTrack(videoId, fileName, trackPath, trackDef)
   }
   return item
 }
 
 /**
  * Build a closable visualization panel (header + own chart area).
- * @param {string} key - Unique key (videoId/trackName) for de-duplication
+ * @param {string} key - Unique key (videoId/fileName) for de-duplication
  * @param {string} title - Track name
  * @param {string} subtitle - Type / video / rows / hierarchy summary
  * @returns {{panel: HTMLElement, chart: HTMLElement}} the panel and its chart area
@@ -556,13 +580,13 @@ function makePanel(key, title, subtitle) {
 /**
  * Visualize a track from the package
  * @param {string} videoId - Video identifier
- * @param {string} trackName - Name of the track
+ * @param {string} fileName - The track's file name (its key)
  * @param {string} trackPath - Path to Parquet file in ZIP
  * @param {object} trackDef - Track definition from manifest
  */
-async function visualizeTrack(videoId, trackName, trackPath, trackDef) {
+async function visualizeTrack(videoId, fileName, trackPath, trackDef) {
   try {
-    console.log("Visualizing track:", trackName)
+    console.log("Visualizing track:", fileName)
 
     // Read Parquet file from ZIP
     const parquetFile = currentPackage.zip.file(trackPath)
@@ -615,7 +639,7 @@ async function visualizeTrack(videoId, trackName, trackPath, trackDef) {
 
     // Open a panel for this track. Panels stack below each other; opening the
     // same track again just scrolls to its existing panel instead of duplicating.
-    const key = videoId + "/" + trackName
+    const key = videoId + "/" + fileName
     const viz = document.getElementById("visualization")
     const existing = Array.from(viz.children).find(
       (el) => el.dataset.key === key,
@@ -632,17 +656,19 @@ async function visualizeTrack(videoId, trackName, trackPath, trackDef) {
       " • " +
       dataObjects.length +
       " rows"
-    if (trackDef.parent) subtitle += " • ↳ under " + trackDef.parent
+    if (trackDef.parent) {
+      subtitle += " • ↳ under " + trackNameOf(trackDef.parent)
+    }
     if (trackDef.derived_from && trackDef.derived_from.length) {
       subtitle +=
         " • " +
         (trackDef.method || "derived") +
         "(" +
-        trackDef.derived_from.join(", ") +
+        trackDef.derived_from.map(trackNameOf).join(", ") +
         ")"
     }
 
-    const { panel, chart } = makePanel(key, trackName, subtitle)
+    const { panel, chart } = makePanel(key, trackDef.name, subtitle)
     viz.appendChild(panel)
     viz.classList.add("visible")
     panel.scrollIntoView({ behavior: "smooth" })
