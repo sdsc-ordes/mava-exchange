@@ -161,23 +161,6 @@ class TestReaderErrors:
             _ = r.video_ids
 
 
-def _as_old_package(pkg: Path, copy: Path) -> Path:
-    """
-    A copy of the package as mava-exchange 0.3.0 wrote it: manifest.json only.
-
-    The manifest is the reader's manifest of the package (the shape of
-    manifest.json), with the old format version.
-    """
-    with MediaPackageReader(pkg) as r:
-        manifest = {**r.manifest, "version": "0.2"}
-    with zipfile.ZipFile(pkg) as src, zipfile.ZipFile(copy, "w") as dst:
-        for name in src.namelist():
-            if name != CRATE_METADATA:
-                dst.writestr(name, src.read(name))
-        dst.writestr("manifest.json", json.dumps(manifest))
-    return copy
-
-
 def _contents(pkg: Path) -> dict:
     """Everything the reader gives about a package, except the Parquet data."""
     with MediaPackageReader(pkg) as r:
@@ -190,7 +173,7 @@ def _contents(pkg: Path) -> dict:
 
 
 class TestReaderCrate:
-    """The reader reads ro-crate-metadata.json, and manifest.json for older packages."""
+    """The reader reads ro-crate-metadata.json; older packages (manifest.json only) are refused."""
 
     def test_example_crate_has_every_kind_of_track_field(self):
         """The example exercises parents, sources, methods and tool data models."""
@@ -198,15 +181,18 @@ class TestReaderCrate:
         for field in ("parent", "derived_from", "method", "tool_data_model"):
             assert any(field in track for track in tracks), field
 
-    @pytest.mark.parametrize("package", ["corpus_pkg", "example"])
-    def test_old_package_is_read_from_its_manifest(self, request, tmp_path, package):
-        """A package with manifest.json only (0.3.0 or earlier) reads the same."""
-        pkg = EXAMPLE_CORPUS if package == "example" else request.getfixturevalue(package)
-        old = _as_old_package(pkg, tmp_path / "old.mediapkg")
-        assert _contents(old) == _contents(pkg)
-        with MediaPackageReader(old) as r:
-            assert r.manifest["version"] == "0.2"
-            assert len(r.read_track(r.video_ids[0], r.tracks_for_video(r.video_ids[0])[0])) > 0
+    def test_old_package_is_refused(self, tmp_path, single_video_pkg):
+        """A package with manifest.json only (0.3.0 or earlier) cannot be opened."""
+        old = tmp_path / "old.mediapkg"
+        with zipfile.ZipFile(single_video_pkg) as src, zipfile.ZipFile(old, "w") as dst:
+            for name in src.namelist():
+                if name != CRATE_METADATA:
+                    dst.writestr(name, src.read(name))
+            dst.writestr("manifest.json", "{}")
+        reader = MediaPackageReader(old)
+        with pytest.raises(ValueError, match=r"not a MAVA 0\.3 package .*0\.3\.0 or earlier"):
+            reader.open()
+        assert reader._zf is None
 
     def test_tracks_follow_position_not_json_order(self, tmp_path, single_video_pkg):
         """Order comes from position: reversing the series in the JSON changes nothing."""
