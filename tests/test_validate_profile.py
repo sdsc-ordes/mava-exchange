@@ -227,21 +227,13 @@ def test_several_videos_in_order_are_valid(single_video_pkg, no_network):
     assert result.valid, result.summary()
 
 
-def test_videos_without_positions_are_valid(single_video_pkg, no_network):
-    """position is optional: videos without any position give no error."""
-    videos = (_video("v001", None), _video("v002", None))
-    _replace_crate(single_video_pkg, json.dumps(_crate(videos=videos)))
-    result = validate_mediapkg(single_video_pkg)
-    assert result.valid, result.summary()
-
-
-def test_some_videos_without_position_is_an_error(single_video_pkg, no_network):
-    """All or none: when one video has a position, a video without one is an error."""
+def test_video_without_a_position_is_an_error(single_video_pkg, no_network):
+    """position is required: a video without one is an error on that video."""
     videos = (_video("v001", 0), _video("v002", None))
     _replace_crate(single_video_pkg, json.dumps(_crate(videos=videos)))
     result = validate_mediapkg(single_video_pkg)
-    assert ("#v002", "mp:VideoPositionAllOrNone") in _found(result)
-    assert ("#v001", "mp:VideoPositionAllOrNone") not in _found(result)
+    assert ("#v002", "mp:VideoPosition") in _found(result)
+    assert ("#v001", "mp:VideoPosition") not in _found(result)
 
 
 @pytest.mark.parametrize("position", [-1, "0", 1.5])
@@ -334,12 +326,10 @@ def test_series_not_in_the_root_has_part_is_an_error(single_video_pkg, no_networ
         "v001/b.parquet"]
 
 
-def test_series_positions_are_all_or_none_per_video(single_video_pkg, no_network):
-    """Within a video all series or none have a position; other videos do not count."""
-    crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
-                   series=(_series("a", "v001", 0), _series("b", "v001", None),
-                           _series("a", "v002", None)))
-    assert _series_found(single_video_pkg, crate, "mp:SeriesPositionAllOrNone") == ["v001/b.parquet"]
+def test_series_without_a_position_is_an_error(single_video_pkg, no_network):
+    """position is required: a series without one is an error on that series."""
+    crate = _crate(series=(_series("a", position=0), _series("b", position=None)))
+    assert _series_found(single_video_pkg, crate, "mp:SeriesPosition") == ["v001/b.parquet"]
 
 
 def test_series_positions_are_unique_per_video(single_video_pkg, no_network):
