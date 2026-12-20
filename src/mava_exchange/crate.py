@@ -58,27 +58,6 @@ MAVA_CONTEXT = {
     "toolDataModelMetadata": {"@id": "mava:toolDataModelMetadata", "@type": "rdf:JSON"},
 }
 
-#: The JSON-LD context of manifest.json: Parquet column names -> ontology terms.
-JSONLD_CONTEXT = {
-    "@context": {
-        "xsd":  "http://www.w3.org/2001/XMLSchema#",
-        "mava": MAVA_NS,
-        "start_seconds": {"@id": "mava:atTime",       "@type": "xsd:double"},
-        "end_seconds":   {"@id": "mava:endTime",      "@type": "xsd:double"},
-        "annotations":   {"@id": "mava:stringValue",  "@type": "xsd:string"},
-        "numericValue":  {"@id": "mava:numericValue",  "@type": "xsd:double"},
-        # RegionSeries geometry / score (mapped to dedicated ontology terms)
-        "x":          {"@id": "mava:x",              "@type": "xsd:double"},
-        "y":          {"@id": "mava:y",              "@type": "xsd:double"},
-        "w":          {"@id": "mava:width",          "@type": "xsd:double"},
-        "h":          {"@id": "mava:height",         "@type": "xsd:double"},
-        "det_score":  {"@id": "mava:detectionScore", "@type": "xsd:double"},
-        # RegionSeries identity columns
-        "cluster_id": {"@id": "mava:clusterId",      "@type": "xsd:integer"},
-        "label":      {"@id": "mava:identityLabel",  "@type": "xsd:string"},
-    }
-}
-
 #: The MAVA property a fixed column holds, per series type: the column's
 #: propertyID. Any other column is a dimension (see DIMENSION_PROPERTY).
 COLUMN_PROPERTIES: dict[str, dict[str, str]] = {
@@ -249,7 +228,7 @@ class CrateIndex:
         The crate in the shape of manifest.json.
 
         The version is the version of the MAVA profile the crate conforms to;
-        ontology and context are this library's, as the writer wrote them.
+        the ontology is this library's, as the writer wrote it.
         Tracks are keyed by file name, each defined as in the first video that
         has it; its name is in the track entry.
         """
@@ -265,7 +244,6 @@ class CrateIndex:
             "created": self.root.get("datePublished", ""),
             "description": self.root.get("description", ""),
             "ontology": MAVA_NS,
-            "context": JSONLD_CONTEXT,
             "tracks": tracks,
             "videos": [
                 {**self.video_meta(video_id),

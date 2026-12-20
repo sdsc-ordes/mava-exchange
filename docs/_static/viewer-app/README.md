@@ -38,7 +38,8 @@ Visit: https://sdsc-ordes.github.io/mava-exchange/viewer/
 1. Drop a `.mediapkg` file into the viewer
 2. The viewer unzips it using JSZip
 3. Reads `ro-crate-metadata.json` to understand the structure (packages written
-   before it existed: `manifest.json`)
+   by mava-exchange 0.3.0 or earlier, with only `manifest.json`, are not
+   supported)
 4. Parses Parquet files using hyparquet
 5. Renders visualizations using Chart.js (and a canvas for RegionSeries)
 

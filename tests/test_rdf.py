@@ -68,19 +68,6 @@ class TestReaderMetadata:
             crate = json.loads(zf.read(CRATE_METADATA))
         assert _metadata(single_video_pkg) == crate
 
-    def test_package_without_crate_has_no_metadata(self, tmp_path, single_video_pkg):
-        """A package with only manifest.json (0.3.0 or earlier) has no RDF export."""
-        old = tmp_path / "old.mediapkg"
-        with MediaPackageReader(single_video_pkg) as r:
-            manifest = r.manifest
-        with zipfile.ZipFile(single_video_pkg) as src, zipfile.ZipFile(old, "w") as dst:
-            for name in src.namelist():
-                if name != CRATE_METADATA:
-                    dst.writestr(name, src.read(name))
-            dst.writestr("manifest.json", json.dumps(manifest))
-        with MediaPackageReader(old) as r, pytest.raises(ValueError, match=r"0\.3\.0 or earlier"):
-            _ = r.metadata
-
 
 def test_inspect_turtle(single_video_pkg, capsys):
     """mediapkg-inspect --format turtle prints the export."""

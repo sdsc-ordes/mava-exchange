@@ -200,11 +200,10 @@ and this project adheres to
   `manifest.json`) is reported as not a 0.3 package. The manifest checks are
   replaced by the profile rules, which now also require the root's
   `datePublished` (the old `created`) and that the root's `hasPart` holds only
-  series of a known type. The reader still reads packages with only
-  `manifest.json`; the viewer no longer does. To migrate: tools that read
-  `.mediapkg` files read `ro-crate-metadata.json` (or use `MediaPackageReader`,
-  whose API is unchanged); packages written by 0.3.0 or earlier are rewritten
-  with the current writer to become valid again.
+  series of a known type. The reader and the viewer no longer read packages with
+  only `manifest.json`. To migrate: tools that read `.mediapkg` files read
+  `ro-crate-metadata.json` (or use `MediaPackageReader`); packages written by
+  0.3.0 or earlier are rewritten with the current writer to become valid again.
 - **Breaking for code that writes packages:** `MediaPackageWriter` requires a
   `license` argument; there is no default. Give a license URL (for example a
   Creative Commons license) or a free-text description of the terms of use (for
@@ -236,20 +235,18 @@ and this project adheres to
   `just examples::check` rebuilds input and corpus and fails if they differ from
   what is committed. The extractor now also generates `tool_data_model` and
   finds result blobs by type, so it works on fresh TIBAVA exports.
-- `MediaPackageReader` reads videos and tracks from `ro-crate-metadata.json`;
-  packages without it (written by 0.3.0 or earlier) are read from
-  `manifest.json` as before. The API is unchanged, and `manifest` still returns
-  `manifest.json`. A few values come back in a normalised form: a range such as
+- `MediaPackageReader` reads videos and tracks from `ro-crate-metadata.json`
+  only: opening a package without it (written by 0.3.0 or earlier) raises
+  `ValueError`. A few values come back in a normalised form: a range such as
   `"[0, 1]"` or `"[0.0,1.0]"` reads back as `"[0,1]"`, a video title equal to
   the video id reads back as no title, and an empty track description reads back
   as the track name.
 - `mediapkg-validate` checks the Parquet files of a package with
   `ro-crate-metadata.json` as its series describe them (columns, types, ranges,
-  times within the video); packages without it are checked from `manifest.json`
-  as before. A series whose Parquet file is missing from the archive is an
-  error. When the crate cannot be read (for example a reference to an entity it
-  does not describe), the Parquet files are not checked and one error says so,
-  next to the profile findings.
+  times within the video). A series whose Parquet file is missing from the
+  archive is an error. When the crate cannot be read (for example a reference to
+  an entity it does not describe), the Parquet files are not checked and one
+  error says so, next to the profile findings.
 - The viewer reads `ro-crate-metadata.json` only: packages written by 0.3.0 or
   earlier (only `manifest.json`) are no longer shown. It shows the MAVA profile
   version (`0.3`) as the version, and the package name when there is no
@@ -258,7 +255,8 @@ and this project adheres to
 - `MediaPackageReader.manifest` is built from `ro-crate-metadata.json`, in the
   shape of `manifest.json`, so the RDF export and `mediapkg-inspect` read the
   crate too. The RDF export is unchanged; the version shown is the MAVA profile
-  version (`0.3`). Packages without a crate give their `manifest.json` as it is.
+  version (`0.3`). It no longer has the `context` key (the JSON-LD context of
+  `manifest.json`'s columns).
 - The hypothesis property tests (random packages per track type) are removed,
   and `hypothesis` is no longer a dev dependency. Every track type keeps its
   example roundtrip tests, and `just test` runs in less than half the time.
