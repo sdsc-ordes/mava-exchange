@@ -411,8 +411,8 @@ def _parquet_files_in_crate(
     try:
         crate = CrateIndex(metadata)
         files = [(series["@id"], crate.track_dict(series), crate.video_meta(video_id))
-                 for video_id, by_name in crate.series.items()
-                 for series in by_name.values()]
+                 for video_id, by_file_name in crate.series.items()
+                 for series in by_file_name.values()]
     except (KeyError, TypeError, ValueError) as err:
         result.error(f"{CRATE_METADATA}: cannot be read to check the Parquet files ({err!r})")
         return []

@@ -74,7 +74,8 @@ def _series(name: str = "transcript", video_id: str = "v001", position: object =
     _crate adds their entities.
     """
     series = {"@id": f"{video_id}/{name}.parquet", "@type": ["File", series_type],
-              "name": name, "description": f"The {name} track", "about": {"@id": f"#{video_id}"},
+              "name": name, "fileName": name, "description": f"The {name} track",
+              "about": {"@id": f"#{video_id}"},
               "variableMeasured": [{"@id": f"#{video_id}/{name}/{column}"}
                                    for column in _COLUMNS[series_type]]}
     if position is not None:
@@ -691,13 +692,33 @@ def test_cycle_of_parents_is_an_error(single_video_pkg, no_network):
         "v001/a.parquet", "v001/b.parquet"]
 
 
-def test_duplicate_series_names_in_a_video_are_an_error(single_video_pkg, no_network):
-    """Two series named a in v001 are reported; a in v002 is not."""
+def test_duplicate_series_file_names_in_a_video_are_an_error(single_video_pkg, no_network):
+    """Two series with fileName a in v001 are reported; a in v002 is not."""
     twin = {**_series("a", position=1), "@id": "v001/a-twin.parquet"}
     crate = _crate(videos=(_video("v001", 0), _video("v002", 1)),
                    series=(_series("a"), twin, _series("a", "v002")))
-    assert _series_found(single_video_pkg, crate, "mp:SeriesNamesUnique") == [
+    assert _series_found(single_video_pkg, crate, "mp:SeriesFileNamesUnique") == [
         "v001/a.parquet", "v001/a-twin.parquet"]
+
+
+def test_duplicate_series_names_in_a_video_are_valid(single_video_pkg, no_network):
+    """The name is free text: two series named "Shots 1" with their own fileName are valid."""
+    crate = _crate(series=({**_series("shots"), "name": "Shots 1"},
+                           {**_series("shots-2", position=1), "name": "Shots 1"}))
+    _replace_crate(single_video_pkg, json.dumps(crate))
+    # The profile accepts it (the hand-made series have no Parquet files).
+    result = validate_mediapkg(single_video_pkg)
+    assert result.findings == [], result.summary()
+
+
+@pytest.mark.parametrize("file_name", [None, "Shots", "a/b", "-a", ["a", "b"], 3])
+def test_series_without_one_safe_file_name_is_an_error(single_video_pkg, no_network, file_name):
+    """A missing, unsafe, repeated or non-text fileName is an error on the series."""
+    series = {k: v for k, v in _series("a").items() if k != "fileName"}
+    if file_name is not None:
+        series["fileName"] = file_name
+    assert _series_found(single_video_pkg, _crate(series=(series,)), "mp:SeriesFileName") == [
+        "v001/a.parquet"]
 
 
 def _derived(name: str, *sources: str, position: int = 1, **fields) -> dict:

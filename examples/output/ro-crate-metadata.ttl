@@ -483,6 +483,7 @@
         <https://example.org/package/#silent_child/joanne/start_seconds> ;
     mava:derivationMethod "cluster_to_scalar" ;
     mava:derivedFrom <https://example.org/package/silent_child/face_regions.parquet> ;
+    mava:fileName "joanne" ;
     mava:hasParent <https://example.org/package/silent_child/person_identification.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#silent_child/joanne/tool-data-model/tibava> ;
     mava:samplingInterval 5e-01 .
@@ -499,6 +500,7 @@
         <https://example.org/package/#silent_child/paul/start_seconds> ;
     mava:derivationMethod "cluster_to_scalar" ;
     mava:derivedFrom <https://example.org/package/silent_child/face_regions.parquet> ;
+    mava:fileName "paul" ;
     mava:hasParent <https://example.org/package/silent_child/person_identification.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#silent_child/paul/tool-data-model/tibava> ;
     mava:samplingInterval 5e-01 .
@@ -513,7 +515,8 @@
     schema:position 0 ;
     schema:variableMeasured <https://example.org/package/#silent_child/shots/annotations>,
         <https://example.org/package/#silent_child/shots/end_seconds>,
-        <https://example.org/package/#silent_child/shots/start_seconds> .
+        <https://example.org/package/#silent_child/shots/start_seconds> ;
+    mava:fileName "shots" .
 
 <https://example.org/package/tagesschau/anchor_daubner.parquet> a schema:MediaObject,
         mava:ObservationSeries ;
@@ -525,6 +528,7 @@
     schema:position 13 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/anchor_daubner/score>,
         <https://example.org/package/#tagesschau/anchor_daubner/start_seconds> ;
+    mava:fileName "anchor_daubner" ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/anchor_daubner/tool-data-model/tibava> ;
     mava:samplingInterval 5e-01 .
 
@@ -540,6 +544,7 @@
         <https://example.org/package/#tagesschau/dominant_colors/g>,
         <https://example.org/package/#tagesschau/dominant_colors/r>,
         <https://example.org/package/#tagesschau/dominant_colors/start_seconds> ;
+    mava:fileName "dominant_colors" ;
     mava:hasParent <https://example.org/package/tagesschau/shots.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/dominant_colors/tool-data-model/tibava> ;
     mava:samplingInterval 5e-01 .
@@ -554,6 +559,7 @@
     schema:position 8 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/rms_volume/rms>,
         <https://example.org/package/#tagesschau/rms_volume/start_seconds> ;
+    mava:fileName "rms_volume" ;
     mava:hasParent <https://example.org/package/tagesschau/whisper_transcript.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/rms_volume/tool-data-model/tibava> ;
     mava:samplingInterval 6.4e-02 .
@@ -568,6 +574,7 @@
     schema:position 1 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/shot_density/density>,
         <https://example.org/package/#tagesschau/shot_density/start_seconds> ;
+    mava:fileName "shot_density" ;
     mava:hasParent <https://example.org/package/tagesschau/shots.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/shot_density/tool-data-model/tibava> ;
     mava:samplingInterval 1e-01 .
@@ -584,7 +591,8 @@
         <https://example.org/package/#tagesschau/shots_modified/end_seconds>,
         <https://example.org/package/#tagesschau/shots_modified/start_seconds> ;
     mava:derivationMethod "manual" ;
-    mava:derivedFrom <https://example.org/package/tagesschau/shots.parquet> .
+    mava:derivedFrom <https://example.org/package/tagesschau/shots.parquet> ;
+    mava:fileName "shots_modified" .
 
 <https://w3id.org/mava/profile/0.3> a schema:CreativeWork,
         prof:Profile ;
@@ -601,6 +609,7 @@
     schema:position 4 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/close_up/score>,
         <https://example.org/package/#tagesschau/close_up/start_seconds> ;
+    mava:fileName "close_up" ;
     mava:hasParent <https://example.org/package/tagesschau/shot_sizes.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/close_up/tool-data-model/tibava> ;
     mava:samplingInterval 2e-01 .
@@ -615,6 +624,7 @@
     schema:position 10 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/happy/score>,
         <https://example.org/package/#tagesschau/happy/start_seconds> ;
+    mava:fileName "happy" ;
     mava:hasParent <https://example.org/package/tagesschau/face_emotions.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/happy/tool-data-model/tibava> ;
     mava:samplingInterval 5e-01 .
@@ -629,6 +639,7 @@
     schema:position 6 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/long_shot/score>,
         <https://example.org/package/#tagesschau/long_shot/start_seconds> ;
+    mava:fileName "long_shot" ;
     mava:hasParent <https://example.org/package/tagesschau/shot_sizes.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/long_shot/tool-data-model/tibava> ;
     mava:samplingInterval 2e-01 .
@@ -643,6 +654,7 @@
     schema:position 5 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/medium_shot/score>,
         <https://example.org/package/#tagesschau/medium_shot/start_seconds> ;
+    mava:fileName "medium_shot" ;
     mava:hasParent <https://example.org/package/tagesschau/shot_sizes.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/medium_shot/tool-data-model/tibava> ;
     mava:samplingInterval 2e-01 .
@@ -657,6 +669,7 @@
     schema:position 12 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/neutral/score>,
         <https://example.org/package/#tagesschau/neutral/start_seconds> ;
+    mava:fileName "neutral" ;
     mava:hasParent <https://example.org/package/tagesschau/face_emotions.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/neutral/tool-data-model/tibava> ;
     mava:samplingInterval 5e-01 .
@@ -671,6 +684,7 @@
     schema:position 11 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/sad/score>,
         <https://example.org/package/#tagesschau/sad/start_seconds> ;
+    mava:fileName "sad" ;
     mava:hasParent <https://example.org/package/tagesschau/face_emotions.parquet> ;
     mava:hasToolDataModel <https://example.org/package/#tagesschau/sad/tool-data-model/tibava> ;
     mava:samplingInterval 5e-01 .
@@ -685,7 +699,8 @@
     schema:position 7 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/whisper_transcript/annotations>,
         <https://example.org/package/#tagesschau/whisper_transcript/end_seconds>,
-        <https://example.org/package/#tagesschau/whisper_transcript/start_seconds> .
+        <https://example.org/package/#tagesschau/whisper_transcript/start_seconds> ;
+    mava:fileName "whisper_transcript" .
 
 <https://example.org/package/silent_child/face_regions.parquet> a schema:MediaObject,
         mava:RegionSeries ;
@@ -703,6 +718,7 @@
         <https://example.org/package/#silent_child/face_regions/w>,
         <https://example.org/package/#silent_child/face_regions/x>,
         <https://example.org/package/#silent_child/face_regions/y> ;
+    mava:fileName "face_regions" ;
     mava:samplingInterval 5e-01 .
 
 <https://example.org/package/silent_child/person_identification.parquet> a schema:MediaObject,
@@ -715,7 +731,8 @@
     schema:position 1 ;
     schema:variableMeasured <https://example.org/package/#silent_child/person_identification/annotations>,
         <https://example.org/package/#silent_child/person_identification/end_seconds>,
-        <https://example.org/package/#silent_child/person_identification/start_seconds> .
+        <https://example.org/package/#silent_child/person_identification/start_seconds> ;
+    mava:fileName "person_identification" .
 
 <https://example.org/package/tagesschau/face_emotions.parquet> a schema:MediaObject,
         mava:AnnotationSeries ;
@@ -731,7 +748,8 @@
     mava:derivationMethod "argmax" ;
     mava:derivedFrom <https://example.org/package/tagesschau/happy.parquet>,
         <https://example.org/package/tagesschau/neutral.parquet>,
-        <https://example.org/package/tagesschau/sad.parquet> .
+        <https://example.org/package/tagesschau/sad.parquet> ;
+    mava:fileName "face_emotions" .
 
 <https://example.org/package/tagesschau/shot_sizes.parquet> a schema:MediaObject,
         mava:AnnotationSeries ;
@@ -748,6 +766,7 @@
     mava:derivedFrom <https://example.org/package/tagesschau/close_up.parquet>,
         <https://example.org/package/tagesschau/long_shot.parquet>,
         <https://example.org/package/tagesschau/medium_shot.parquet> ;
+    mava:fileName "shot_sizes" ;
     mava:hasParent <https://example.org/package/tagesschau/shots.parquet> .
 
 <https://example.org/package/tagesschau/shots.parquet> a schema:MediaObject,
@@ -760,7 +779,8 @@
     schema:position 0 ;
     schema:variableMeasured <https://example.org/package/#tagesschau/shots/annotations>,
         <https://example.org/package/#tagesschau/shots/end_seconds>,
-        <https://example.org/package/#tagesschau/shots/start_seconds> .
+        <https://example.org/package/#tagesschau/shots/start_seconds> ;
+    mava:fileName "shots" .
 
 <https://example.org/package/#silent_child> a schema:VideoObject ;
     schema:contentUrl "silent_child.mp4" ;

@@ -140,6 +140,18 @@ and this project adheres to
 
 ### Changed
 
+- Track names are free text: any characters, and several tracks may have the
+  same name. A track's key and file name is its new `file_name` (`fileName` in
+  `ro-crate-metadata.json`, new ontology term `mava:fileName`): lowercase
+  letters, digits, `.`, `_` and `-`, unique within a video. Without one,
+  `add_track` derives it from the name (`"Face regions"` -> `face-regions`,
+  `series-<hash>` if nothing is left), numbers repeats within a video (`shots`,
+  `shots-2`) and sets it on the track. `parent` and `derived_from` refer to file
+  names, and the reader's `track_names`, `track_def` and `read_track` use them.
+  The profile rule `mp:SeriesNamesUnique` is replaced by `mp:SeriesFileName` and
+  `mp:SeriesFileNamesUnique`. Packages whose track names were already safe and
+  unique keep the same file names.
+
 - **Breaking — the MAVA ontology (`spec/mava.ttl`) is version 0.3.0**, for the
   RO-Crate form of the package. The terms that schema.org and RO-Crate now cover
   are removed: `VideoCorpus`, `Video` (now `schema:VideoObject`), `MediaPackage`

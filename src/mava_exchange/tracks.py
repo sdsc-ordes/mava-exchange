@@ -148,7 +148,7 @@ class ObservationSeries:
         })
     """
     name: str
-    """Track name (must be unique within package)."""
+    """Track name: free text, need not be unique (the key is ``file_name``)."""
 
     description: str
     """Human-readable description of what this track contains."""
@@ -160,16 +160,24 @@ class ObservationSeries:
     """Seconds between samples for regularly-sampled data."""
 
     parent: str | None = None
-    """Containment parent track name (None if top-level)."""
+    """``file_name`` of the containment parent track (None if top-level)."""
 
     derived_from: list[str] | None = None
-    """Source track names this track is derived from (provenance)."""
+    """``file_name`` of each source track this track is derived from (provenance)."""
 
     method: str | None = None
     """Derivation method (e.g. 'argmax', 'cluster_to_scalar', 'aggregate_scalar')."""
 
     tool_data_model: dict[str, dict[str, Any]] | None = None
     """Tool-internal data model(s) this series was produced from, keyed by tool name."""
+
+    file_name: str | None = None
+    """
+    The track's key and file name in the package (without ``.parquet``): lowercase
+    letters, digits, '.', '_' and '-', starting with a letter or digit. None: the
+    writer derives it from ``name`` in ``add_track`` and sets it here. A tool that
+    exports the same tracks again should set it itself, so it stays the same.
+    """
 
     type: Literal["mava:ObservationSeries"] = field(
         default="mava:ObservationSeries", init=False
@@ -222,22 +230,30 @@ class AnnotationSeries:
         })
     """
     name: str
-    """Track name (must be unique within package)."""
+    """Track name: free text, need not be unique (the key is ``file_name``)."""
 
     description: str
     """Human-readable description of what this track contains."""
 
     parent: str | None = None
-    """Containment parent track name (None if top-level)."""
+    """``file_name`` of the containment parent track (None if top-level)."""
 
     derived_from: list[str] | None = None
-    """Source track names this track is derived from (provenance)."""
+    """``file_name`` of each source track this track is derived from (provenance)."""
 
     method: str | None = None
     """Derivation method (e.g. 'argmax', 'cluster_to_scalar', 'aggregate_scalar')."""
 
     tool_data_model: dict[str, dict[str, Any]] | None = None
     """Tool-internal data model(s) this series was produced from, keyed by tool name."""
+
+    file_name: str | None = None
+    """
+    The track's key and file name in the package (without ``.parquet``): lowercase
+    letters, digits, '.', '_' and '-', starting with a letter or digit. None: the
+    writer derives it from ``name`` in ``add_track`` and sets it here. A tool that
+    exports the same tracks again should set it itself, so it stays the same.
+    """
 
     type: Literal["mava:AnnotationSeries"] = field(
         default="mava:AnnotationSeries", init=False
@@ -291,22 +307,30 @@ class AnnotationListSeries:
         })
     """
     name: str
-    """Track name (must be unique within package)."""
+    """Track name: free text, need not be unique (the key is ``file_name``)."""
 
     description: str
     """Human-readable description of what this track contains."""
 
     parent: str | None = None
-    """Containment parent track name (None if top-level)."""
+    """``file_name`` of the containment parent track (None if top-level)."""
 
     derived_from: list[str] | None = None
-    """Source track names this track is derived from (provenance)."""
+    """``file_name`` of each source track this track is derived from (provenance)."""
 
     method: str | None = None
     """Derivation method (e.g. 'argmax', 'cluster_to_scalar', 'aggregate_scalar')."""
 
     tool_data_model: dict[str, dict[str, Any]] | None = None
     """Tool-internal data model(s) this series was produced from, keyed by tool name."""
+
+    file_name: str | None = None
+    """
+    The track's key and file name in the package (without ``.parquet``): lowercase
+    letters, digits, '.', '_' and '-', starting with a letter or digit. None: the
+    writer derives it from ``name`` in ``add_track`` and sets it here. A tool that
+    exports the same tracks again should set it itself, so it stays the same.
+    """
 
     type: Literal["mava:AnnotationListSeries"] = field(
         default="mava:AnnotationListSeries", init=False
@@ -361,7 +385,7 @@ class RegionSeries:
         )
     """
     name: str
-    """Track name (must be unique within package)."""
+    """Track name: free text, need not be unique (the key is ``file_name``)."""
 
     description: str
     """Human-readable description of what this track contains."""
@@ -373,16 +397,24 @@ class RegionSeries:
     """Seconds between samples for regularly-sampled detections."""
 
     parent: str | None = None
-    """Containment parent track name (None if top-level)."""
+    """``file_name`` of the containment parent track (None if top-level)."""
 
     derived_from: list[str] | None = None
-    """Source track names this track is derived from (provenance)."""
+    """``file_name`` of each source track this track is derived from (provenance)."""
 
     method: str | None = None
     """Derivation method (e.g. 'argmax', 'cluster_to_scalar', 'aggregate_scalar')."""
 
     tool_data_model: dict[str, dict[str, Any]] | None = None
     """Tool-internal data model(s) this series was produced from, keyed by tool name."""
+
+    file_name: str | None = None
+    """
+    The track's key and file name in the package (without ``.parquet``): lowercase
+    letters, digits, '.', '_' and '-', starting with a letter or digit. None: the
+    writer derives it from ``name`` in ``add_track`` and sets it here. A tool that
+    exports the same tracks again should set it itself, so it stays the same.
+    """
 
     type: Literal["mava:RegionSeries"] = field(
         default="mava:RegionSeries", init=False

@@ -67,11 +67,18 @@ def _dims_from_dict(d: dict) -> list[DimensionSpec]:
     ]
 
 
-def _track_from_dict(name: str, d: dict) -> Track:
-    """Reconstruct Track object from manifest dict."""
+def _track_from_dict(file_name: str, d: dict) -> Track:
+    """
+    Reconstruct Track object from manifest dict, keyed by its file name.
+
+    The name comes from the entry; manifest.json (0.3.0 or earlier) has none:
+    there the key is the track name, and also its file name.
+    """
     track_type = d.get("type", "")
+    name = d.get("name", file_name)
     # Optional hierarchy / provenance edges, common to every track type.
     rel = {k: d[k] for k in ("parent", "derived_from", "method") if k in d}
+    rel["file_name"] = file_name
     if track_type == "mava:ObservationSeries":
         return ObservationSeries(
             name=name,
@@ -105,7 +112,7 @@ def _track_from_dict(name: str, d: dict) -> Track:
             **rel,
         )
     else:
-        raise ValueError(f"Unknown track type '{track_type}' for track '{name}'")
+        raise ValueError(f"Unknown track type '{track_type}' for track '{file_name}'")
 
 
 class MediaPackageReader:
@@ -199,7 +206,13 @@ class MediaPackageReader:
 
     @property
     def track_names(self) -> list[str]:
-        """List of all track names across all videos."""
+        """
+        The file names of all tracks across all videos: their keys.
+
+        A track's name is free text and need not be unique; ``track_def``
+        gives it. In packages without free-text names, file name and name are
+        the same.
+        """
         if self._crate is not None:
             return list(dict.fromkeys(
                 name for series in self._crate.series.values() for name in series))
@@ -218,7 +231,7 @@ class MediaPackageReader:
 
     def track_def(self, track_name: str) -> Track:
         """
-        Get track definition object.
+        Get track definition object by its file name (see ``track_names``).
 
         Returns
         -------
@@ -238,7 +251,7 @@ class MediaPackageReader:
         return _track_from_dict(track_name, self.manifest["tracks"][track_name])
 
     def tracks_for_video(self, video_id: str) -> list[str]:
-        """List track names available for a video."""
+        """List the file names of the tracks available for a video."""
         return list(self._find_video(video_id)["files"].keys())
 
     def read_track(self, video_id: str, track_name: str) -> pd.DataFrame:
@@ -250,7 +263,7 @@ class MediaPackageReader:
         video_id : str
             Video identifier
         track_name : str
-            Track name
+            The track's file name (see ``track_names``)
 
         Returns
         -------
@@ -279,7 +292,7 @@ class MediaPackageReader:
         Returns
         -------
         dict[str, pd.DataFrame]
-            Mapping of track_name → DataFrame
+            Mapping of file name → DataFrame
         """
         return {
             track_name: self.read_track(video_id, track_name)
@@ -296,7 +309,7 @@ class MediaPackageReader:
 
     def _find_video(self, video_id: str) -> dict:
         """
-        Find a video by ID: its id and files (track name -> path in the ZIP).
+        Find a video by ID: its id and files (file name -> path in the ZIP).
 
         From the crate, the files are the series about that video.
         """

@@ -29,7 +29,8 @@ PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 #: Terms the MAVA profile adds to the RO-Crate context. frameRate reuses the
 #: W3C Ontology for Media Resources; it is a decimal, so the writer writes it
 #: as a string ("29.97"), which every JSON-LD parser reads as a valid decimal.
-#: The series classes, samplingInterval, Dimension (the type of a dimension
+#: The series classes, fileName (a series' key and file name), samplingInterval,
+#: Dimension (the type of a dimension
 #: column), valueRange (a value range given as text), hasParent (the series
 #: a series lives under), derivedFrom (the series a series is computed from),
 #: derivationMethod (how) and ToolDataModel with its properties (a tool's record
@@ -44,6 +45,7 @@ MAVA_CONTEXT = {
     "AnnotationListSeries": "mava:AnnotationListSeries",
     "ObservationSeries": "mava:ObservationSeries",
     "RegionSeries": "mava:RegionSeries",
+    "fileName": "mava:fileName",
     "samplingInterval": {"@id": "mava:samplingInterval", "@type": "xsd:double"},
     "Dimension": "mava:Dimension",
     "valueRange": "mava:valueRange",
@@ -182,9 +184,9 @@ class CrateIndex:
                   if any(t in _SERIES_CLASSES for t in _as_list(part.get("@type")))]
         #: video id -> VideoObject entity
         self.videos = {video["@id"].removeprefix("#"): video for video in videos}
-        #: video id -> track name -> series entity, both in position order
+        #: video id -> file name -> series entity, both in position order
         self.series = {
-            video_id: {s["name"]: s for s in _by_position(
+            video_id: {s["fileName"]: s for s in _by_position(
                 [s for s in series if _ref(s.get("about")) == video["@id"]])}
             for video_id, video in self.videos.items()
         }
@@ -214,6 +216,7 @@ class CrateIndex:
                                 for r in _as_list(series.get("variableMeasured"))])
         d: dict[str, Any] = {
             "type": f"mava:{series_class}" if series_class else "",
+            "name": series.get("name", ""),
             "description": series.get("description", ""),
             "columns": [column["name"] for column in columns],
         }
@@ -227,10 +230,10 @@ class CrateIndex:
         if "samplingInterval" in series:
             d["sampling_interval_seconds"] = series["samplingInterval"]
         if "hasParent" in series:
-            d["parent"] = self.entities[_ref(series["hasParent"])]["name"]
+            d["parent"] = self.entities[_ref(series["hasParent"])]["fileName"]
         sources = _as_list(series.get("derivedFrom"))
         if sources:
-            d["derived_from"] = [self.entities[_ref(source)]["name"] for source in sources]
+            d["derived_from"] = [self.entities[_ref(source)]["fileName"] for source in sources]
         if "derivationMethod" in series:
             d["method"] = series["derivationMethod"]
         models = [self.entities[_ref(r)] for r in _as_list(series.get("hasToolDataModel"))]
@@ -247,15 +250,16 @@ class CrateIndex:
 
         The version is the version of the MAVA profile the crate conforms to;
         ontology and context are this library's, as the writer wrote them.
-        Each track is defined as in the first video that has it.
+        Tracks are keyed by file name, each defined as in the first video that
+        has it; its name is in the track entry.
         """
         profile = next((_ref(r) for r in _as_list(self.root.get("conformsTo"))
                         if "/mava/profile/" in _ref(r)), "")
         tracks: dict[str, dict] = {}
-        for by_name in self.series.values():
-            for name, series in by_name.items():
-                if name not in tracks:
-                    tracks[name] = self.track_dict(series)
+        for by_file_name in self.series.values():
+            for file_name, series in by_file_name.items():
+                if file_name not in tracks:
+                    tracks[file_name] = self.track_dict(series)
         return {
             "version": profile.rsplit("/", 1)[-1],
             "created": self.root.get("datePublished", ""),
@@ -265,7 +269,8 @@ class CrateIndex:
             "tracks": tracks,
             "videos": [
                 {**self.video_meta(video_id),
-                 "files": {name: series["@id"] for name, series in by_name.items()}}
-                for video_id, by_name in self.series.items()
+                 "files": {file_name: series["@id"]
+                           for file_name, series in by_file_name.items()}}
+                for video_id, by_file_name in self.series.items()
             ],
         }
