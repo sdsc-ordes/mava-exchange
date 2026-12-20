@@ -142,6 +142,16 @@ and this project adheres to
 
 ### Changed
 
+- **Breaking — the MAVA ontology (`spec/mava.ttl`) is version 0.3.0**, for the
+  RO-Crate form of the package. The terms that schema.org and RO-Crate now cover
+  are removed: `VideoCorpus`, `Video` (now `schema:VideoObject`), `MediaPackage`
+  (the root `Dataset`), `hasPackage`, `hasMember`, `hasVideo` (`schema:about`),
+  `hasAnalysis` (`schema:hasPart` / `schema:about`), `hasDimension`
+  (`schema:variableMeasured`), `dimensionName` (`schema:name`),
+  `dimensionDescription` and `seriesDescription` (`schema:description`). Only
+  the RDF export removed in this release wrote them. `numericValue` also applies
+  to `RegionDetection`. The examples show the package metadata as the crate's
+  RDF, without comments on manifest.json.
 - The specification (`spec/SPEC.md`) is rewritten for format 0.3: about 300
   lines instead of 800, describing the package as an RO-Crate and naming, for
   each MUST and SHOULD, the profile rule or Parquet check behind it. Where the
