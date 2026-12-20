@@ -6,12 +6,15 @@ incrementally by adding videos and their annotation tracks.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
 import re
+import unicodedata
 import uuid
 import zipfile
+from collections.abc import Collection
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -35,7 +38,7 @@ from .crate import (
 from .jsonld import RO_CRATE_CONTEXT
 from .tracks import Track
 
-#: Video ids and track names become folder and file names in the ZIP. Lowercase
+#: Video ids and track file names become folder and file names in the ZIP. Lowercase
 #: letters, digits, '.', '_' and '-', starting with a letter or digit: no
 #: paths ('/', '..'), no hidden files, and no names that differ only in case
 #: (one file on macOS and Windows).
@@ -130,8 +133,8 @@ class MediaPackageWriter:
         self.name        = name or self.path.stem
         self.package_id  = _uuid_text(package_id) if package_id else str(uuid.uuid4())
         self._videos: dict[str, dict] = {}     # video_id → {src, title, duration}
-        self._tracks: dict[str, Track] = {}    # track_name → Track
-        self._data:   dict[str, dict[str, pd.DataFrame]] = {} # video_id → {track_name → DataFrame}
+        self._tracks: dict[str, Track] = {}    # file_name → Track
+        self._data:   dict[str, dict[str, pd.DataFrame]] = {} # video_id → {file_name → DataFrame}
 
     def add_video(  # noqa: PLR0913
         self,
@@ -200,8 +203,16 @@ class MediaPackageWriter:
         Add a DataFrame as a track for a video.
 
         The DataFrame must contain the columns declared by the track.
-        If the same track name is used across multiple videos, the track
-        definition must be identical (checked automatically).
+
+        A track is identified by its ``file_name``, its file name in the
+        package. Without one, it is derived from the track name: lowercase,
+        accents removed, every other run of characters replaced by ``-``
+        (``"Face regions"`` -> ``face-regions``); if nothing is left,
+        ``series-<hash of the name>``. A file name already used in this video
+        gets a number (``shots``, ``shots-2``, ...). The file name is set on
+        ``track``, so ``parent`` and ``derived_from`` of other tracks can refer
+        to it. The same file name in several videos is the same track: its
+        definition, including its name, must be identical (checked).
 
         Parameters
         ----------
@@ -220,42 +231,53 @@ class MediaPackageWriter:
         Raises
         ------
         ValueError
-            If video_id not found, the track name is not a safe name (it is the
-            file name in the package, see ``add_video``), track definition
-            conflicts, or columns missing
+            If video_id not found, ``track.file_name`` is not a safe name (see
+            ``add_video``) or is already used in this video, the track
+            definition conflicts, or columns are missing
 
         Examples
         ________
             >>> with MediaPackageWriter("output.mediapkg", license="Internal use") as w:
                     w.add_track("video_001", emotions, emotions_df)
         """
-        _check_safe_name("track name", track.name)
         if video_id not in self._videos:
             raise ValueError(
                 f"Unknown video '{video_id}'. Call add_video() first."
             )
-
-        # If this track name was already registered by another video,
-        # check that the definition is consistent
-        if track.name in self._tracks:
-            existing = self._tracks[track.name]
-            if existing.to_dict() != track.to_dict():
-                raise ValueError(
-                    f"Track '{track.name}' was already added with a different "
-                    f"definition. Track definitions must be consistent across videos."
-                )
+        in_video = self._data[video_id]
+        if track.file_name is None:
+            file_name = _file_name(track.name, in_video)
         else:
-            self._tracks[track.name] = track
+            file_name = track.file_name
+            _check_safe_name("file_name", file_name)
+            if file_name in in_video:
+                raise ValueError(
+                    f"file_name '{file_name}' is already used in video '{video_id}'"
+                )
+
+        # If this file name was already registered by another video,
+        # check that the definition is consistent
+        existing = self._tracks.get(file_name)
+        if existing is not None and (
+            (existing.name, existing.to_dict()) != (track.name, track.to_dict())
+        ):
+            raise ValueError(
+                f"Track '{file_name}' was already added with a different "
+                f"definition. Track definitions must be consistent across videos."
+            )
 
         # Basic column check before accepting the data
         missing = set(track.columns) - set(df.columns)
         if missing:
             raise ValueError(
-                f"DataFrame for track '{track.name}' is missing columns: "
+                f"DataFrame for track '{file_name}' is missing columns: "
                 f"{', '.join(sorted(missing))}"
             )
 
-        self._data[video_id][track.name] = df[track.columns]
+        # Only now that the track is accepted: set its file name and keep it.
+        track.file_name = file_name
+        self._tracks.setdefault(file_name, track)
+        in_video[file_name] = df[track.columns]
         return self
 
     def _build_crate(
@@ -271,23 +293,24 @@ class MediaPackageWriter:
         series: list[dict[str, Any]] = []
         series_and_columns: list[dict[str, Any]] = []   # each series, then its columns
         for video_id, paths in files_map.items():
-            for position, (track_name, path) in enumerate(paths.items()):
-                track = self._tracks[track_name]
-                series.append(_series_entity(track, video_id, path, len(parquet[path]), position))
+            for position, (file_name, path) in enumerate(paths.items()):
+                track = self._tracks[file_name]
+                series.append(_series_entity(
+                    track, video_id, file_name, path, len(parquet[path]), position))
                 if track.parent is not None:
-                    parent_path = _path_in_video(paths, track.parent, video_id, track_name, "parent")
+                    parent_path = _path_in_video(paths, track.parent, video_id, file_name, "parent")
                     series[-1]["hasParent"] = {"@id": parent_path}
                 if track.derived_from:
                     series[-1]["derivedFrom"] = _one_or_list([
-                        {"@id": _path_in_video(paths, source, video_id, track_name, "source")}
+                        {"@id": _path_in_video(paths, source, video_id, file_name, "source")}
                         for source in track.derived_from])
                 if track.method is not None:
                     series[-1]["derivationMethod"] = track.method
-                tool_data_models = _tool_data_model_entities(track, video_id)
+                tool_data_models = _tool_data_model_entities(track, video_id, file_name)
                 if tool_data_models:
                     series[-1]["hasToolDataModel"] = _one_or_list([
                         {"@id": entity["@id"]} for entity in tool_data_models])
-                series_and_columns += [series[-1], *_column_entities(track, video_id),
+                series_and_columns += [series[-1], *_column_entities(track, video_id, file_name),
                                        *tool_data_models]
         root: dict[str, Any] = {
             "@id": "./",
@@ -364,8 +387,8 @@ class MediaPackageWriter:
 
         files_map: dict[str, dict[str, str]] = {
             video_id: {
-                track_name: f"{video_id}/{track_name}.parquet"
-                for track_name in tracks
+                file_name: f"{video_id}/{file_name}.parquet"
+                for file_name in tracks
             }
             for video_id, tracks in self._data.items()
         }
@@ -374,9 +397,9 @@ class MediaPackageWriter:
         # archive, so a package that cannot be written leaves no partial file
         # behind. The crate records each file's size.
         parquet = {
-            files_map[video_id][track_name]: _df_to_parquet_bytes(df)
+            files_map[video_id][file_name]: _df_to_parquet_bytes(df)
             for video_id, tracks in self._data.items()
-            for track_name, df in tracks.items()
+            for file_name, df in tracks.items()
         }
         crate = self._build_crate(created, files_map, parquet)
         try:
@@ -437,27 +460,28 @@ def _video_entity(video_id: str, meta: dict[str, Any], position: int) -> dict[st
     return video
 
 
-def _series_entity(
-    track: Track, video_id: str, path: str, size: int, position: int,
+def _series_entity(  # noqa: PLR0913
+    track: Track, video_id: str, file_name: str, path: str, size: int, position: int,
 ) -> dict[str, Any]:
     """
     A track of one video as a Parquet File entity, typed with its series class.
 
-    The @id is the file's path in the package (names are safe, so no encoding
-    is needed). ``position`` is the series' 0-based order within its video
-    (the order of ``add_track`` calls).
+    The @id is the file's path in the package (file names are safe, so no
+    encoding is needed). ``position`` is the series' 0-based order within its
+    video (the order of ``add_track`` calls).
     """
     series: dict[str, Any] = {
         "@id": path,
         "@type": ["File", track.type.removeprefix("mava:")],
         "position": position,
         "name": track.name,
+        "fileName": file_name,
         "description": track.description or track.name,
         "encodingFormat": PARQUET_MEDIA_TYPE,
         "contentSize": str(size),
         "about": {"@id": f"#{video_id}"},
         "variableMeasured": _one_or_list(
-            [{"@id": _column_id(video_id, track.name, column)} for column in track.columns]),
+            [{"@id": _column_id(video_id, file_name, column)} for column in track.columns]),
     }
     interval = getattr(track, "sampling_interval", None)
     if interval is not None:
@@ -466,24 +490,24 @@ def _series_entity(
 
 
 def _path_in_video(
-    paths: dict[str, str], name: str, video_id: str, track_name: str, role: str,
+    paths: dict[str, str], name: str, video_id: str, file_name: str, role: str,
 ) -> str:
     """
-    The file of track ``name`` in the same video, which a track refers to.
+    The file of track ``name`` (a file name) in the same video, which a track refers to.
 
-    A track refers to other tracks by name (its parent, its sources), and in
-    ro-crate-metadata.json that is the file of that track in the same video:
+    A track refers to other tracks by file name (its parent, its sources), and
+    in ro-crate-metadata.json that is the file of that track in the same video:
     so it must be added to that video too.
     """
     if name not in paths:
         raise ValueError(
-            f"Track '{track_name}' of video '{video_id}': its {role} '{name}' "
+            f"Track '{file_name}' of video '{video_id}': its {role} '{name}' "
             f"is not added to video '{video_id}'"
         )
     return paths[name]
 
 
-def _column_entities(track: Track, video_id: str) -> list[dict[str, Any]]:
+def _column_entities(track: Track, video_id: str, file_name: str) -> list[dict[str, Any]]:
     """
     The Parquet columns of a track of one video, as PropertyValue entities.
 
@@ -496,7 +520,7 @@ def _column_entities(track: Track, video_id: str) -> list[dict[str, Any]]:
     entities = []
     for position, column in enumerate(track.columns):
         entity: dict[str, Any] = {
-            "@id": _column_id(video_id, track.name, column),
+            "@id": _column_id(video_id, file_name, column),
             "@type": "PropertyValue",
             "name": column,
             "position": position,
@@ -513,11 +537,13 @@ def _column_entities(track: Track, video_id: str) -> list[dict[str, Any]]:
     return entities
 
 
-def _tool_data_model_entities(track: Track, video_id: str) -> list[dict[str, Any]]:
+def _tool_data_model_entities(
+    track: Track, video_id: str, file_name: str,
+) -> list[dict[str, Any]]:
     """
     The track's tool_data_model as one ToolDataModel entity per tool.
 
-    The @id is #<video_id>/<track name>/tool-data-model/<tool name>, as in the
+    The @id is #<video_id>/<file name>/tool-data-model/<tool name>, as in the
     RDF export; a tool name may be any text, so it is percent-encoded. The
     metadata is written as compact JSON text with sorted keys, so it is stable.
     RO-Crate asks every entity for a schema.org type and a name: it is also a
@@ -526,7 +552,7 @@ def _tool_data_model_entities(track: Track, video_id: str) -> list[dict[str, Any
     """
     return [
         {
-            "@id": f"#{video_id}/{track.name}/tool-data-model/{quote(tool, safe='')}",
+            "@id": f"#{video_id}/{file_name}/tool-data-model/{quote(tool, safe='')}",
             "@type": ["StructuredValue", "ToolDataModel"],
             "name": f"{tool} data model",
             "toolName": tool,
@@ -563,14 +589,34 @@ def _range_fields(text: str) -> dict[str, Any]:
     return fields
 
 
-def _column_id(video_id: str, track_name: str, column: str) -> str:
+def _column_id(video_id: str, file_name: str, column: str) -> str:
     """
-    The @id of a column: #<video_id>/<track name>/<column>.
+    The @id of a column: #<video_id>/<file name>/<column>.
 
-    Video ids and track names are safe names; a column name may be any text,
+    Video ids and file names are safe names; a column name may be any text,
     so it is percent-encoded.
     """
-    return f"#{video_id}/{track_name}/{quote(column, safe='')}"
+    return f"#{video_id}/{file_name}/{quote(column, safe='')}"
+
+
+def _file_name(name: str, taken: Collection[str]) -> str:
+    """
+    A safe file name for a track named ``name``, not in ``taken``.
+
+    Lowercase, accents removed (NFKD), every other run of characters replaced
+    by '-' and trimmed. If nothing is left (e.g. a name in Chinese), it is
+    ``series-`` and the first 8 hex digits of the name's SHA-256, the same on
+    every export. A taken name gets a number: ``shots``, ``shots-2``, ...
+    """
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    base = re.sub(r"[^a-z0-9._-]+", "-", plain.lower()).strip("-._")
+    if not base:
+        base = "series-" + hashlib.sha256(name.encode()).hexdigest()[:8]
+    candidate, number = base, 2
+    while candidate in taken:
+        candidate = f"{base}-{number}"
+        number += 1
+    return candidate
 
 
 def _check_safe_name(what: str, value: str) -> None:

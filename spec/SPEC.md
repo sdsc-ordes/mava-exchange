@@ -32,9 +32,9 @@ warning (with `--strict`).
   (checked by `just rocrate-validate`, with
   [roc-validator](https://github.com/crs4/rocrate-validator)).
 - Every other file is a Parquet file holding one series of one video. The
-  reference writer places it at `<video_id>/<track name>.parquet`; readers find
-  a series' file by its `@id`, not by this layout. A series whose file is
-  missing from the archive is an error (Parquet check).
+  reference writer places it at `<video_id>/<fileName>.parquet`; readers find a
+  series' file by its `@id`, not by this layout. A series whose file is missing
+  from the archive is an error (Parquet check).
 
 ### 1.1 JSON form
 
@@ -156,9 +156,18 @@ series class (`mp:SeriesIsFile`):
 `ObservationSeries` and `RegionSeries` are _sampled_ series and add one
 dimension column per measured quantity (§5.1).
 
-- MUST have exactly one `name`, the track name (`mp:SeriesName`). Names MUST be
-  unique within a video (`mp:SeriesNamesUnique`); the same name in several
-  videos is the same track.
+- MUST have exactly one `name`, the track name (`mp:SeriesName`). It is free
+  text and need not be unique.
+- MUST have exactly one `fileName`: the track's key and the name of its Parquet
+  file, without `.parquet` (`mp:SeriesFileName`). It uses only lowercase
+  letters, digits, `.`, `_` and `-`, and starts with a letter or digit. File
+  names MUST be unique within a video (`mp:SeriesFileNamesUnique`). The same
+  `fileName` in several videos is the same track
+  ([decision 11](https://sdsc-ordes.github.io/mava-exchange/decisions/0011-free-text-names.html)).
+- A tool that exports the same tracks again SHOULD give each track the same
+  `fileName` every time (not checked), so that tools importing the package can
+  match the tracks. The reference writer derives it from the name when a tool
+  sets none (`file_name` of a track).
 - MUST have exactly one `description` (`mp:SeriesDescription`).
 - MUST be `about` exactly one `VideoObject` (`mp:SeriesAbout`).
 - MUST have exactly one `position`, its order within its video
@@ -175,6 +184,7 @@ dimension column per measured quantity (§5.1).
   "@type": ["File", "ObservationSeries"],
   "position": 10,
   "name": "happy",
+  "fileName": "happy",
   "description": "Happy",
   "encodingFormat": "application/vnd.apache.parquet",
   "contentSize": "3786",

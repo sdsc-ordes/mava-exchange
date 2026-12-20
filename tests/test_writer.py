@@ -5,6 +5,7 @@ Checks that the writer produces valid ZIP archives with a correct
 ro-crate-metadata.json and Parquet files.
 """
 
+import hashlib
 import json
 import zipfile
 from datetime import UTC, datetime
@@ -17,12 +18,14 @@ from rdflib.namespace import RDF, XSD
 from mava_exchange import (
     AnnotationSeries,
     DimensionSpec,
+    MediaPackageReader,
     MediaPackageWriter,
     ObservationSeries,
 )
 from mava_exchange.crate import MAVA_CONTEXT
 from mava_exchange.jsonld import RO_CRATE_CONTEXT, crate_graph
 from mava_exchange.namespaces import MAVA_NS
+from mava_exchange.validate import validate_mediapkg
 from tests.conftest import TEST_LICENSE
 
 
@@ -291,6 +294,7 @@ class TestWriterCrateSeries:
             "@type": ["File", "ObservationSeries"],
             "position": 0,
             "name": "emotions",
+            "fileName": "emotions",
             "description": "Face emotion scores",
             "encodingFormat": "application/vnd.apache.parquet",
             "contentSize": str(size),
@@ -691,7 +695,7 @@ UNSAFE_NAMES = ["News", "news 1", "a/b", "../x", ".hidden", "-x", "ä", ""]
 
 
 class TestWriterNames:
-    """Video ids and track names are folder and file names in the ZIP: safe names only."""
+    """Video ids and track file names are folder and file names in the ZIP: safe names only."""
 
     @pytest.mark.parametrize("name", ["v001", "silent_child", "face-emotions.v2", "2024"])
     def test_safe_names_are_accepted(self, tmp_path, emotions_track, emotions_df, name):
@@ -713,14 +717,137 @@ class TestWriterNames:
             writer.add_video(name, "https://example.org/v.mp4")
 
     @pytest.mark.parametrize("name", UNSAFE_NAMES)
-    def test_unsafe_track_name_is_refused(self, tmp_path, emotions_track, emotions_df, name):
-        """A track name that is not a safe file name raises ValueError."""
-        track = ObservationSeries(name=name, description="x", sampling_interval=0.5,
-                                  dimensions=emotions_track.dimensions)
+    def test_unsafe_file_name_is_refused(self, tmp_path, emotions_track, emotions_df, name):
+        """A file_name that is not a safe file name raises ValueError."""
+        track = ObservationSeries(name="x", description="x", sampling_interval=0.5,
+                                  dimensions=emotions_track.dimensions, file_name=name)
         writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
         writer.add_video("v001", "https://example.org/v.mp4")
-        with pytest.raises(ValueError, match="track name must use only lowercase letters"):
+        with pytest.raises(ValueError, match="file_name must use only lowercase letters"):
             writer.add_track("v001", track, emotions_df)
+
+
+def _transcript(name: str, file_name: str | None = None) -> AnnotationSeries:
+    return AnnotationSeries(name=name, description="x", file_name=file_name)
+
+
+_TRANSCRIPT_DF = pd.DataFrame({"start_seconds": [0.0], "end_seconds": [1.0],
+                               "annotations": ["a"]})
+
+
+class TestWriterFileNames:
+    """add_track derives a track's file name from its free-text name, unless it has one."""
+
+    @pytest.mark.parametrize(("name", "file_name"), [
+        ("transcript", "transcript"),
+        ("Face regions", "face-regions"),
+        ("Émotions (v2)", "emotions-v2"),
+        ("  --Shots!  ", "shots"),
+        ("face_emotions.v2", "face_emotions.v2"),
+    ])
+    def test_file_name_is_derived_from_the_name(self, tmp_path, name, file_name):
+        """Lowercase, accents removed, other characters become '-', trimmed."""
+        track = _transcript(name)
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+        writer.add_video("v001", "https://example.org/v.mp4")
+        writer.add_track("v001", track, _TRANSCRIPT_DF)
+        assert track.file_name == file_name
+
+    @pytest.mark.parametrize("name", ["镜头", "", "!!!"])
+    def test_name_without_usable_characters_gets_a_stable_hash(self, tmp_path, name):
+        """Nothing left: series-<first 8 hex digits of the name's SHA-256>, same every time."""
+        expected = "series-" + hashlib.sha256(name.encode()).hexdigest()[:8]
+        for _ in range(2):
+            track = _transcript(name)
+            writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+            writer.add_video("v001", "https://example.org/v.mp4")
+            writer.add_track("v001", track, _TRANSCRIPT_DF)
+            assert track.file_name == expected
+
+    def test_same_name_in_a_video_is_numbered(self, tmp_path):
+        """Three tracks named Shots in one video: shots, shots-2, shots-3."""
+        tracks = [_transcript("Shots") for _ in range(3)]
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+        writer.add_video("v001", "https://example.org/v.mp4")
+        for track in tracks:
+            writer.add_track("v001", track, _TRANSCRIPT_DF)
+        assert [track.file_name for track in tracks] == ["shots", "shots-2", "shots-3"]
+
+    def test_numbering_skips_taken_file_names(self, tmp_path):
+        """A track whose file_name is already shots-2 makes the next Shots shots-3."""
+        tracks = [_transcript("Shots"), _transcript("x", "shots-2"), _transcript("Shots")]
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+        writer.add_video("v001", "https://example.org/v.mp4")
+        for track in tracks:
+            writer.add_track("v001", track, _TRANSCRIPT_DF)
+        assert [track.file_name for track in tracks] == ["shots", "shots-2", "shots-3"]
+
+    def test_given_file_name_is_kept(self, tmp_path):
+        """A track with a file_name keeps it; its name is written as it is."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v.mp4")
+            w.add_track("v001", _transcript("Whisper: 文字", "whisper"), _TRANSCRIPT_DF)
+        series = _crate_entities(path)["v001/whisper.parquet"]
+        assert (series["name"], series["fileName"]) == ("Whisper: 文字", "whisper")
+
+    def test_given_file_name_used_twice_in_a_video_is_refused(self, tmp_path):
+        """Also when the same track object is added to the same video again."""
+        track = _transcript("Shots")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+        writer.add_video("v001", "https://example.org/v.mp4")
+        writer.add_track("v001", track, _TRANSCRIPT_DF)
+        with pytest.raises(ValueError, match="file_name 'shots' is already used in video 'v001'"):
+            writer.add_track("v001", track, _TRANSCRIPT_DF)
+
+    def test_same_tracks_in_several_videos_get_the_same_file_names(self, tmp_path):
+        """New track objects, added in the same order to each video, are the same tracks."""
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            for video_id in ("v001", "v002"):
+                w.add_video(video_id, f"https://example.org/{video_id}.mp4")
+                w.add_track(video_id, _transcript("Shots"), _TRANSCRIPT_DF)
+                w.add_track(video_id, _transcript("Shots"), _TRANSCRIPT_DF)
+        with MediaPackageReader(path) as r:
+            assert r.track_names == ["shots", "shots-2"]
+            assert r.tracks_for_video("v002") == ["shots", "shots-2"]
+
+    def test_different_name_for_the_same_file_name_is_refused(self, tmp_path):
+        """The name belongs to the definition: Shots and shots in two videos conflict."""
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+        writer.add_video("v001", "https://example.org/v.mp4")
+        writer.add_video("v002", "https://example.org/v.mp4")
+        writer.add_track("v001", _transcript("Shots"), _TRANSCRIPT_DF)
+        with pytest.raises(ValueError, match="already added with a different definition"):
+            writer.add_track("v002", _transcript("shots"), _TRANSCRIPT_DF)
+
+    def test_refused_track_gets_no_file_name(self, tmp_path):
+        """A track add_track refuses (missing columns) is left unchanged."""
+        track = _transcript("Shots")
+        writer = MediaPackageWriter(tmp_path / "x.mediapkg", license=TEST_LICENSE)
+        writer.add_video("v001", "https://example.org/v.mp4")
+        with pytest.raises(ValueError, match="missing columns"):
+            writer.add_track("v001", track, pd.DataFrame({"start_seconds": [0.0]}))
+        assert track.file_name is None
+
+    def test_parent_and_sources_refer_to_file_names(self, tmp_path):
+        """parent and derived_from name the file names, here of two tracks named Shots."""
+        shots, shots_2 = _transcript("Shots"), _transcript("Shots")
+        scenes = AnnotationSeries(name="Scenes", description="x",
+                                  parent="shots", derived_from=["shots-2"], method="copy")
+        path = tmp_path / "x.mediapkg"
+        with MediaPackageWriter(path, license=TEST_LICENSE) as w:
+            w.add_video("v001", "https://example.org/v.mp4")
+            for track in (shots, shots_2, scenes):
+                w.add_track("v001", track, _TRANSCRIPT_DF)
+        series = _crate_entities(path)["v001/scenes.parquet"]
+        assert series["hasParent"] == {"@id": "v001/shots.parquet"}
+        assert series["derivedFrom"] == {"@id": "v001/shots-2.parquet"}
+        with MediaPackageReader(path) as r:
+            assert r.track_def("scenes") == AnnotationSeries(
+                name="Scenes", description="x", parent="shots", derived_from=["shots-2"],
+                method="copy", file_name="scenes")
+        assert validate_mediapkg(path).valid
 
 
 class TestWriterValidation:

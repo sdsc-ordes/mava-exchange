@@ -237,6 +237,20 @@ mp:SeriesName a sh:NodeShape ;
         sh:message  "A series MUST have exactly one name (the track name)" ;
     ] .
 
+# The track's key and its file name in the package, without ".parquet". The
+# name itself is free text and need not be unique.
+mp:SeriesFileName a sh:NodeShape ;
+    sh:name "Series: exactly one safe fileName" ;
+    sh:target mp:SeriesTarget ;
+    sh:property [
+        sh:path     mava:fileName ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern  "^[a-z0-9][a-z0-9._-]*$" ;
+        sh:message  "A series MUST have exactly one fileName: lowercase letters, digits, '.', '_' or '-', starting with a letter or digit" ;
+    ] .
+
 # As in manifest.json, every track has a description.
 mp:SeriesDescription a sh:NodeShape ;
     sh:name "Series: exactly one description" ;
@@ -312,21 +326,21 @@ mp:SeriesPositionUnique a sh:NodeShape ;
         """ ;
     ] .
 
-# Names identify the series of a video (the track name), so they are unique
-# within it. Only Files about the video count: the series.
-mp:SeriesNamesUnique a sh:NodeShape ;
-    sh:name "Series: names unique within a video" ;
+# File names identify the series of a video (the track's key), so they are
+# unique within it. Only Files about the video count: the series.
+mp:SeriesFileNamesUnique a sh:NodeShape ;
+    sh:name "Series: file names unique within a video" ;
     sh:target mp:SeriesTarget ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:prefixes mp:prefixes ;
-        sh:message  "Series names MUST be unique within a video" ;
+        sh:message  "Series file names MUST be unique within a video" ;
         sh:select """
             SELECT $this ?value WHERE {
                 $this schema:about ?video ;
-                      schema:name ?value .
+                      mava:fileName ?value .
                 ?other schema:about ?video ;
-                       schema:name ?value ;
+                       mava:fileName ?value ;
                        a schema:MediaObject .
                 FILTER(?other != $this)
             }
