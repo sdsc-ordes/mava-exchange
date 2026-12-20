@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_ontology_defines_terms_in_code_namespace():
     """The ontology defines its classes in the namespace the code uses."""
     g = rdflib.Graph().parse(ROOT / "spec" / "mava.ttl", format="turtle")
-    assert (URIRef(MAVA_NS + "MediaPackage"), RDF.type, OWL.Class) in g
+    assert (URIRef(MAVA_NS + "ObservationSeries"), RDF.type, OWL.Class) in g
 
 
 def test_mava_terms_in_the_crate_context_are_defined_in_the_ontology():
