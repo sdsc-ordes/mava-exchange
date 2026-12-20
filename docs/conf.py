@@ -72,6 +72,7 @@ html_theme_options = {
 html_extra_path = [
     '.nojekyll',
     '../spec/mava.ttl',
+    '../src/mava_exchange/profile/shapes.ttl',
 ]
 
 html_css_files = [

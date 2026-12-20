@@ -73,6 +73,7 @@ decisions/index
 :caption: Specification
 
 specification
+profile
 ontology
 example-manifest
 viewer

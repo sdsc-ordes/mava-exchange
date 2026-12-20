@@ -7,9 +7,11 @@
 }
 */
 
-/* Call-to-action link to the standalone ontology reference (docs/ontology.md). */
-.ontology-button,
-.ontology-button:visited {
+/* Call-to-action link to the standalone ontology reference (docs/ontology.md).
+   The `a.` and the :visited:hover state keep furo's link colors
+   (a:visited:hover) from showing through on the button. */
+a.ontology-button,
+a.ontology-button:visited {
   display: inline-block;
   padding: 0.6em 1.2em;
   border-radius: 0.4em;
@@ -19,7 +21,9 @@
   text-decoration: none;
 }
 
-.ontology-button:hover {
+a.ontology-button:hover,
+a.ontology-button:visited:hover {
   background: var(--color-brand-content);
   color: var(--color-background-primary);
+  text-decoration: none;
 }
