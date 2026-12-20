@@ -59,11 +59,9 @@ and this project adheres to
   number.
 - Each video in `ro-crate-metadata.json` has a `position` (0, 1, ... in the
   order the videos were added), because RDF does not keep the order of JSON
-  lists. The position is optional in the profile, so a tool that handles a
-  single video need not write it; but if one video has a position, all must.
-  `mediapkg-validate` checks this, that the positions are unique (gaps are
-  allowed: positions only sort the videos), and that every video is listed in
-  the root data entity's `about`.
+  lists. `mediapkg-validate` checks that every video has exactly one position,
+  that the positions are unique (gaps are allowed: positions only sort the
+  videos), and that every video is listed in the root data entity's `about`.
 - `ro-crate-metadata.json` describes the series: each track of a video is a
   Parquet `File` (`<video_id>/<track name>.parquet`), typed with its MAVA series
   class (for example `ObservationSeries`), with name, description, media type,
@@ -71,7 +69,7 @@ and this project adheres to
   and RegionSeries) and a `position` within its video. The root data entity
   lists the series in `hasPart`. `mediapkg-validate` checks that each series is
   a `File` about exactly one video with one name, that it is listed in
-  `hasPart`, and that positions within a video are all or none and unique.
+  `hasPart`, and that it has exactly one position, unique within its video.
 - Every rule of the MAVA profile has a name, such as `mp:RootLicense` or
   `mp:VideoPositionUnique`, and `ValidationResult.findings` lists each finding
   of the profile check with its rule, the entity at fault (its `@id`), the

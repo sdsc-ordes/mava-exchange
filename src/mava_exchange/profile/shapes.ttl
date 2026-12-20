@@ -158,17 +158,17 @@ mp:VideoFrameRate a sh:NodeShape ;
     ] .
 
 # RDF does not keep the order of JSON arrays: position carries the order of the
-# videos in the package. It is optional (a tool that handles a single video
-# need not write it), but all or none of the videos have one.
+# videos in the package.
 mp:VideoPosition a sh:NodeShape ;
     sh:name "Video: position is an integer >= 0" ;
     sh:targetClass schema:VideoObject ;
     sh:property [
         sh:path         schema:position ;
+        sh:minCount     1 ;
         sh:maxCount     1 ;
         sh:datatype     xsd:integer ;
         sh:minInclusive 0 ;
-        sh:message      "A VideoObject MAY have one position, an integer >= 0 (its order in the package)" ;
+        sh:message      "A VideoObject MUST have exactly one position, an integer >= 0 (its order in the package)" ;
     ] .
 
 # The SPARQL rules below find the root data entity as mp:RootTarget does: the
@@ -187,29 +187,6 @@ mp:VideoInRoot a sh:NodeShape ;
                     ?descriptor schema:about ?root .
                     FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
                     ?root schema:about $this .
-                }
-            }
-        """ ;
-    ] .
-
-# All or none: a video without a position, while another video has one.
-mp:VideoPositionAllOrNone a sh:NodeShape ;
-    sh:name "Video: positions all or none" ;
-    sh:targetClass schema:VideoObject ;
-    sh:sparql [
-        a sh:SPARQLConstraint ;
-        sh:prefixes mp:prefixes ;
-        sh:message  "If one video has a position, all videos MUST have one" ;
-        sh:select """
-            SELECT $this WHERE {
-                ?descriptor schema:about ?root .
-                FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
-                ?root schema:about $this .
-                FILTER NOT EXISTS { $this schema:position ?value . }
-                FILTER EXISTS {
-                    ?root schema:about ?other .
-                    ?other a schema:VideoObject ;
-                           schema:position ?otherValue .
                 }
             }
         """ ;
@@ -282,16 +259,17 @@ mp:SeriesAbout a sh:NodeShape ;
         sh:message  "A series MUST be about exactly one VideoObject" ;
     ] .
 
-# Order of the series within their video: optional, as for videos.
+# Order of the series within their video.
 mp:SeriesPosition a sh:NodeShape ;
     sh:name "Series: position is an integer >= 0" ;
     sh:target mp:SeriesTarget ;
     sh:property [
         sh:path         schema:position ;
+        sh:minCount     1 ;
         sh:maxCount     1 ;
         sh:datatype     xsd:integer ;
         sh:minInclusive 0 ;
-        sh:message      "A series MAY have one position, an integer >= 0 (its order within its video)" ;
+        sh:message      "A series MUST have exactly one position, an integer >= 0 (its order within its video)" ;
     ] .
 
 mp:SeriesInHasPart a sh:NodeShape ;
@@ -307,30 +285,6 @@ mp:SeriesInHasPart a sh:NodeShape ;
                     ?descriptor schema:about ?root .
                     FILTER(STRENDS(STR(?descriptor), "/ro-crate-metadata.json"))
                     ?root schema:hasPart $this .
-                }
-            }
-        """ ;
-    ] .
-
-# All or none within a video: a series without a position, while another
-# series of the same video has one.
-mp:SeriesPositionAllOrNone a sh:NodeShape ;
-    sh:name "Series: positions all or none per video" ;
-    sh:target mp:SeriesTarget ;
-    sh:sparql [
-        a sh:SPARQLConstraint ;
-        sh:prefixes mp:prefixes ;
-        sh:message  "If one series of a video has a position, all series of that video MUST have one" ;
-        sh:select """
-            SELECT $this WHERE {
-                $this schema:about ?video .
-                FILTER NOT EXISTS { $this schema:position ?value . }
-                FILTER EXISTS {
-                    ?other schema:about ?video ;
-                           a ?type ;
-                           schema:position ?otherValue .
-                    FILTER(?type IN (mava:AnnotationSeries, mava:AnnotationListSeries,
-                                     mava:ObservationSeries, mava:RegionSeries))
                 }
             }
         """ ;

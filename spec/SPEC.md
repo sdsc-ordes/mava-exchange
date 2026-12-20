@@ -119,9 +119,9 @@ package; the package points to them.
 
 - MUST be listed in the root's `about` (`mp:VideoInRoot`).
 - MUST have exactly one `contentUrl`: where the video is (`mp:VideoContentUrl`).
-- MAY have `position` (`mp:VideoPosition`). If one video has one, all MUST
-  (`mp:VideoPositionAllOrNone`), and positions MUST be unique
-  (`mp:VideoPositionUnique`). Gaps are allowed.
+- MUST have exactly one `position`, its order in the package
+  (`mp:VideoPosition`). Positions MUST be unique (`mp:VideoPositionUnique`).
+  Gaps are allowed.
 - MAY have `name` (the title), `width` and `height` (pixels), `duration` (ISO
   8601, e.g. `PT90S`) and `frameRate`: frames per second as a decimal, the W3C
   media ontology's `ma:frameRate` (`mp:VideoFrameRate`).
@@ -161,9 +161,8 @@ dimension column per measured quantity (§5.1).
   videos is the same track.
 - MUST have exactly one `description` (`mp:SeriesDescription`).
 - MUST be `about` exactly one `VideoObject` (`mp:SeriesAbout`).
-- MAY have `position`, its order within its video (`mp:SeriesPosition`). If one
-  series of a video has one, all series of that video MUST
-  (`mp:SeriesPositionAllOrNone`), and they MUST be unique within the video
+- MUST have exactly one `position`, its order within its video
+  (`mp:SeriesPosition`). Positions MUST be unique within the video
   (`mp:SeriesPositionUnique`). Gaps are allowed.
 - A sampled series SHOULD declare `samplingInterval`, the seconds between
   samples (`mp:SampledInterval`), as a double (`mp:SampledIntervalType`).
