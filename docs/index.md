@@ -75,7 +75,8 @@ decisions/index
 specification
 profile
 ontology
-example-manifest
+example-json
+example-turtle
 viewer
 ```
 

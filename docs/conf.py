@@ -25,7 +25,6 @@ extensions = [
     'sphinx.ext.napoleon',       # Support NumPy/Google docstrings
     'sphinx.ext.intersphinx',    # Link to other docs
     'myst_parser',               # Parse Markdown
-    'sphinx_design',             # Dropdowns and tabs (example manifest page)
     'sphinxcontrib.mermaid',     # Mermaid diagrams (development guide)
 ]
 

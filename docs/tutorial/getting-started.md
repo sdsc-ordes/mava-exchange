@@ -603,7 +603,7 @@ cat corpus_contents/ro-crate-metadata.json
 Next to one Parquet file per track and video, it holds `ro-crate-metadata.json`:
 an [RO-Crate](https://w3id.org/ro/crate/1.3), a JSON-LD file that describes the
 package, its videos, the series and their columns, and links the columns to the
-MAVA ontology. The [Example manifest](../example-manifest.md) page shows the
+MAVA ontology. The [Example metadata](../example-json.md) page shows the
 complete metadata of the example corpus. The [specification](../specification)
 defines the format, and the [profile rules](../profile) check it.
 
