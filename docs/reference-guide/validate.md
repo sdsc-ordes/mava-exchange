@@ -19,27 +19,39 @@ else:
 
 The validator checks:
 
-### Package Structure
+### Package
 
-- ZIP archive is readable
-- `manifest.json` exists at root
-- All referenced Parquet files exist
+- The ZIP archive is readable.
+- `ro-crate-metadata.json` is at its root, and is valid JSON (no `NaN` or
+  `Infinity`). Packages written by mava-exchange 0.3.0 or earlier have only
+  `manifest.json`: they are reported as not being 0.3 packages.
 
-### Manifest Contents
+### Metadata
 
-- Required fields present (version, created, ontology, tracks, videos)
-- Track definitions are complete
-- Video IDs are unique
-- File paths match actual files in archive
+`ro-crate-metadata.json` is checked against the
+[rules of the MAVA profile](../profile): the package itself (profile, license,
+creation date, UUID), the videos, the series, their columns, their parents and
+sources, and the tool data models. The [specification](../specification) names
+the rule that checks each requirement, such as `mp:SeriesFileName`. Each finding
+of these rules is also in `result.findings`, with its rule, the entity at fault
+and the value.
 
-### Parquet Data
+### Parquet data
 
-- Columns match track definitions
-- `start_seconds` is non-negative and sorted
-- For annotations: `end_seconds > start_seconds`
-- No track runs past the video's `duration_seconds` (warning only)
-- For observations: numeric dimensions with no nulls
-- For list annotations: values are actually lists of strings
+For every series:
+
+- Its Parquet file is in the archive.
+- Its columns match the declared ones: a missing column is an error, an
+  unexpected one a warning.
+- `start_seconds` is non-null, non-negative and sorted.
+- `AnnotationSeries`: `end_seconds` is non-null and greater than
+  `start_seconds`.
+- `AnnotationListSeries`: `annotations` holds lists of strings.
+- `ObservationSeries` and `RegionSeries`: dimensions are numeric (null values
+  are a warning). `RegionSeries`: `x`, `y`, `w`, `h` and `det_score` are within
+  [0,1].
+- No row runs past the video's `duration_seconds` (a warning).
+- A file with 0 rows is a warning.
 
 ## Common Validation Tasks
 
@@ -60,18 +72,20 @@ else:
 
 ### Use strict mode
 
-Strict mode warns about recommended but optional fields:
+Strict mode also checks the recommendations of the profile (its SHOULD rules)
+and reports them as warnings:
 
 ```python
 result = validate_mediapkg("pkg.mediapkg", strict=True)
 
-# Shows warnings for:
-# - Missing track descriptions
-# - Missing sampling_interval for ObservationSeries
-# - Unexpected extra columns
+# Also warns about:
+# - a dimension without a description
+# - an ObservationSeries or RegionSeries without samplingInterval
 
 print(result.summary())
 ```
+
+The warnings of the Parquet checks appear with and without strict mode.
 
 ### Command-line validation
 
@@ -91,35 +105,47 @@ mediapkg-validate corpus.mediapkg && echo "Valid!"
 ### Valid package
 
 ```
-═══════════════════════════════════════════════
+════════════════════════════════════════════════════════════
   Validating: corpus.mediapkg
-═══════════════════════════════════════════════
+════════════════════════════════════════════════════════════
 
-Manifest:
-  Top-level fields...
-  Tracks...
-  Videos...
+ro-crate-metadata.json (MAVA profile):
 
 Parquet files:
-  video_001/emotions.parquet...
-  video_001/transcript.parquet...
+  silent_child/shots.parquet...
+  silent_child/person_identification.parquet...
+  ...
+  tagesschau/shots_modified.parquet...
 
-✓ VALID  —  45 checks, 0 errors, 0 warnings
+✓ VALID  —  181 checks, 0 errors, 0 warnings
 ```
 
 ### Invalid package
 
 ```
-═══════════════════════════════════════════════
+════════════════════════════════════════════════════════════
   Validating: bad.mediapkg
-═══════════════════════════════════════════════
+════════════════════════════════════════════════════════════
+
+ro-crate-metadata.json (MAVA profile):
+
+Parquet files:
+  v001/emotions.parquet...
+  v001/transcript.parquet...
 
 Errors:
-  ✗ video_001/emotions.parquet: start_seconds has negative values
-  ✗ video_002/transcript.parquet: 3 row(s) where end_seconds <= start_seconds
+  ✗ v001/emotions.parquet: 'start_seconds' has negative values
+  ✗ v001/transcript.parquet: 1 row(s) where end_seconds <= start_seconds
 
-✗ INVALID  —  42 checks, 2 errors, 0 warnings
+Warnings:
+  ⚠ #v001/emotions/happy: A dimension SHOULD have a description
+  ⚠ v001/emotions.parquet: An ObservationSeries / RegionSeries SHOULD declare samplingInterval
+
+✗ INVALID  —  18 checks, 2 errors, 2 warnings
 ```
+
+(The warnings come from strict mode.) A finding of the profile names the entity
+at fault, such as the column `#v001/emotions/happy`.
 
 ## Common Errors
 
