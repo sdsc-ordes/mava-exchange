@@ -67,8 +67,8 @@ validate packages in that format. Packages should be:
 annotation corpora called `.mediapkg`. The library has two goals:
 
 **Format definition** — `mava-exchange` defines the `.mediapkg` standard: a ZIP
-archive containing annotation data as Parquet files alongside a manifest that
-maps columns to the MAVA ontology via JSON-LD.
+archive containing annotation data as Parquet files alongside RO-Crate metadata
+(JSON-LD) that describes them and links their columns to the MAVA ontology.
 
 **Tooling** — `mava-exchange` provides a Python library and CLI tools to write,
 read, inspect, and validate `.mediapkg` packages.
@@ -80,14 +80,15 @@ read, inspect, and validate `.mediapkg` packages.
   and columnar access. ZIP provides a universal container that any tool can open
   for inspection.
 
-- **JSON-LD manifest** — each package contains a `manifest.json` with a JSON-LD
-  `@context` that maps Parquet column names to terms in the MAVA ontology. This
-  is the semantic layer — it describes what each column means without being part
-  of the data itself.
+- **RO-Crate metadata** — each package contains `ro-crate-metadata.json`, an
+  [RO-Crate](https://w3id.org/ro/crate/1.3): JSON-LD that describes the package,
+  its videos, the series and their columns, and says which MAVA ontology term
+  each column holds. This is the semantic layer — it describes what each column
+  means without being part of the data itself.
 
-- **MAVA ontology** — the ontology defines a shared vocabulary for annotation
-  tracks, time coordinates, and observation dimensions. SHACL shapes are
-  included for formal validation.
+- **MAVA ontology and profile** — the ontology defines a shared vocabulary for
+  annotation tracks, time coordinates, and observation dimensions. The MAVA
+  profile's SHACL rules check that a package is valid.
 
 - **Python** — the library is implemented in Python, as all participating tools
   use Python. Support for other languages may be added in future releases.
@@ -174,7 +175,7 @@ corpus:
 ```bash
 just example                                                    # create example corpus from TSV files
 mediapkg-inspect examples/output/corpus.mediapkg                # inspect the resulting corpus.mediapkg
-mediapkg-inspect examples/output/corpus.mediapkg --format turtle # view manifest as Turtle RDF
+mediapkg-inspect examples/output/corpus.mediapkg --format turtle # view the metadata as Turtle RDF
 just validate examples/output/corpus.mediapkg                   # validate the package
 just rocrate-validate examples/output/corpus.mediapkg           # check it as an RO-Crate 1.3 (needs network)
 just unpack examples/output/corpus.mediapkg tmp/pkg            # unzip to inspect/edit (tmp/ is gitignored), then `just pack tmp/pkg out.mediapkg`
