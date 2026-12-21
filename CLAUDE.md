@@ -39,33 +39,20 @@ Rules for agents on spike branches:
 - When results from a spike are adopted on a normal branch, do not copy the
   spike code. Re-implement it under the rules above, including the walkthrough.
 
-## Human core — do not modify without explicit instruction
+## Format and API files — flag before changing
 
-These files encode deliberate design decisions. Changing them has downstream
-consequences (breaking changes to the format, ontology, or public API). Always
-flag before touching.
+Changing these files changes the format, the ontology or the public API, with
+consequences for every tool that reads or writes packages. Always flag before
+touching them, and change them only with explicit instruction. See "Format and
+API changes" in [development-guide.md](development-guide.md).
 
-| File                            | Why it's human-owned                                                                                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `spec/SPEC.md`                  | Formal RFC 2119 format specification — versioned deliberately                                                                                                        |
-| `spec/mava.ttl`                 | RDF ontology — adding/renaming terms is a breaking change for consumers                                                                                              |
-| `src/mava_exchange/tracks.py`   | Public type hierarchy (`ObservationSeries`, `AnnotationSeries`, `AnnotationListSeries`, `DimensionSpec`) — changing signatures or semantics is a breaking API change |
-| `src/mava_exchange/__init__.py` | Public exports — only add here, never remove without a deprecation cycle                                                                                             |
-
-## AI-delegatable surface
-
-Agents may draft changes to these files. Tests and guard layers catch
-regressions, but the author must still review and own every line (see
-`AI_POLICY.md`).
-
-- `src/mava_exchange/writer.py` — MediaPackageWriter implementation
-- `src/mava_exchange/reader.py` — MediaPackageReader implementation
-- `src/mava_exchange/cli.py` — CLI entry points (`mediapkg-inspect`,
-  `mediapkg-validate`)
-- `src/mava_exchange/validate.py` — validation logic (but: `validate_mediapkg`
-  is the correctness oracle — don't weaken its checks)
-- `tests/` — extend freely; never delete existing tests without justification
-- `docs/` — prose, examples, tutorials
+| File                                   | Why                                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `spec/SPEC.md`                         | The format specification (RFC 2119), versioned deliberately                                                               |
+| `src/mava_exchange/profile/shapes.ttl` | The MAVA profile rules: changing them changes what a valid package is                                                     |
+| `spec/mava.ttl`                        | The ontology: adding or renaming terms is a breaking change for consumers                                                 |
+| `src/mava_exchange/tracks.py`          | The public track types (`ObservationSeries`, `AnnotationSeries`, `AnnotationListSeries`, `RegionSeries`, `DimensionSpec`) |
+| `src/mava_exchange/__init__.py`        | Public exports: only add here, never remove without a deprecation cycle                                                   |
 
 ## Development commands
 
@@ -90,22 +77,19 @@ Use `/project:add-track-type` — it encodes the complete safe workflow:
 1. Check the ontology (`spec/mava.ttl`) for existing patterns
 2. Add the class to `tracks.py` following the dataclass conventions
 3. Export from `__init__.py`
-4. Add a roundtrip test: write → `validate_mediapkg` → no errors, and write →
+4. Add the type to `crate.py` and to the three places in
+   `src/mava_exchange/profile/shapes.ttl` that list the series classes
+5. Add a roundtrip test: write → `validate_mediapkg` → no errors, and write →
    read → DataFrame matches
-5. Run `just test` — must pass before done
-6. Flag if a new ontology term is needed
+6. Run `just test` — must pass before done
+7. Flag if a new ontology term is needed
 
-## Checking spec compliance
+## Validator
 
-Use `/project:check-spec-compliance` on any PR touching `writer.py`,
-`reader.py`, or `validate.py`.
-
-## Correctness oracle
-
-`validate_mediapkg(path)` (in `validate.py`) is the ground truth for what a
-valid `.mediapkg` looks like. The tests check written packages with it. If you
-change the validator, run the full test suite — a test that now fails means a
-format contract was broken.
+`validate_mediapkg(path)` (in `validate.py`) checks a package against the spec
+and the MAVA profile. The tests check written packages with it: if you change
+the writer or the validator, run the full test suite. A test that now fails
+means a format contract was broken.
 
 ## Conventions
 
@@ -118,14 +102,11 @@ format contract was broken.
   absent in ObservationSeries
 - Test fixtures live in `tests/conftest.py` — add shared fixtures there, not
   inline
+- Never delete existing tests without a reason
+- Only ever tighten the validator's checks, never weaken them
 
 ## Format version
 
-The current format version is `0.3`: the version of the MAVA profile that
-`ro-crate-metadata.json` conforms to (`PROFILE_VERSION` in `crate.py`). Bumping
-it requires a change to `SPEC.md`, the profile IRI and `mp:` namespace in
-`src/mava_exchange/profile/shapes.ttl`, and a migration note in `CHANGELOG.md`.
-
-The package version (`version` in `pyproject.toml`) is separate. When releasing,
-bump it together with `version` and `date-released` in `CITATION.cff`;
-`tests/test_version.py` fails if they drift.
+The current format version is `0.3`. How to bump it, and how it differs from the
+package version, is in "Format and API changes" and "Releasing" in
+[development-guide.md](development-guide.md).
