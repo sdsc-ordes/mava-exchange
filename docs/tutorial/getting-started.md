@@ -212,8 +212,8 @@ with MediaPackageWriter("corpus.mediapkg", description="My annotation corpus", l
 ### 1.5 Multiple videos
 
 Add as many videos as you need before the `with` block exits. Videos can have
-different track sets — a track name shared across videos must have an identical
-definition:
+different track sets — a track shared across videos (the same file name, see
+1.7) must have an identical definition:
 
 ```python
 rms_track = ObservationSeries(
@@ -290,15 +290,44 @@ clusters may share one label.
 > ℹ️ **NOTE**: `RegionSeries` also supports the `tool_data_model` field. See
 > section 1.2 for details
 
-### 1.7 Declaring relationships between tracks
+### 1.7 Track names and file names
+
+A track's `name` is free text: it may use any characters, and several tracks may
+have the same name. A track is identified by its **file name**, `file_name`,
+which also names its Parquet file in the package. When you do not set it,
+`add_track` derives it from the name and sets it on the track:
+
+```python
+shots_a = AnnotationSeries(name="Shots", description="Shots from detector A")
+shots_b = AnnotationSeries(name="Shots", description="Shots from detector B")
+shots_df = pd.DataFrame({
+    "start_seconds": [0.0, 4.2],
+    "end_seconds":   [4.2, 9.0],
+    "annotations":   ["shot 1", "shot 2"],
+})
+
+with MediaPackageWriter("shots.mediapkg", license="https://creativecommons.org/licenses/by/4.0/") as writer:
+    writer.add_video("video_001", "https://example.org/videos/talk.mp4")
+    writer.add_track("video_001", shots_a, shots_df)
+    writer.add_track("video_001", shots_b, shots_df)
+
+print(shots_a.file_name, shots_b.file_name)  # shots shots-2
+```
+
+Relationships (1.8) and the reader (section 2) use the file name. A tool that
+exports the same tracks again should set `file_name` itself, so a track keeps
+its file name. See [Names](../reference-guide/writer.md#names) for the rules.
+
+### 1.8 Declaring relationships between tracks
 
 Every track type accepts two independent, optional edges:
 
-- **`parent`** — containment: the track this one lives _under_ (a single track
-  name; the parent graph must be acyclic).
+- **`parent`** — containment: the track this one lives _under_ (its file name;
+  the parent graph must be acyclic).
 - **`derived_from`** + **`method`** — provenance: the source tracks this one is
-  _computed from_ (a list), and how (`method` is required when `derived_from` is
-  set, e.g. `"argmax"`, `"cluster_to_scalar"`, `"aggregate_scalar"`).
+  _computed from_ (a list of file names), and how (`method` is required when
+  `derived_from` is set, e.g. `"argmax"`, `"cluster_to_scalar"`,
+  `"aggregate_scalar"`).
 
 A track may have both at once — e.g. an aggregation that _lives under_
 `aggregations` yet is _computed from_ several sources:
@@ -327,10 +356,11 @@ person_alice = ObservationSeries(
 )
 ```
 
-These edges are written into `manifest.json` (and exported to RDF as
-`mava:hasParent` / `mava:derivedFrom` / `mava:derivationMethod`). The validator
-checks that every referenced track exists, that `method` is present whenever
-`derived_from` is, and that the `parent` graph is acyclic.
+These edges are written into `ro-crate-metadata.json` as `hasParent`,
+`derivedFrom` and `derivationMethod`. A parent or source must be added to the
+same video. The validator checks that every referenced track is in the same
+video, that `method` is present whenever `derived_from` is, and that neither
+parents nor sources lead back to the track.
 
 ---
 
@@ -365,7 +395,7 @@ with MediaPackageReader("corpus.mediapkg") as reader:
 
     # Read all tracks for a video at once
     tracks = reader.read_video("tagesschau")
-    # tracks == {"emotions": df, "transcript": df}
+    # tracks == {"shots": df, "shot_density": df, "dominant_colors": df, ...}
 
     # Get track definition (reconstructed as a typed object)
     track = reader.track_def("dominant_colors")
@@ -381,10 +411,11 @@ with MediaPackageReader("corpus.mediapkg") as reader:
 ### Quick file stats without loading data
 
 ```python
-with MediaPackageReader("corpus.mediapkg") as reader:
-    for stat in reader.file_stats():
-        ratio = (1 - stat["compressed_bytes"] / stat["size_bytes"]) * 100
-        print(f"{stat['path']:<40} {stat['rows']:>6} rows  {ratio:.0f}% compressed")
+from mava_exchange import file_stats
+
+for stat in file_stats("corpus.mediapkg"):
+    ratio = (1 - stat["compressed_bytes"] / stat["size_bytes"]) * 100
+    print(f"{stat['path']:<40} {stat['rows']:>6} rows  {ratio:.0f}% compressed")
 ```
 
 ---
@@ -406,15 +437,17 @@ else:
 
 The validator checks:
 
-- manifest structure and required fields
-- every file referenced in the manifest exists in the archive
-- every referenced track is defined
+- `ro-crate-metadata.json` against the [rules of the MAVA profile](../profile):
+  the package, its videos, series, columns and relationships
+- every series has its Parquet file in the archive, with the declared columns
 - `start_seconds` is non-null, non-negative, and ordered
 - `end_seconds > start_seconds` for all `AnnotationSeries` rows
 - no track runs past the video's `duration_seconds` (a warning, not an error)
-- dimension columns are numeric and non-null for `ObservationSeries`
+- dimension columns are numeric for `ObservationSeries` and `RegionSeries`
 
-Pass `strict=True` to also warn about recommended but optional fields:
+See [Validation](../reference-guide/validate.md) for the full list. Pass
+`strict=True` to also check the profile's recommendations (its SHOULD rules), as
+warnings:
 
 ```python
 result = validate_mediapkg("corpus.mediapkg", strict=True)
@@ -453,7 +486,7 @@ mediapkg-inspect corpus.mediapkg
   corpus.mediapkg
 ════════════════════════════════════════════════════════════
 
-Version:     0.2
+Version:     0.3
 Created:     2025-01-01T00:00:00+00:00
 Ontology:    https://w3id.org/mava/ontology#
 Description: Example corpus: real segments (tagesschau hierarchy, silent_child face regions).
@@ -550,9 +583,9 @@ Dimensions:
   b                    Component b  [0,1]
 ```
 
-> ℹ️ **NOTE**: The `tool_data_model` field is not shown in the
-> `mediapkg-inspect` because of its specificity. In order to check it, you
-> should use the `manifest` described in the next section.
+> ℹ️ **NOTE**: The `tool_data_model` field is not shown by `mediapkg-inspect`
+> because of its specificity. To check it, look at `ro-crate-metadata.json`,
+> described in the next section, or use `reader.track_def()`.
 
 ---
 
@@ -564,13 +597,15 @@ A `.mediapkg` is a ZIP archive. You can always unzip it manually to inspect:
 unzip -l corpus.mediapkg
 # or
 unzip corpus.mediapkg -d corpus_contents/
-cat corpus_contents/manifest.json
+cat corpus_contents/ro-crate-metadata.json
 ```
 
-The `manifest.json` is human-readable JSON containing all metadata, the JSON-LD
-context mapping column names to the MAVA ontology, and the file inventory. The
-[Example manifest](../example-manifest.md) page shows the complete manifest of
-the example corpus. See `spec/SPEC.md` for the full format specification.
+Next to one Parquet file per track and video, it holds `ro-crate-metadata.json`:
+an [RO-Crate](https://w3id.org/ro/crate/1.3), a JSON-LD file that describes the
+package, its videos, the series and their columns, and links the columns to the
+MAVA ontology. The [Example manifest](../example-manifest.md) page shows the
+complete metadata of the example corpus. The [specification](../specification)
+defines the format, and the [profile rules](../profile) check it.
 
 ---
 
@@ -578,6 +613,6 @@ the example corpus. See `spec/SPEC.md` for the full format specification.
 
 - See `examples/README.md` for the real-data example corpus and the pipeline
   that builds it (`examples/scripts/build_mediapkg.py`).
-- See `spec/SPEC.md` for the full format specification.
-- See `spec/mava.ttl` for the MAVA ontology and `spec/mava.shacl.ttl` for the
-  SHACL validation shapes.
+- See the [specification](../specification) for the full format.
+- See the [MAVA ontology](../ontology) for the terms the metadata uses, and the
+  [profile rules](../profile) for the SHACL rules that check a package.

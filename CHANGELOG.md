@@ -124,6 +124,12 @@ and this project adheres to
 
 ### Fixed
 
+- Docs: the tutorial, the README and the start page of the docs describe format
+  0.3: `ro-crate-metadata.json` instead of `manifest.json`, a new tutorial
+  section on track names and file names, relationships by file name, the
+  validator's checks and the profile rules. The tutorial called
+  `reader.file_stats()`, which does not exist; it is `file_stats(path)`.
+
 - Docs: the reference pages for writing, reading, validation and the CLI
   describe format 0.3: `ro-crate-metadata.json` instead of `manifest.json`,
   free-text track names and their file names, the profile rules and strict mode,

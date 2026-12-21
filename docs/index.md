@@ -8,7 +8,7 @@ MediaPkg (`.mediapkg`) packages video annotation data in a portable format. It
 uses:
 
 - **Parquet** for efficient columnar storage
-- **JSON-LD** for semantic metadata
+- **RO-Crate** metadata (JSON-LD), linked to the MAVA ontology
 - **ZIP** for compression and bundling
 
 ## Quick Example
