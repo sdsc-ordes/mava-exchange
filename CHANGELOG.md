@@ -10,6 +10,10 @@ and this project adheres to
 
 ### Added
 
+- Docs: the development guide (architecture, continuous integration, format and
+  API changes, releasing) is part of the docs, under "Developer guide", with its
+  diagrams.
+
 - `just rocrate-validate <pkg> [level]` checks a package as an RO-Crate 1.3 with
   [roc-validator](https://github.com/crs4/rocrate-validator), the RO-Crate
   community's validator (new dev dependency; needs the network). CI runs it on

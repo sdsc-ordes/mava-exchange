@@ -26,6 +26,7 @@ extensions = [
     'sphinx.ext.intersphinx',    # Link to other docs
     'myst_parser',               # Parse Markdown
     'sphinx_design',             # Dropdowns and tabs (example manifest page)
+    'sphinxcontrib.mermaid',     # Mermaid diagrams (development guide)
 ]
 
 # Autosummary: tells Sphinx to auto-create detailed pages
@@ -43,6 +44,12 @@ autodoc_default_options = {
 
 # Enable Markdown features like tables and task lists
 myst_enable_extensions = ["colon_fence", "html_image", "attrs_inline"]
+
+# Links to headings within a page (#format-and-api-changes), down to level 3.
+myst_heading_anchors = 3
+
+# ```mermaid code blocks are diagrams, as on GitHub (development guide).
+myst_fence_as_directive = ["mermaid"]
 
 templates_path = ['_templates']
 exclude_patterns = []

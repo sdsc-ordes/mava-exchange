@@ -1,4 +1,4 @@
-### Development Guide
+# Development Guide
 
 This guide documents our procedures and policies for project maintenance tasks,
 including managing our conventions, pull/merge-requests, continuous integration,
@@ -34,7 +34,8 @@ graph TD
 
 The files in the box, plus `__init__.py`, define the format and the public API:
 see [Format and API changes](#format-and-api-changes). The example corpus and
-how it is built are described in [examples/README.md](examples/README.md).
+how it is built are described in
+[examples/README.md](https://github.com/sdsc-ordes/mava-exchange/tree/main/examples/README.md).
 
 ### Continuous integration
 
@@ -96,9 +97,10 @@ specification for commit messages and pull/merge-request titles.
 
 Publishing a GitHub release uploads the package to
 [PyPI](https://pypi.org/project/mava-exchange/). The
-[publish workflow](.github/workflows/publish.yaml) runs the tests, builds the
-package and uploads it. PyPI uploads are permanent: a version number can never
-be uploaded twice, so check the steps before publishing.
+[publish workflow](https://github.com/sdsc-ordes/mava-exchange/tree/main/.github/workflows/publish.yaml)
+runs the tests, builds the package and uploads it. PyPI uploads are permanent: a
+version number can never be uploaded twice, so check the steps before
+publishing.
 
 1. In a pull request, bump the version in all of these places together:
    - `version` in `pyproject.toml` (the package version; `__version__` is read
