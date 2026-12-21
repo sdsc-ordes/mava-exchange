@@ -13,34 +13,43 @@ Inspect package contents and display track data.
 mediapkg-inspect corpus.mediapkg
 ```
 
-Output:
+Output (the example corpus, shortened):
 
 ```
 ════════════════════════════════════════════════════════════
   corpus.mediapkg
 ════════════════════════════════════════════════════════════
 
-Version:     0.1
-Created:     2025-08-12T10:00:00+00:00
+Version:     0.3
+Created:     2025-01-01T00:00:00+00:00
 Ontology:    https://w3id.org/mava/ontology#
-Description: My annotation corpus
+Description: Example corpus: real segments (tagesschau hierarchy, silent_child face regions).
 Videos:      2
 
 Tracks:
-  emotions               mava:ObservationSeries  @0.5s  [angry, happy, neutral]
-  transcript             mava:AnnotationSeries
+  shots                  mava:AnnotationSeries
+  person_identification  mava:AnnotationSeries
+  joanne                 mava:ObservationSeries  @0.5s  [score]
+  face_regions           mava:RegionSeries  @0.5s  [x, y, w, h, det_score]
+  dominant_colors        mava:ObservationSeries  @0.5s  [r, g, b]
+  ...
 
 Videos:
-  video_001
-    src:    https://example.org/video.mp4
-    tracks: emotions, transcript
+  silent_child
+    src:    silent_child.mp4
+    tracks: shots, person_identification, joanne, paul, face_regions
+  tagesschau
+    src:    tagesschau.mp4
+    tracks: shots, shot_density, dominant_colors, shot_sizes, ...
 
 Files:
-  Path                                          Rows     Raw   Compressed  Saved
-  -------------------------------------------- ------  ------  ----------  -----
-  video_001/emotions.parquet                      100   8.2KB      3.1KB    62%
-  video_001/transcript.parquet                      3   2.1KB      1.4KB    33%
+  Path                                            Rows         Raw  Compressed   Saved
+  --------------------------------------------- ------  ----------  ----------  ------
+  silent_child/shots.parquet                         7       2.4KB       1.2KB     51%
+  ...
 ```
+
+`Version` is the format version. Tracks are listed by their file name.
 
 ### Inspect a Specific Track
 
@@ -55,49 +64,51 @@ mediapkg-inspect corpus.mediapkg --track emotions --head 20
 mediapkg-inspect corpus.mediapkg --track emotions --video video_001
 ```
 
-Output:
+Output of
+`mediapkg-inspect corpus.mediapkg --track dominant_colors --video tagesschau --head 3`
+on the example corpus:
 
 ```
-Track:   emotions  (mava:ObservationSeries)
-Video:   video_001
-Desc:    Face emotion scores from DeepFace model
-Rows:    100
+Track:   dominant_colors  (mava:ObservationSeries)
+Video:   tagesschau
+Desc:    Dominant Color(s)
+Rows:    181
 
 Columns:
   start_seconds          float64
-  angry                  float64
-  happy                  float64
-  neutral                float64
+  r                      float64
+  g                      float64
+  b                      float64
 
-First 5 rows:
-  start_seconds     angry     happy   neutral
-            0.0  0.124510  0.642310  0.233180
-            0.5  0.087340  0.712040  0.200620
-            1.0  0.210030  0.558910  0.231060
-            1.5  0.156780  0.623450  0.219770
-            2.0  0.198230  0.589120  0.212650
+First 3 rows:
+ start_seconds        r        g        b
+           0.0 0.070001 0.121187 0.178580
+           0.5 0.069677 0.118246 0.171448
+           1.0 0.070119 0.118845 0.172824
 
 Dimensions:
-  angry                Anger probability    [0,1]
-  happy                Happiness probability  [0,1]
-  neutral              Neutral expression   [0,1]
+  r                    Component r  [0,1]
+  g                    Component g  [0,1]
+  b                    Component b  [0,1]
 ```
+
+`--track` takes the track's file name.
 
 ### Export as RDF
 
 ```bash
-# Export manifest as Turtle
-mediapkg-inspect corpus.mediapkg --format turtle > manifest.ttl
+# The metadata as Turtle
+mediapkg-inspect corpus.mediapkg --format turtle > corpus.ttl
 
-# Export as JSON-LD
-mediapkg-inspect corpus.mediapkg --format json-ld > manifest.jsonld
+# As JSON-LD: ro-crate-metadata.json as it is
+mediapkg-inspect corpus.mediapkg --format json-ld > corpus.jsonld
 ```
 
 ### Options
 
 | Option         | Description                             | Default                |
 | -------------- | --------------------------------------- | ---------------------- |
-| `--track NAME` | Show specific track details             | None (shows overview)  |
+| `--track NAME` | Show a track, by its file name          | None (shows overview)  |
 | `--video ID`   | Video to use with --track               | First video in package |
 | `--head N`     | Number of rows to display               | 5                      |
 | `--format FMT` | Output format: summary, turtle, json-ld | summary                |
@@ -121,16 +132,14 @@ mediapkg-validate corpus.mediapkg
   Validating: corpus.mediapkg
 ════════════════════════════════════════════════════════════
 
-Manifest:
-  Top-level fields...
-  Tracks...
-  Videos...
+ro-crate-metadata.json (MAVA profile):
 
 Parquet files:
-  video_001/emotions.parquet...
-  video_001/transcript.parquet...
+  silent_child/shots.parquet...
+  ...
+  tagesschau/shots_modified.parquet...
 
-✓ VALID  —  45 checks, 0 errors, 0 warnings
+✓ VALID  —  181 checks, 0 errors, 0 warnings
 ```
 
 Exit code: `0`
@@ -139,29 +148,27 @@ Exit code: `0`
 
 ```
 ════════════════════════════════════════════════════════════
-  Validating: corpus.mediapkg
+  Validating: bad.mediapkg
 ════════════════════════════════════════════════════════════
 
-Manifest:
-  Top-level fields...
-  Tracks...
-  Videos...
+ro-crate-metadata.json (MAVA profile):
 
 Parquet files:
-  video_001/emotions.parquet...
+  v001/emotions.parquet...
+  v001/transcript.parquet...
 
 Errors:
-  ✗ video_001/emotions.parquet: start_seconds has negative values
-  ✗ video_001/transcript.parquet: 3 row(s) where end_seconds <= start_seconds
+  ✗ v001/emotions.parquet: 'start_seconds' has negative values
+  ✗ v001/transcript.parquet: 1 row(s) where end_seconds <= start_seconds
 
-✗ INVALID  —  42 checks, 2 errors, 0 warnings
+✗ INVALID  —  17 checks, 2 errors, 0 warnings
 ```
 
 Exit code: `1`
 
 ### Strict Mode
 
-Warns about recommended but optional fields:
+Also checks the recommendations of the profile (its SHOULD rules), as warnings:
 
 ```bash
 mediapkg-validate corpus.mediapkg --strict
@@ -169,9 +176,10 @@ mediapkg-validate corpus.mediapkg --strict
 
 Additional warnings for:
 
-- Missing track descriptions
-- Missing `sampling_interval_seconds` for ObservationSeries
-- Unexpected extra columns in Parquet files
+- a dimension without a description
+- an ObservationSeries or RegionSeries without `samplingInterval`
+
+See [Validation](validate.md) for everything that is checked.
 
 ### Use in CI/CD
 
@@ -186,9 +194,9 @@ mediapkg-validate corpus.mediapkg || exit 1
 
 ### Options
 
-| Option     | Description                         |
-| ---------- | ----------------------------------- |
-| `--strict` | Enable warnings for optional fields |
+| Option     | Description                           |
+| ---------- | ------------------------------------- |
+| `--strict` | Also check the profile's SHOULD rules |
 
 ### Exit Codes
 
@@ -234,5 +242,5 @@ mediapkg-inspect corpus.mediapkg --track emotions --head 20
 mediapkg-inspect corpus.mediapkg > corpus_summary.txt
 
 # Create machine-readable RDF
-mediapkg-inspect corpus.mediapkg --format turtle > corpus_manifest.ttl
+mediapkg-inspect corpus.mediapkg --format turtle > corpus.ttl
 ```

@@ -124,6 +124,13 @@ and this project adheres to
 
 ### Fixed
 
+- Docs: the reference pages for writing, reading, validation and the CLI
+  describe format 0.3: `ro-crate-metadata.json` instead of `manifest.json`,
+  free-text track names and their file names, the profile rules and strict mode,
+  with output from the example corpus. The reading page showed methods that do
+  not exist (`version`, `description`, `export_manifest_as_rdf`) and `track_def`
+  returning a dict; it now shows `manifest`, `export_rdf` and the track object.
+
 - `mediapkg-validate` crashed with an `AttributeError` when the MAVA profile
   shapes could not be run (for example a SPARQL rule with `VALUES`). It now
   raises a `RuntimeError` that says the shapes are broken: a bug in the library,

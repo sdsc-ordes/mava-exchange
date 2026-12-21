@@ -47,11 +47,38 @@ MediaPackageWriter(
 
 ### Names
 
-Video ids and track names become folder and file names in the package
-(`<video_id>/<track name>.parquet`). They may only use lowercase letters,
-digits, `.`, `_` and `-`, and must start with a letter or digit: for example
-`silent_child` or `face_emotions`, not `Silent Child` or `faces/emotions`. Other
-names raise a `ValueError`. Titles and descriptions are free text.
+Video ids become folder names in the package. They may only use lowercase
+letters, digits, `.`, `_` and `-`, and must start with a letter or digit: for
+example `silent_child`, not `Silent Child`. Other ids raise a `ValueError`.
+
+Track names are free text: any characters, and several tracks may have the same
+name. A track is identified by its **file name**, `file_name`, which also names
+its Parquet file: `<video_id>/<file_name>.parquet`. It follows the same rules as
+a video id. When a track has none, `add_track` derives it from the name and sets
+it on the track:
+
+| Track name                    | `file_name`                                 |
+| ----------------------------- | ------------------------------------------- |
+| `"emotions"`                  | `emotions`                                  |
+| `"Face regions"`              | `face-regions`                              |
+| `"Émotions (v2)"`             | `emotions-v2`                               |
+| `"镜头"`                      | `series-bec5dd6e` (from a hash of the name) |
+| `"Shots"`, twice in one video | `shots`, then `shots-2`                     |
+
+The same file name in several videos is the same track, so its definition must
+be the same there. `parent` and `derived_from` name other tracks by their file
+name.
+
+A tool that exports the same tracks again should set `file_name` itself, so that
+each track keeps its file name, for example when a user reorders two tracks with
+the same name:
+
+```python
+shots = AnnotationSeries(name="Shots", description="Shot boundaries", file_name="shots")
+```
+
+A given `file_name` that is not a safe name, or is already used in the video,
+raises a `ValueError`. Titles and descriptions are free text.
 
 ## Common Tasks
 
@@ -165,18 +192,24 @@ with:
 
 ```
 output.mediapkg
-├── manifest.json          # Package metadata and track definitions
+├── ro-crate-metadata.json   # Package metadata: an RO-Crate (JSON-LD)
 └── v001/
-    ├── emotions.parquet   # Track data as Parquet files
+    ├── emotions.parquet     # Track data: one Parquet file per track and video
     └── transcript.parquet
 ```
 
-The manifest contains:
+`ro-crate-metadata.json` describes:
 
-- Package version and description
-- Video metadata (src, title, duration)
-- Track definitions (type, columns, dimensions)
-- File paths mapping videos to their tracks
+- the package: name, description, license, creation date and a UUID;
+- the videos: where each one is, its title, size, duration and frame rate;
+- the series, one per track and video: the track name, file name, type,
+  description, sampling interval, parent and sources;
+- the columns of each series: name, place in the file, the MAVA property it
+  holds and, for dimensions, a description and a range.
+
+Videos, series and columns carry a `position`, so their order is kept. The
+[specification](../specification) says what each entry must contain, and the
+[example](../example-manifest) shows the metadata of a real package.
 
 ## Class References
 

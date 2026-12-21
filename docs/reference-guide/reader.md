@@ -16,6 +16,14 @@ with MediaPackageReader("corpus.mediapkg") as r:
     df = r.read_track("v001", "emotions")
 ```
 
+Tracks are identified by their file name (see [Names](writer.md#names)):
+`track_names`, `tracks_for_video`, `track_def`, `read_track` and `read_video`
+all use it. A track's name, which is free text, is in its definition. When names
+are already safe and unique, the two are the same.
+
+Packages written by mava-exchange 0.3.0 or earlier have only `manifest.json`.
+They cannot be read: opening one raises a `ValueError`.
+
 ## Common Tasks
 
 ### Inspect package contents
@@ -23,14 +31,14 @@ with MediaPackageReader("corpus.mediapkg") as r:
 ```python
 with MediaPackageReader("corpus.mediapkg") as r:
     # Basic metadata
-    print(r.version)      # "0.1"
-    print(r.description)  # Package description
+    print(r.manifest["version"])      # "0.3", the format version
+    print(r.manifest["description"])  # Package description
 
     # Available data
-    print(r.video_ids)    # List all videos
-    print(r.track_names)  # List all track types
+    print(r.video_ids)    # All videos
+    print(r.track_names)  # The file names of all tracks
 
-    # Tracks for specific video
+    # Tracks of one video, in their order
     tracks = r.tracks_for_video("v001")
     print(tracks)  # ['emotions', 'transcript', 'shots']
 ```
@@ -52,10 +60,11 @@ with MediaPackageReader("corpus.mediapkg") as r:
 
 ```python
 with MediaPackageReader("corpus.mediapkg") as r:
-    # Track definition
-    track_def = r.track_def("emotions")
-    print(track_def['type'])         # 'mava:ObservationSeries'
-    print(track_def['dimensions'])   # {'happy': {...}, 'sad': {...}}
+    # Track definition: an ObservationSeries, AnnotationSeries, ... object
+    track = r.track_def("emotions")
+    print(track.type)                          # 'mava:ObservationSeries'
+    print(track.name, track.file_name)         # 'emotions' 'emotions'
+    print([d.name for d in track.dimensions])  # ['happy', 'sad']
 
     # Video metadata
     video_meta = r.video_meta("v001")
@@ -65,26 +74,37 @@ with MediaPackageReader("corpus.mediapkg") as r:
 
 ### Export as RDF
 
+The metadata is JSON-LD, so it already is RDF. `r.metadata` is the parsed
+`ro-crate-metadata.json`; `export_rdf` writes it as Turtle or JSON-LD:
+
 ```python
-from mava_exchange import MediaPackageReader
+from mava_exchange import MediaPackageReader, export_rdf
 
 with MediaPackageReader("corpus.mediapkg") as r:
-    # Export manifest as Turtle
-    ttl = r.export_manifest_as_rdf(format="turtle")
+    ttl = export_rdf(r.metadata, format="turtle")
+    jsonld = export_rdf(r.metadata, format="json-ld")
+```
 
-    # Or as JSON-LD
-    jsonld = r.export_manifest_as_rdf(format="json-ld")
+### File sizes without loading data
+
+```python
+from mava_exchange import file_stats
+
+for stat in file_stats("corpus.mediapkg"):
+    print(stat["path"], stat["rows"], stat["size_bytes"], stat["compressed_bytes"])
 ```
 
 ## What You Get When Reading
 
-| Method                             | Input                 | Output                          |
-| ---------------------------------- | --------------------- | ------------------------------- |
-| `read_track(video_id, track_name)` | Video ID + track name | DataFrame with track data       |
-| `read_video(video_id)`             | Video ID              | Dict of {track_name: DataFrame} |
-| `track_def(track_name)`            | Track name            | Dict with track definition      |
-| `video_meta(video_id)`             | Video ID              | Dict with video metadata        |
-| `tracks_for_video(video_id)`       | Video ID              | List of track names             |
+| Method or property                 | Input                | Output                                |
+| ---------------------------------- | -------------------- | ------------------------------------- |
+| `read_track(video_id, track_name)` | Video ID + file name | DataFrame with track data             |
+| `read_video(video_id)`             | Video ID             | Dict of {file name: DataFrame}        |
+| `track_def(track_name)`            | File name            | Track object (`ObservationSeries`, …) |
+| `video_meta(video_id)`             | Video ID             | Dict with video metadata              |
+| `tracks_for_video(video_id)`       | Video ID             | List of file names, in order          |
+| `metadata`                         | —                    | The parsed `ro-crate-metadata.json`   |
+| `manifest`                         | —                    | The metadata as one dict              |
 
 ## Class References
 
