@@ -78,3 +78,10 @@ ontology
 example-manifest
 viewer
 ```
+
+```{toctree}
+:maxdepth: 1
+:caption: Developer guide
+
+development
+```
