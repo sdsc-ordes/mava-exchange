@@ -13,15 +13,15 @@ API is what `src/mava_exchange/__init__.py` exports.
 
 ```mermaid
 graph TD
-    subgraph CORE["Human core: changes are format or API decisions"]
+    subgraph CORE["Format and public API: changes are format or API decisions"]
         tracks["tracks.py<br/>ObservationSeries · AnnotationSeries ·<br/>AnnotationListSeries · RegionSeries · DimensionSpec"]
-        spec["spec/<br/>SPEC.md · mava.ttl"]
+        spec["spec/ · profile/<br/>SPEC.md · mava.ttl · shapes.ttl"]
     end
 
-    writer["writer.py<br/>MediaPackageWriter: add_video · add_track<br/>hides ZIP, Parquet, manifest JSON, row order"]
+    writer["writer.py<br/>MediaPackageWriter: add_video · add_track<br/>hides ZIP, Parquet, ro-crate-metadata.json, row order"]
     reader["reader.py<br/>MediaPackageReader: read_track · read_video · manifest …<br/>hides ZIP parsing, pyarrow, track reconstruction"]
     rdf["rdf.py<br/>export_rdf<br/>the crate as Turtle or JSON-LD"]
-    validate["validate.py<br/>validate_mediapkg<br/>the correctness oracle"]
+    validate["validate.py<br/>validate_mediapkg<br/>checks a package against the spec and profile"]
     cli["cli.py<br/>mediapkg-inspect · mediapkg-validate"]
 
     writer --> tracks
@@ -32,15 +32,13 @@ graph TD
     validate -. "implements" .-> spec
 ```
 
-The human core (plus `__init__.py`, whose exports are never removed without a
-deprecation cycle) is listed with reasons in [CLAUDE.md](CLAUDE.md). The example
-corpus and how it is built are described in
-[examples/README.md](examples/README.md).
+The files in the box, plus `__init__.py`, define the format and the public API:
+see [Format and API changes](#format-and-api-changes). The example corpus and
+how it is built are described in [examples/README.md](examples/README.md).
 
-### Guard layers
+### Continuous integration
 
-Changes to the delegatable surface (writer, reader, rdf, cli, tests) are guarded
-by contracts rather than by review alone:
+Every pull request runs these checks:
 
 ```mermaid
 flowchart TD
@@ -54,15 +52,39 @@ flowchart TD
         build["package build<br/>just build"]
     end
 
-    oracle[("validate_mediapkg()<br/>spec oracle")]
+    validator[("validate_mediapkg()")]
 
     change --> lint & mypy & test & audit & build
-    test <-->|"written packages must pass"| oracle
+    test <-->|"written packages must pass"| validator
 ```
 
 The tests write packages and check them with `validate_mediapkg`: if a change to
 the writer breaks the format, they fail. Weakening the validator would weaken
 every test that relies on it, so its checks are only ever tightened.
+
+## Format and API changes
+
+These files define the format, the ontology and the public API. A change to them
+affects every tool that reads or writes packages, so it is a decision of its
+own: say so in the pull request (its types of changes) and in `CHANGELOG.md`.
+
+- `spec/SPEC.md`: the format specification.
+- `src/mava_exchange/profile/shapes.ttl`: the MAVA profile rules, the checkable
+  form of the specification.
+- `spec/mava.ttl`: the ontology. Adding or renaming terms is a breaking change
+  for consumers.
+- `src/mava_exchange/tracks.py`: the public track types.
+- `src/mava_exchange/__init__.py`: the public exports. Only add here; never
+  remove without a deprecation cycle.
+
+### Format version
+
+The format version (`PROFILE_VERSION` in `crate.py`, currently `0.3`) is the
+version of the MAVA profile that `ro-crate-metadata.json` conforms to. Bumping
+it requires a change to `spec/SPEC.md`, the profile IRI and the `mp:` namespace
+in `src/mava_exchange/profile/shapes.ttl`, and a migration note in
+`CHANGELOG.md`. It is separate from the package version (see
+[Releasing](#releasing)).
 
 ## Commit Convention
 
@@ -98,7 +120,8 @@ be uploaded twice, so check the steps before publishing.
 4. Check that the new version appears on PyPI.
 
 The format version (`PROFILE_VERSION` in `crate.py`) is separate from the
-package version. Changing it is a format change; see `CLAUDE.md`.
+package version. Changing it is a format change; see
+[Format version](#format-version).
 
 ### One-time setup
 

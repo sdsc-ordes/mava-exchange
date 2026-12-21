@@ -14,7 +14,7 @@ _Put an `x` in the boxes that apply._
 - [ ] **Breaking API change**: changes or removes something in the public Python
       API (`tracks.py`, `__init__.py`)
 - [ ] **Format change**: changes what a valid `.mediapkg` is (`spec/SPEC.md`,
-      writer, reader, validator)
+      `src/mava_exchange/profile/shapes.ttl`, writer, reader, validator)
 - [ ] **Ontology change**: adds, renames or removes terms in `spec/mava.ttl`
 - [ ] **Documentation**
 - [ ] **Tests**
@@ -30,6 +30,8 @@ your code._
 - [ ] I have read the
       [CONTRIBUTING](https://github.com/sdsc-ordes/mava-exchange/tree/main/CONTRIBUTING.md)
       guidelines.
+- [ ] `CHANGELOG.md` has an entry under `[Unreleased]` (unless the change is
+      invisible to users, such as tests or CI only).
 - [ ] This is Human Code: I edited and fully understand this change and can
       explain it without AI tools, as required by the
       [AI policy](https://github.com/sdsc-ordes/mava-exchange/tree/main/AI_POLICY.md).

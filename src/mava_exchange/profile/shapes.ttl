@@ -43,8 +43,8 @@ mp:RootTarget a sh:SPARQLTarget ;
         }
     """ .
 
-# Every series, whatever its series class. A new track type is added here (and
-# in the FILTER of the series position rules below).
+# Every series, whatever its series class. A new track type is added here, in
+# the FILTER of mp:SeriesPositionUnique and in the sh:or of mp:RootHasPartSeries.
 mp:SeriesTarget a sh:SPARQLTarget ;
     sh:prefixes mp:prefixes ;
     sh:select """
