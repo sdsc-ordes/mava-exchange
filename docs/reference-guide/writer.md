@@ -209,7 +209,7 @@ output.mediapkg
 
 Videos, series and columns carry a `position`, so their order is kept. The
 [specification](../specification) says what each entry must contain, and the
-[example](../example-manifest) shows the metadata of a real package.
+[example](../example-json) shows the metadata of a real package.
 
 ## Class References
 

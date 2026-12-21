@@ -24,14 +24,15 @@ and this project adheres to
   Web Annotation, WebVTT) and an "About the format" page. They take over the
   introduction, motivation, comparison and design-decision sections of the
   specification, updated for format 0.3.
-- The example corpus's manifest is committed as text next to the package:
-  `examples/output/manifest.json` (as stored in the package) and
-  `examples/output/manifest.ttl` (its turtle serialization as it is better human
-  readable): that way format changes show up as readable diffs. `just example`
-  writes both, and the docs show them on a new "Example manifest" page. A new CI
-  job (`just examples::verify`) checks that both files match the package, that
-  the package is valid, and that rebuilding it with the current code gives the
-  same manifest.
+- The example corpus's metadata is committed as text next to the package:
+  `examples/output/ro-crate-metadata.json` (as stored in the package) and
+  `examples/output/ro-crate-metadata.ttl` (its Turtle serialization, which is
+  easier to read): that way format changes show up as readable diffs.
+  `just example` writes both, and the docs show them on two new pages, "Example
+  metadata (JSON)" and "(Turtle)", left out of the site search (find things on
+  them with the browser's search). A new CI job (`just examples::verify`) checks
+  that both files match the package, that the package is valid, and that
+  rebuilding it with the current code gives the same metadata.
 - The validator warns when a track's times run past the video's
   `duration_seconds`: the largest `end_seconds`, or the largest `start_seconds`
   for tracks without `end_seconds`. A warning, not an error: existing packages

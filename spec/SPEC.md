@@ -382,4 +382,4 @@ Vocabularies used: schema.org and RO-Crate (`http://schema.org/`), MAVA
 
 The examples above come from the example corpus. Its complete
 `ro-crate-metadata.json`, and its RDF, are on the
-[example page](https://sdsc-ordes.github.io/mava-exchange/example-manifest.html).
+[example page](https://sdsc-ordes.github.io/mava-exchange/example-json.html).
